@@ -26,6 +26,6 @@
     <string name="route_path_show">Güzergâhı Göster</string>
     <string name="route_path_hide">Güzergâhı Gizle</string>
     <string name="sync_timetables_desc">Sefer Saatlerini Güncelle</string>
-    <!-- GitHub deponuzu açtıktan sonra KULLANICI_ADIN kısmını kendi GitHub kullanıcı adınızla değiştirin -->
-    <string name="timetables_remote_url" translatable="false">https://raw.githubusercontent.com/KULLANICI_ADIN/CanakkaleNext/main/data/timetables.json</string>
+    <!-- GitHub otomatik güncelleme adresi -->
+    <string name="timetables_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/timetables.json</string>
 </resources>
