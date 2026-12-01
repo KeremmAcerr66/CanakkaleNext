@@ -1,0 +1,399 @@
+package com.canakkale.next.data
+
+import android.content.Context
+import com.canakkale.next.model.BusStop
+import com.canakkale.next.model.LatLngPoint
+import com.canakkale.next.model.LineDirectionData
+import com.canakkale.next.model.LiveBus
+import com.canakkale.next.model.RouteMeta
+import com.canakkale.next.model.TransitSnapshot
+import com.canakkale.next.model.fixRouteColor
+import com.canakkale.next.model.normalizeTr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class KentkartRepository(private val context: Context) {
+
+    companion object {
+        private const val REGION_ID = "007" // Çanakkale
+        private const val API_BASE = "https://service.kentkart.com/rl1/api/v2.0"
+        private const val MAX_CONCURRENCY = 6
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val stateLock = Any()
+    private val routesMap = LinkedHashMap<String, RouteMeta>()
+    private val stopsMap = LinkedHashMap<String, BusStop>()
+    private val linesMap = LinkedHashMap<String, LineDirectionData>()
+    private val activeRouteCodes = mutableSetOf<String>()
+
+    private var geoLoaded = false
+    private var cycleCount = 0
+
+    suspend fun loadBundledGtfs(): TransitSnapshot = withContext(Dispatchers.IO) {
+        try {
+            val raw = context.assets.open("static_gtfs.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(raw)
+
+            synchronized(stateLock) {
+                val routesArr = root.optJSONArray("routes")
+                if (routesArr != null) {
+                    for (i in 0 until routesArr.length()) {
+                        val r = routesArr.getJSONObject(i)
+                        val line = r.optString("line").trim()
+                        if (line.isEmpty()) continue
+                        routesMap[normalizeTr(line)] = RouteMeta(
+                            line = line,
+                            routeCode = r.optString("routeId"),
+                            longName = r.optString("longName").trim(),
+                            colorInt = fixRouteColor(r.optString("color"), line)
+                        )
+                    }
+                }
+
+                val stopsArr = root.optJSONArray("stops")
+                if (stopsArr != null) {
+                    for (i in 0 until stopsArr.length()) {
+                        val s = stopsArr.getJSONObject(i)
+                        val id = s.optString("id").trim()
+                        if (id.isEmpty()) continue
+                        stopsMap[id] = BusStop(
+                            id = id,
+                            name = s.optString("name").trim(),
+                            lat = s.optDouble("lat", 0.0),
+                            lng = s.optDouble("lng", 0.0),
+                            routes = s.optString("routes").trim()
+                        )
+                    }
+                }
+
+                val linesObj = root.optJSONObject("lines")
+                if (linesObj != null) {
+                    val keys = linesObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val l = linesObj.getJSONObject(key)
+                        val line = l.optString("line").trim()
+                        val dir = l.optString("dir", "0").trim()
+                        val pts = mutableListOf<LatLngPoint>()
+                        val ptsArr = l.optJSONArray("points")
+                        if (ptsArr != null) {
+                            for (i in 0 until ptsArr.length()) {
+                                val pair = ptsArr.getJSONArray(i)
+                                pts.add(LatLngPoint(pair.getDouble(0), pair.getDouble(1)))
+                            }
+                        }
+                        val stopList = mutableListOf<BusStop>()
+                        val stopIdsArr = l.optJSONArray("stopIds")
+                        if (stopIdsArr != null) {
+                            for (i in 0 until stopIdsArr.length()) {
+                                stopsMap[stopIdsArr.getString(i)]?.let { stopList.add(it) }
+                            }
+                        }
+                        linesMap[key] = LineDirectionData(
+                            key = key,
+                            line = line,
+                            dir = dir,
+                            longName = l.optString("longName").trim(),
+                            headSign = l.optString("headSign").trim(),
+                            colorInt = fixRouteColor(l.optString("color"), line),
+                            points = pts,
+                            stops = stopList,
+                            buses = emptyList(),
+                            time = ""
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Bundled GTFS opsiyonel tohum verisi
+        }
+        buildSnapshot("")
+    }
+
+    suspend fun syncLive(
+        forceFullGeo: Boolean = false,
+        forceAllRoutes: Boolean = false,
+        onProgress: ((done: Int, total: Int, partial: TransitSnapshot) -> Unit)? = null
+    ): Pair<TransitSnapshot, Boolean> = withContext(Dispatchers.IO) {
+        val includeGeo = forceFullGeo || !geoLoaded
+
+        if (includeGeo || routesMap.isEmpty()) {
+            fetchRouteList()
+        }
+
+        val allRoutes = synchronized(stateLock) { routesMap.values.toList() }
+        val sweepAll = includeGeo || forceAllRoutes || activeRouteCodes.isEmpty() || (cycleCount % 3 == 0)
+        val targets = if (sweepAll) {
+            allRoutes
+        } else {
+            val activeCopy = synchronized(stateLock) { activeRouteCodes.toSet() }
+            allRoutes.filter { it.line in activeCopy }.ifEmpty { allRoutes }
+        }
+
+        val resultType = if (includeGeo) "111000" else "010000"
+        val semaphore = Semaphore(MAX_CONCURRENCY)
+        var completed = 0
+        val progressLock = Any()
+
+        coroutineScope {
+            targets.map { route ->
+                async {
+                    semaphore.withPermit {
+                        val json = fetchRouteInfo(route.line, resultType)
+                        if (json != null) {
+                            mergeRouteInfo(route, json, includeGeo, sweepAll)
+                        }
+                    }
+                    val snapForProgress: Pair<Int, TransitSnapshot>? = synchronized(progressLock) {
+                        completed++
+                        if (includeGeo && (completed % 8 == 0 || completed == targets.size)) {
+                            completed to buildSnapshot(nowTimestamp())
+                        } else null
+                    }
+                    if (snapForProgress != null && onProgress != null) {
+                        onProgress(snapForProgress.first, targets.size, snapForProgress.second)
+                    }
+                }
+            }.awaitAll()
+        }
+
+        if (includeGeo) geoLoaded = true
+        cycleCount++
+
+        buildSnapshot(nowTimestamp()) to includeGeo
+    }
+
+    private fun fetchRouteList() {
+        val url = "$API_BASE/route/list".toHttpUrl().newBuilder()
+            .addQueryParameter("region", REGION_ID)
+            .addQueryParameter("lang", "tr")
+            .build()
+
+        val json = executeGetJson(url.toString()) ?: return
+        val list = json.optJSONArray("routeList") ?: return
+
+        synchronized(stateLock) {
+            for (i in 0 until list.length()) {
+                val r = list.getJSONObject(i)
+                val code = r.optString("displayRouteCode").trim()
+                if (code.isEmpty()) continue
+                routesMap[normalizeTr(code)] = RouteMeta(
+                    line = code,
+                    routeCode = r.optString("routeCode"),
+                    longName = r.optString("name").trim(),
+                    colorInt = fixRouteColor(r.optString("routeColor"), code)
+                )
+            }
+        }
+    }
+
+    private fun fetchRouteInfo(displayRouteCode: String, resultType: String): JSONObject? {
+        val url = "$API_BASE/route/info".toHttpUrl().newBuilder()
+            .addQueryParameter("region", REGION_ID)
+            .addQueryParameter("lang", "tr")
+            .addQueryParameter("displayRouteCode", displayRouteCode)
+            .addQueryParameter("resultType", resultType)
+            .build()
+
+        return executeGetJson(url.toString())
+    }
+
+    private fun executeGetJson(url: String): JSONObject? {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "CanakkaleNext/1.1 (Android)")
+            .header("Accept", "application/json")
+            .build()
+
+        repeat(2) { attempt ->
+            try {
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@repeat
+                    val body = resp.body?.string() ?: return@repeat
+                    return JSONObject(body)
+                }
+            } catch (_: Exception) {
+                if (attempt == 0) {
+                    try { Thread.sleep(200) } catch (_: InterruptedException) {}
+                }
+            }
+        }
+        return null
+    }
+
+    private fun mergeRouteInfo(meta: RouteMeta, json: JSONObject, includeGeo: Boolean, isFullSweep: Boolean) {
+        val dateTime = json.optJSONObject("result")?.optString("dateTime").orEmpty()
+        val pathList = json.optJSONArray("pathList") ?: return
+
+        synchronized(stateLock) {
+            val seenKeys = mutableSetOf<String>()
+            var routeBusCount = 0
+            val platesByKey = mutableMapOf<String, Set<String>>()
+
+            for (i in 0 until pathList.length()) {
+                val p = pathList.getJSONObject(i)
+                val dir = p.optString("direction", "0").trim()
+                val key = "${meta.line}_$dir"
+                seenKeys.add(key)
+
+                val existing = linesMap[key]
+                val headSign = p.optString("headSign").trim()
+                    .ifEmpty { existing?.headSign.orEmpty() }
+                    .ifEmpty { meta.longName }
+
+                val points = if (includeGeo) {
+                    val ptsArr = p.optJSONArray("pointList")
+                    if (ptsArr != null && ptsArr.length() > 0) {
+                        val list = ArrayList<LatLngPoint>(ptsArr.length())
+                        for (j in 0 until ptsArr.length()) {
+                            val pt = ptsArr.getJSONObject(j)
+                            val lat = pt.optString("lat").toDoubleOrNull()
+                            val lng = pt.optString("lng").toDoubleOrNull()
+                            if (lat != null && lng != null) list.add(LatLngPoint(lat, lng))
+                        }
+                        list
+                    } else existing?.points.orEmpty()
+                } else existing?.points.orEmpty()
+
+                val stops = if (includeGeo) {
+                    val stopsArr = p.optJSONArray("busStopList")
+                    if (stopsArr != null && stopsArr.length() > 0) {
+                        val list = ArrayList<BusStop>(stopsArr.length())
+                        for (j in 0 until stopsArr.length()) {
+                            val s = stopsArr.getJSONObject(j)
+                            val sid = s.optString("stopId").trim()
+                            val lat = s.optString("lat").toDoubleOrNull() ?: continue
+                            val lng = s.optString("lng").toDoubleOrNull() ?: continue
+                            if (sid.isEmpty()) continue
+                            val stopObj = BusStop(
+                                id = sid,
+                                name = s.optString("stopName").trim(),
+                                lat = lat,
+                                lng = lng,
+                                routes = s.optString("routes").trim()
+                            )
+                            list.add(stopObj)
+                            val prev = stopsMap[sid]
+                            if (prev == null || stopObj.routes.length >= prev.routes.length) {
+                                stopsMap[sid] = stopObj
+                            }
+                        }
+                        list
+                    } else existing?.stops.orEmpty()
+                } else existing?.stops.orEmpty()
+
+                val localStopNames = stops.associate { it.id to it.name }
+                val startStopName = stops.firstOrNull()?.name.orEmpty()
+                val endStopName = stops.lastOrNull()?.name.orEmpty()
+                val buses = mutableListOf<LiveBus>()
+                val plates = mutableSetOf<String>()
+                val busArr = p.optJSONArray("busList")
+                if (busArr != null) {
+                    for (j in 0 until busArr.length()) {
+                        val b = busArr.getJSONObject(j)
+                        val lat = b.optString("lat").toDoubleOrNull() ?: continue
+                        val lng = b.optString("lng").toDoubleOrNull() ?: continue
+                        if (lat == 0.0 && lng == 0.0) continue
+                        val plate = b.optString("plateNumber").trim()
+                        val stopId = b.optString("stopId").trim()
+                        val stopName = localStopNames[stopId] ?: stopsMap[stopId]?.name.orEmpty()
+                        if (plate.isNotEmpty()) plates.add(plate)
+
+                        buses.add(
+                            LiveBus(
+                                plate = plate,
+                                busId = b.optString("busId").trim(),
+                                line = meta.line,
+                                dir = dir,
+                                headSign = headSign,
+                                longName = meta.longName,
+                                lat = lat,
+                                lng = lng,
+                                bearing = b.optString("bearing").toFloatOrNull() ?: 0f,
+                                stopId = stopId,
+                                stopName = stopName,
+                                startStopName = startStopName,
+                                endStopName = endStopName,
+                                disabledPerson = b.optString("disabledPerson") == "1",
+                                ac = b.optString("ac") == "1",
+                                bike = b.optString("bike") == "1",
+                                capacity = b.optString("busCapacity").trim(),
+                                time = dateTime
+                            )
+                        )
+                    }
+                }
+
+                linesMap[key] = LineDirectionData(
+                    key = key,
+                    line = meta.line,
+                    dir = dir,
+                    longName = meta.longName,
+                    headSign = headSign,
+                    colorInt = meta.colorInt,
+                    points = points,
+                    stops = stops,
+                    buses = buses,
+                    time = dateTime
+                )
+                routeBusCount += buses.size
+                if (plates.isNotEmpty()) platesByKey[key] = plates
+            }
+
+            for ((k, data) in linesMap.entries.toList()) {
+                if (data.line == meta.line && k !in seenKeys && data.buses.isNotEmpty()) {
+                    linesMap[k] = data.copy(buses = emptyList())
+                }
+            }
+
+            for ((currKey, plates) in platesByKey) {
+                for ((otherKey, otherData) in linesMap.entries.toList()) {
+                    if (otherKey == currKey || otherData.buses.isEmpty()) continue
+                    val filtered = otherData.buses.filter { it.plate.isEmpty() || it.plate !in plates }
+                    if (filtered.size != otherData.buses.size) {
+                        linesMap[otherKey] = otherData.copy(buses = filtered)
+                    }
+                }
+            }
+
+            if (routeBusCount > 0) {
+                activeRouteCodes.add(meta.line)
+            } else if (isFullSweep) {
+                activeRouteCodes.remove(meta.line)
+            }
+        }
+    }
+
+    private fun buildSnapshot(updated: String): TransitSnapshot = synchronized(stateLock) {
+        val allBuses = linesMap.values.flatMap { it.buses }
+        TransitSnapshot(
+            updated = updated,
+            routes = LinkedHashMap(routesMap),
+            stops = LinkedHashMap(stopsMap),
+            lines = LinkedHashMap(linesMap),
+            allBuses = allBuses
+        )
+    }
+
+    private fun nowTimestamp(): String =
+        SimpleDateFormat("yyyyMMddHHmmss", Locale.US).format(Date())
+}

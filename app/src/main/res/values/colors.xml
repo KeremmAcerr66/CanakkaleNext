@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_subtle">#F8FAFC</color>
+    <color name="border">#E2E8F0</color>
+    <color name="text_primary">#0F172A</color>
+    <color name="text_muted">#64748B</color>
+    <color name="accent">#2563EB</color>
+    <color name="accent_soft">#EFF6FF</color>
+    <color name="green">#16A34A</color>
+    <color name="green_soft">#DCFCE7</color>
+    <color name="amber_soft">#FEF3C7</color>
+    <color name="amber_text">#B45309</color>
+    <color name="pill_track">#F1F5F9</color>
+    <color name="accent_border">#BFDBFE</color>
+    <color name="red">#DC2626</color>
+    <color name="white">#FFFFFF</color>
+</resources>

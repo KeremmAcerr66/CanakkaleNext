@@ -1,0 +1,67 @@
+package com.canakkale.next.ui
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.recyclerview.widget.RecyclerView
+import com.canakkale.next.databinding.ItemSearchResultBinding
+import com.canakkale.next.model.SearchResultItem
+
+class SearchAdapter(
+    private val onClick: (SearchResultItem) -> Unit
+) : RecyclerView.Adapter<SearchAdapter.VH>() {
+
+    private var items: List<SearchResultItem> = emptyList()
+
+    fun submit(newItems: List<SearchResultItem>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val binding = ItemSearchResultBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return VH(binding)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val item = items[position]
+        holder.bind(item)
+        holder.itemView.setOnClickListener { onClick(item) }
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    class VH(private val b: ItemSearchResultBinding) : RecyclerView.ViewHolder(b.root) {
+        fun bind(item: SearchResultItem) {
+            val badgeBg = (b.tvSrBadge.background.mutate() as? GradientDrawable)
+            when (item) {
+                is SearchResultItem.BusItem -> {
+                    b.tvSrTitle.text = item.bus.plate.ifBlank { "${item.bus.line} Aracı" }
+                    val dest = item.bus.destinationLabel
+                    val stopTxt = item.bus.stopName
+                    b.tvSrSub.text = if (stopTxt.isNotBlank()) {
+                        "→ $dest Yönü • $stopTxt"
+                    } else {
+                        "→ $dest Yönü"
+                    }
+                    b.tvSrBadge.text = item.bus.line
+                    badgeBg?.setColor(item.colorInt)
+                }
+                is SearchResultItem.LineItem -> {
+                    b.tvSrTitle.text = "${item.route.line} — ${item.route.longName}"
+                    b.tvSrSub.text = if (item.activeCount > 0) "${item.activeCount} aktif araç" else "Otobüs Hattı"
+                    b.tvSrBadge.text = item.route.line
+                    badgeBg?.setColor(item.route.colorInt)
+                }
+                is SearchResultItem.StopItem -> {
+                    b.tvSrTitle.text = item.stop.name
+                    val routePart = if (item.stop.routes.isNotBlank()) " • ${item.stop.routes}" else ""
+                    b.tvSrSub.text = "Durak #${item.stop.id}$routePart"
+                    b.tvSrBadge.text = "DURAK"
+                    badgeBg?.setColor(Color.parseColor("#0284C7"))
+                }
+            }
+        }
+    }
+}
