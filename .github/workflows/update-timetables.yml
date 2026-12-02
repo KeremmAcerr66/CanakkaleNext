@@ -2,8 +2,8 @@ name: Sefer Saatlerini Otomatik Güncelle
 
 on:
   schedule:
-    # Her 3 saatte bir Çanakkale Belediyesi PDF'lerini kontrol eder
-    - cron: "0 */3 * * *"
+    # Her 2 saatte bir (:23 geçe — GitHub :00 yoğunluğuna takılmaması için) PDF ve duyuruları kontrol eder
+    - cron: "23 */2 * * *"
   workflow_dispatch:
 
 permissions:
