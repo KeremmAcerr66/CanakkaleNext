@@ -30,6 +30,9 @@ from typing import Any
 REGION_ID = "007"
 API_BASE = "https://service.kentkart.com/rl1/api/v2.0"
 TRT = timezone(timedelta(hours=3))
+# İşletme günü 05:00'te başlar, ertesi gün 04:59'da biter (gece 00:00-04:59 ve Ç9 gece seferleri önceki güne yazılır)
+SERVICE_DAY_CUTOFF_HOURS = 5
+SERVICE_DAY_CUTOFF_MIN = SERVICE_DAY_CUTOFF_HOURS * 60
 
 HEADERS = {
     "User-Agent": (
@@ -83,6 +86,22 @@ def parse_clock_min(text: str) -> int | None:
 def format_clock_min(total_min: int) -> str:
     total_min = total_min % 1440
     return f"{total_min // 60:02d}:{total_min % 60:02d}"
+
+
+def service_date_str(dt: datetime) -> str:
+    """05:00 işletme günü kuralına göre seferin ait olduğu tarih (00:00-04:59 -> önceki gün)."""
+    return (dt - timedelta(hours=SERVICE_DAY_CUTOFF_HOURS)).strftime("%Y-%m-%d")
+
+
+def service_order_min(clock_min: int) -> int:
+    """05:00'ten başlayıp gece 00:00-04:59'u sona koyan kronolojik dakika sırası."""
+    return clock_min + 1440 if clock_min < SERVICE_DAY_CUTOFF_MIN else clock_min
+
+
+def circular_min_diff(a: int, b: int) -> int:
+    """Gece yarısı geçişlerinde (örn. 23:58 ile 00:02) doğru dakika farkını verir."""
+    d = abs(a - b)
+    return min(d, 1440 - d)
 
 
 def http_get_json(url: str, timeout: float = 12.0, retries: int = 2) -> dict[str, Any] | None:
@@ -203,7 +222,7 @@ def match_dosya_for_times(
         matched = 0
         err_sum = 0.0
         for sm in start_mins:
-            min_diff = min(abs(sm - t) for t in sched_mins)
+            min_diff = min(circular_min_diff(sm, t) for t in sched_mins)
             if min_diff <= tolerance_min:
                 matched += 1
                 err_sum += min_diff
@@ -228,7 +247,7 @@ def snap_to_timetable(
     best_m = raw_min
     best_diff = max_diff_min + 1
     for m in candidates:
-        diff = abs(m - raw_min)
+        diff = circular_min_diff(m, raw_min)
         if diff < best_diff:
             best_diff = diff
             best_m = m
@@ -342,7 +361,7 @@ class TripHistoryCollector:
                 continue
             # Aynı hat & aynı yön için 22 dk içi tek sefer sayılır; yön yoksa 12 dk
             window = 22 if (not ex_dir or ex_dir == direction) else 8
-            if abs(ex_min - start_min) <= window:
+            if circular_min_diff(ex_min, start_min) <= window:
                 return True
         return False
 
@@ -370,10 +389,11 @@ class TripHistoryCollector:
         return True
 
     def _refresh_timetable_cache(self, now_dt: datetime) -> None:
-        d_str = now_dt.strftime("%Y-%m-%d")
+        service_dt = now_dt - timedelta(hours=SERVICE_DAY_CUTOFF_HOURS)
+        d_str = service_dt.strftime("%Y-%m-%d")
         if d_str != self.departures_cache_date:
             self.departures_by_line, self.dosya_times_by_line = load_timetable_data(
-                self.timetables_path, now_dt
+                self.timetables_path, service_dt
             )
             self.departures_cache_date = d_str
 
@@ -545,7 +565,7 @@ class TripHistoryCollector:
 
             eff_offset_sec = min(offset_sec, 180) if just_departed else min(offset_sec, 95 * 60)
             dep_dt = now_dt - timedelta(seconds=eff_offset_sec)
-            trip_date = dep_dt.strftime("%Y-%m-%d")
+            trip_date = service_date_str(dep_dt)
             raw_start_min = dep_dt.hour * 60 + dep_dt.minute
             norm_line = normalize_tr(line)
             snap_tol = 3 if just_departed else 5
@@ -636,7 +656,13 @@ class TripHistoryCollector:
                         for x in group_trips:
                             x["dosya"] = matched_dosya
 
-            trips.sort(key=lambda t: (t["startTime"], normalize_tr(t["line"]), t["plate"]))
+            trips.sort(
+                key=lambda t: (
+                    service_order_min(parse_clock_min(t["startTime"]) or 0),
+                    normalize_tr(t["line"]),
+                    t["plate"],
+                )
+            )
             payload = {
                 "date": date_str,
                 "updatedAt": updated_iso,

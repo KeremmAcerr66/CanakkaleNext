@@ -47,6 +47,8 @@ object TripHistoryRepository {
     private const val REMOTE_DAY_PREFIX = "trip_history_remote_"
     private const val LOCAL_DAY_PREFIX = "trip_history_local_"
     private const val LOCAL_RETENTION_DAYS = 14
+    /** İşletme günü 05:00'te başlar; 00:00-04:59 gece seferleri (Ç9 gece dahil) önceki güne yazılır. */
+    private const val SERVICE_DAY_CUTOFF_HOURS = 5
 
     private val trLocale = TR_LOCALE
     private val trTimeZone = TimeZone.getTimeZone("Europe/Istanbul")
@@ -74,9 +76,17 @@ object TripHistoryRepository {
     private var timetableCacheDate: String = ""
     private var timetableDeparturesByLine: Map<String, List<Int>> = emptyMap()
 
+    /**
+     * Aktif işletme günü (05:00 sınırı):
+     * Gece 00:00-04:59 arasında önceki günün gece seferleri (ör. Ç9) devam ettiği için
+     * işletme günü sabah 05:00'te yeni güne geçer ve önceki gün "Dün" olarak açılır.
+     */
     fun todayDateKey(): String {
+        val cal = Calendar.getInstance(trTimeZone).apply {
+            add(Calendar.HOUR_OF_DAY, -SERVICE_DAY_CUTOFF_HOURS)
+        }
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
-        return sdf.format(Date())
+        return sdf.format(cal.time)
     }
 
     fun yesterdayDateKey(): String = shiftDateKey(todayDateKey(), -1)
@@ -84,8 +94,10 @@ object TripHistoryRepository {
     fun isPastDate(dateKey: String): Boolean = dateKey.length == 10 && dateKey < todayDateKey()
 
     fun yesterdayEndMillis(): Long {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
+        val parsed = runCatching { sdf.parse(yesterdayDateKey()) }.getOrNull() ?: Date()
         val cal = Calendar.getInstance(trTimeZone).apply {
-            add(Calendar.DAY_OF_YEAR, -1)
+            time = parsed
             set(Calendar.HOUR_OF_DAY, 23)
             set(Calendar.MINUTE, 59)
             set(Calendar.SECOND, 59)
@@ -171,7 +183,7 @@ object TripHistoryRepository {
                     for (sm in startMins) {
                         var minDiff = Int.MAX_VALUE
                         for (t in schedMins) {
-                            val diff = abs(sm - t)
+                            val diff = circularMinDiff(sm, t)
                             if (diff < minDiff) minDiff = diff
                         }
                         if (minDiff <= 8) {
@@ -776,7 +788,7 @@ object TripHistoryRepository {
             if (ex.normalizedLine != normLine) continue
             if (ex.startMinutes < 0) continue
             val window = if (ex.dir.isEmpty() || dir.isEmpty() || ex.dir == dir) 22 else 8
-            if (abs(ex.startMinutes - startMin) <= window) return true
+            if (circularMinDiff(ex.startMinutes, startMin) <= window) return true
         }
         return false
     }
@@ -857,7 +869,7 @@ object TripHistoryRepository {
         var best = rawMin
         var bestDiff = maxDiff + 1
         for (m in candidates) {
-            val diff = abs(m - rawMin)
+            val diff = circularMinDiff(m, rawMin)
             if (diff < bestDiff) {
                 bestDiff = diff
                 best = m
@@ -866,13 +878,23 @@ object TripHistoryRepository {
         return if (bestDiff <= maxDiff) best else rawMin
     }
 
+    private fun circularMinDiff(a: Int, b: Int): Int {
+        val d = abs(a - b)
+        return minOf(d, 1440 - d)
+    }
+
     private fun dateKeyAndMinutes(epochMs: Long): Pair<String, Int> {
-        val cal = Calendar.getInstance(trTimeZone).apply { timeInMillis = epochMs }
-        val y = cal.get(Calendar.YEAR)
-        val m = cal.get(Calendar.MONTH) + 1
-        val d = cal.get(Calendar.DAY_OF_MONTH)
-        val hh = cal.get(Calendar.HOUR_OF_DAY)
-        val mm = cal.get(Calendar.MINUTE)
+        val clockCal = Calendar.getInstance(trTimeZone).apply { timeInMillis = epochMs }
+        val hh = clockCal.get(Calendar.HOUR_OF_DAY)
+        val mm = clockCal.get(Calendar.MINUTE)
+
+        val serviceCal = Calendar.getInstance(trTimeZone).apply {
+            timeInMillis = epochMs
+            add(Calendar.HOUR_OF_DAY, -SERVICE_DAY_CUTOFF_HOURS)
+        }
+        val y = serviceCal.get(Calendar.YEAR)
+        val m = serviceCal.get(Calendar.MONTH) + 1
+        val d = serviceCal.get(Calendar.DAY_OF_MONTH)
         val key = String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
         return key to (hh * 60 + mm)
     }

@@ -9,6 +9,12 @@ data class TripHistoryEntry(
     val isLocalLive: Boolean = false
 ) {
     val startMinutes: Int = parseClockMinutes(startTime) ?: -1
+    /** 05:00 işletme günü sırası: 05:00..23:59 önde, gece 00:00..04:59 (Ç9 gece vb.) sonda. */
+    val serviceSortMinutes: Int = when {
+        startMinutes < 0 -> -1
+        startMinutes < 300 -> startMinutes + 1440
+        else -> startMinutes
+    }
     val normalizedPlate: String = normalizeTr(plate)
     val normalizedLine: String = normalizeTr(line)
 }

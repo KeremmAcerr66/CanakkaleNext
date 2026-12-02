@@ -757,7 +757,7 @@ class TripHistoryActivity : AppCompatActivity() {
             val groups = byPlate.entries.map { (plate, entries) ->
                 val lineDisplay = entries.first().line
                 val times = entries
-                    .sortedBy { it.startMinutes }
+                    .sortedBy { it.serviceSortMinutes }
                     .map { it.startTime }
                     .distinct()
                 val dosyaLabel = TripHistoryRepository.resolveDosyaForGroup(
@@ -823,7 +823,7 @@ class TripHistoryActivity : AppCompatActivity() {
             val groups = byLine.entries.map { (normLine, entries) ->
                 val lineDisplay = entries.first().line
                 val times = entries
-                    .sortedBy { it.startMinutes }
+                    .sortedBy { it.serviceSortMinutes }
                     .map { it.startTime }
                     .distinct()
                 val dosyaLabel = TripHistoryRepository.resolveDosyaForGroup(

@@ -2,9 +2,8 @@ name: Geçmiş Seferleri Otomatik Kaydet
 
 on:
   schedule:
-    # Çanakkale otobüs çalışma saatleri: 05:30 - 00:30 TRT (02:30 - 21:30 UTC), her 30 dk (:07 ve :37)
-    - cron: "7,37 3-21 * * *"
-    - cron: "37 2 * * *"
+    # 7/24 (sabah 05:00'ten gece 02:00+ ve Ç9 gece seferleri dahil) her 30 dk (:07 ve :37)
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       duration:
