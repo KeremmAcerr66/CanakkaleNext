@@ -1,6 +1,7 @@
 package com.canakkale.next
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -22,16 +23,22 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.canakkale.next.databinding.ActivityTimetableBinding
 import com.canakkale.next.model.DayTimetable
 import com.canakkale.next.model.NextTripInfo
+import com.canakkale.next.model.RouteScheduleDiff
+import com.canakkale.next.model.ScheduleChangeBatch
 import com.canakkale.next.model.TR_LOCALE
 import com.canakkale.next.model.TimetableDatabase
+import com.canakkale.next.model.TimetableDayType
 import com.canakkale.next.model.TimetableDirection
 import com.canakkale.next.model.TimetableRepository
 import com.canakkale.next.model.TimetableRoute
 import com.canakkale.next.model.TimetableSyncResult
+import com.canakkale.next.model.TransitAnnouncement
 import com.canakkale.next.model.badgeTextColorFor
 import com.canakkale.next.model.currentNowMinutes
 import com.canakkale.next.model.findNextTrip
 import com.canakkale.next.model.formatCountdownTr
+import com.canakkale.next.model.isFridayToday
+import com.canakkale.next.model.isScheduleActiveToday
 import com.canakkale.next.model.isWeekdayToday
 import com.canakkale.next.model.normalizeTr
 import com.canakkale.next.model.splitColumnRole
@@ -50,12 +57,14 @@ class TimetableActivity : AppCompatActivity() {
     private lateinit var tripAdapter: TimetableTripAdapter
 
     private var database: TimetableDatabase? = null
-    private var isWeekdaySelected: Boolean = isWeekdayToday()
+    private var selectedDayType: TimetableDayType =
+        if (isWeekdayToday()) TimetableDayType.WEEKDAY else TimetableDayType.WEEKEND
     private var searchQuery: String = ""
 
     private var selectedRoute: TimetableRoute? = null
     private var selectedDirectionIndex: Int = 0
     private var isRoutePathsExpanded: Boolean = false
+    private var isAnnouncementsOpen: Boolean = false
     private var isSyncingRemote: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +82,10 @@ class TimetableActivity : AppCompatActivity() {
 
             val initialCode = intent.getStringExtra(EXTRA_ROUTE_CODE)
             if (!initialCode.isNullOrBlank()) {
+                if (isFridayToday() && normalizeTr(initialCode) in fridayRouteCodes()) {
+                    selectedDayType = TimetableDayType.FRIDAY
+                    updateDayTabsAppearance()
+                }
                 val match = currentDayTimetable()?.routes?.firstOrNull {
                     normalizeTr(it.code) == normalizeTr(initialCode)
                 }
@@ -93,10 +106,10 @@ class TimetableActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (database != null) {
-            if (selectedRoute != null) {
-                renderRouteDetail(scrollToNext = false)
-            } else {
-                renderRouteList()
+            when {
+                isAnnouncementsOpen -> renderAnnouncements()
+                selectedRoute != null -> renderRouteDetail(scrollToNext = false)
+                else -> renderRouteList()
             }
         }
     }
@@ -120,16 +133,24 @@ class TimetableActivity : AppCompatActivity() {
             }
         })
 
+        binding.btnAnnouncements.setOnClickListener {
+            openAnnouncements()
+        }
+
         binding.btnSyncTimetables.setOnClickListener {
             lifecycleScope.launch { checkRemoteUpdate(manual = true) }
         }
 
         binding.tabWeekday.setOnClickListener {
-            if (!isWeekdaySelected) switchDayType(true)
+            if (selectedDayType != TimetableDayType.WEEKDAY) switchDayType(TimetableDayType.WEEKDAY)
+        }
+
+        binding.tabFriday.setOnClickListener {
+            if (selectedDayType != TimetableDayType.FRIDAY) switchDayType(TimetableDayType.FRIDAY)
         }
 
         binding.tabWeekend.setOnClickListener {
-            if (isWeekdaySelected) switchDayType(false)
+            if (selectedDayType != TimetableDayType.WEEKEND) switchDayType(TimetableDayType.WEEKEND)
         }
 
         binding.etTimetableSearch.addTextChangedListener(object : TextWatcher {
@@ -164,7 +185,9 @@ class TimetableActivity : AppCompatActivity() {
                     database = res.database
                     updateDayTabsAppearance()
                     val currentCode = selectedRoute?.code
-                    if (currentCode != null) {
+                    if (isAnnouncementsOpen) {
+                        renderAnnouncements()
+                    } else if (currentCode != null) {
                         val refreshed = currentDayTimetable()?.routes?.firstOrNull {
                             normalizeTr(it.code) == normalizeTr(currentCode)
                         }
@@ -180,11 +203,11 @@ class TimetableActivity : AppCompatActivity() {
                     } else {
                         renderRouteList()
                     }
-                    Toast.makeText(this, "Sefer saatleri güncellendi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Sefer saatleri ve duyurular güncellendi", Toast.LENGTH_SHORT).show()
                 }
                 is TimetableSyncResult.UpToDate -> {
                     if (manual) {
-                        Toast.makeText(this, "Sefer saatleri zaten güncel", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Sefer saatleri ve duyurular güncel", Toast.LENGTH_SHORT).show()
                     }
                 }
                 is TimetableSyncResult.NotConfigured -> {
@@ -213,15 +236,15 @@ class TimetableActivity : AppCompatActivity() {
     }
 
     private fun handleBackAction() {
-        if (selectedRoute != null) {
-            closeRouteDetail()
-        } else {
-            finish()
+        when {
+            isAnnouncementsOpen -> closeAnnouncements()
+            selectedRoute != null -> closeRouteDetail()
+            else -> finish()
         }
     }
 
-    private fun switchDayType(weekday: Boolean) {
-        isWeekdaySelected = weekday
+    private fun switchDayType(dayType: TimetableDayType) {
+        selectedDayType = dayType
         updateDayTabsAppearance()
 
         val activeRoute = selectedRoute
@@ -236,7 +259,11 @@ class TimetableActivity : AppCompatActivity() {
                 }
                 renderRouteDetail(scrollToNext = true)
             } else {
-                val dayLabel = if (weekday) "hafta içi" else "hafta sonu"
+                val dayLabel = when (dayType) {
+                    TimetableDayType.WEEKDAY -> "hafta içi"
+                    TimetableDayType.FRIDAY -> "Cuma özel"
+                    TimetableDayType.WEEKEND -> "hafta sonu"
+                }
                 Toast.makeText(
                     this,
                     "${activeRoute.code} hattı $dayLabel tarifesinde bulunmamaktadır.",
@@ -251,31 +278,65 @@ class TimetableActivity : AppCompatActivity() {
 
     private fun currentDayTimetable(): DayTimetable? {
         val db = database ?: return null
-        return if (isWeekdaySelected) db.weekday else db.weekend
+        return when (selectedDayType) {
+            TimetableDayType.WEEKDAY -> db.weekday
+            TimetableDayType.FRIDAY -> db.friday
+            TimetableDayType.WEEKEND -> db.weekend
+        }
+    }
+
+    private fun fridayRouteCodes(): Set<String> {
+        val db = database ?: return emptySet()
+        return db.friday.routes.map { normalizeTr(it.code) }.toSet()
     }
 
     private fun updateDayTabsAppearance() {
         val db = database
-        val wdCount = db?.weekday?.routes?.size ?: 0
-        val weCount = db?.weekend?.routes?.size ?: 0
+        val activeRoute = selectedRoute
 
-        binding.tabWeekday.text = if (wdCount > 0) "Hafta İçi ($wdCount)" else getString(R.string.weekday_label)
-        binding.tabWeekend.text = if (weCount > 0) "Hafta Sonu ($weCount)" else getString(R.string.weekend_label)
+        if (activeRoute != null && db != null) {
+            val normCode = normalizeTr(activeRoute.code)
+            val hasWd = db.weekday.routes.any { normalizeTr(it.code) == normCode }
+            val hasFri = db.friday.routes.any { normalizeTr(it.code) == normCode }
+            val hasWe = db.weekend.routes.any { normalizeTr(it.code) == normCode }
+
+            binding.tabWeekday.visibility = if (hasWd) View.VISIBLE else View.GONE
+            binding.tabFriday.visibility = if (hasFri) View.VISIBLE else View.GONE
+            binding.tabWeekend.visibility = if (hasWe) View.VISIBLE else View.GONE
+
+            binding.tabWeekday.text = getString(R.string.weekday_label)
+            binding.tabFriday.text = getString(R.string.friday_label)
+            binding.tabWeekend.text = getString(R.string.weekend_label)
+        } else {
+            val wdCount = db?.weekday?.routes?.size ?: 0
+            val friCount = db?.friday?.routes?.size ?: 0
+            val weCount = db?.weekend?.routes?.size ?: 0
+
+            binding.tabWeekday.visibility = View.VISIBLE
+            binding.tabFriday.visibility = if (friCount > 0) View.VISIBLE else View.GONE
+            binding.tabWeekend.visibility = View.VISIBLE
+
+            binding.tabWeekday.text = if (wdCount > 0) "Hafta İçi ($wdCount)" else getString(R.string.weekday_label)
+            binding.tabFriday.text = if (friCount > 0) "Cuma ($friCount)" else getString(R.string.friday_label)
+            binding.tabWeekend.text = if (weCount > 0) "Hafta Sonu ($weCount)" else getString(R.string.weekend_label)
+        }
 
         val accent = ContextCompat.getColor(this, R.color.accent)
         val muted = ContextCompat.getColor(this, R.color.text_muted)
 
-        if (isWeekdaySelected) {
-            binding.tabWeekday.setBackgroundResource(R.drawable.bg_pill_active)
-            binding.tabWeekday.setTextColor(accent)
-            binding.tabWeekend.background = null
-            binding.tabWeekend.setTextColor(muted)
-        } else {
-            binding.tabWeekend.setBackgroundResource(R.drawable.bg_pill_active)
-            binding.tabWeekend.setTextColor(accent)
-            binding.tabWeekday.background = null
-            binding.tabWeekday.setTextColor(muted)
+        fun styleTab(tv: TextView, active: Boolean) {
+            if (active) {
+                tv.setBackgroundResource(R.drawable.bg_pill_active)
+                tv.setTextColor(accent)
+            } else {
+                tv.background = null
+                tv.setTextColor(muted)
+            }
         }
+
+        styleTab(binding.tabWeekday, selectedDayType == TimetableDayType.WEEKDAY)
+        styleTab(binding.tabFriday, selectedDayType == TimetableDayType.FRIDAY)
+        styleTab(binding.tabWeekend, selectedDayType == TimetableDayType.WEEKEND)
     }
 
     // =========================================================================
@@ -283,12 +344,18 @@ class TimetableActivity : AppCompatActivity() {
     // =========================================================================
     private fun renderRouteList() {
         val day = currentDayTimetable() ?: return
+        isAnnouncementsOpen = false
+        binding.dayTabsContainer.visibility = View.VISIBLE
+        updateDayTabsAppearance()
         binding.routeListContainer.visibility = View.VISIBLE
         binding.routeDetailContainer.visibility = View.GONE
+        binding.announcementsContainer.visibility = View.GONE
 
         binding.tvHeaderBadge.visibility = View.GONE
         binding.btnToggleRoutePaths.visibility = View.GONE
+        binding.btnAnnouncements.visibility = View.VISIBLE
         binding.btnSyncTimetables.visibility = View.VISIBLE
+        updateAnnouncementsButtonLabel()
 
         binding.tvHeaderTitle.text = getString(R.string.timetables_title)
         binding.tvHeaderSubtitle.text = day.period
@@ -307,9 +374,13 @@ class TimetableActivity : AppCompatActivity() {
         }
 
         val nowMins = currentNowMinutes()
-        routeAdapter.submit(filtered, nowMins)
+        routeAdapter.submit(filtered, nowMins, selectedDayType, fridayRouteCodes())
 
-        val dayName = if (isWeekdaySelected) "hafta içi" else "hafta sonu"
+        val dayName = when (selectedDayType) {
+            TimetableDayType.WEEKDAY -> "hafta içi"
+            TimetableDayType.FRIDAY -> "Cuma günü özel"
+            TimetableDayType.WEEKEND -> "hafta sonu"
+        }
         binding.tvListSummary.text = if (q.isEmpty()) {
             "${filtered.size} $dayName hattı • Durak geçiş saatleri için hatta dokunun"
         } else {
@@ -339,9 +410,14 @@ class TimetableActivity : AppCompatActivity() {
     private fun renderRouteDetail(scrollToNext: Boolean) {
         val day = currentDayTimetable() ?: return
         val route = selectedRoute ?: return
+        isAnnouncementsOpen = false
+        binding.dayTabsContainer.visibility = View.VISIBLE
+        updateDayTabsAppearance()
 
         binding.routeListContainer.visibility = View.GONE
         binding.routeDetailContainer.visibility = View.VISIBLE
+        binding.announcementsContainer.visibility = View.GONE
+        binding.btnAnnouncements.visibility = View.GONE
         binding.btnSyncTimetables.visibility = View.GONE
 
         // Üst başlıkta doğrudan hat rozeti + adı + dönem (çift kart karmaşası yok)
@@ -350,7 +426,11 @@ class TimetableActivity : AppCompatActivity() {
         binding.tvHeaderBadge.setTextColor(badgeTextColorFor(route.colorInt))
         (binding.tvHeaderBadge.background.mutate() as? GradientDrawable)?.setColor(route.colorInt)
 
-        val dayPrefix = if (isWeekdaySelected) "Hafta İçi" else "Hafta Sonu"
+        val dayPrefix = when (selectedDayType) {
+            TimetableDayType.WEEKDAY -> "Hafta İçi"
+            TimetableDayType.FRIDAY -> "Cuma"
+            TimetableDayType.WEEKEND -> "Hafta Sonu"
+        }
         binding.tvHeaderTitle.text = route.name
         binding.tvHeaderSubtitle.text = "$dayPrefix • ${day.period}"
 
@@ -370,8 +450,8 @@ class TimetableActivity : AppCompatActivity() {
 
         val direction = route.directions.getOrNull(selectedDirectionIndex) ?: return
         val nowMins = currentNowMinutes()
-        val isTodaySchedule = (isWeekdaySelected == isWeekdayToday())
-        val nextInfo = findNextTrip(direction.trips, nowMins)
+        val isTodaySchedule = isScheduleActiveToday(selectedDayType, route.code, fridayRouteCodes())
+        val nextInfo = if (isTodaySchedule) findNextTrip(direction.trips, nowMins) else null
 
         renderNextTripSpotlight(direction, nextInfo, isTodaySchedule)
         renderColumnHeaders(direction)
@@ -446,19 +526,14 @@ class TimetableActivity : AppCompatActivity() {
         nextInfo: NextTripInfo?,
         isTodaySchedule: Boolean
     ) {
-        if (nextInfo == null) {
+        if (!isTodaySchedule || nextInfo == null) {
             binding.nextTripCard.visibility = View.GONE
             return
         }
 
         binding.nextTripCard.visibility = View.VISIBLE
         val trip = nextInfo.trip
-        val dayHint = if (!isTodaySchedule) {
-            if (isWeekdaySelected) " (Hafta İçi)" else " (Hafta Sonu)"
-        } else {
-            ""
-        }
-        binding.tvNextLabel.text = "● SIRADAKİ$dayHint"
+        binding.tvNextLabel.text = "● SIRADAKİ"
         binding.tvNextCountdown.text = formatCountdownTr(nextInfo.minutesUntil, nextInfo.isNextDay)
 
         if (trip.dosya.isNotBlank()) {
@@ -656,6 +731,363 @@ class TimetableActivity : AppCompatActivity() {
             }
             headerRow.addView(box)
         }
+    }
+
+    // =========================================================================
+    // C) DUYURULAR SAYFASI (Sefer Saati Değişiklikleri + Ulaşım Duyuruları)
+    // =========================================================================
+    private fun updateAnnouncementsButtonLabel() {
+        val db = database
+        val total = (db?.scheduleChanges?.size ?: 0) + (db?.announcements?.size ?: 0)
+        binding.btnAnnouncements.text = if (total > 0) {
+            "${getString(R.string.announcements_title)} ($total)"
+        } else {
+            getString(R.string.announcements_title)
+        }
+    }
+
+    private fun openAnnouncements() {
+        hideKeyboard()
+        isAnnouncementsOpen = true
+        renderAnnouncements()
+    }
+
+    private fun closeAnnouncements() {
+        isAnnouncementsOpen = false
+        renderRouteList()
+    }
+
+    private fun renderAnnouncements() {
+        val db = database ?: return
+        binding.routeListContainer.visibility = View.GONE
+        binding.routeDetailContainer.visibility = View.GONE
+        binding.announcementsContainer.visibility = View.VISIBLE
+        binding.dayTabsContainer.visibility = View.GONE
+
+        binding.tvHeaderBadge.visibility = View.GONE
+        binding.btnToggleRoutePaths.visibility = View.GONE
+        binding.btnAnnouncements.visibility = View.GONE
+        binding.btnSyncTimetables.visibility = View.VISIBLE
+
+        binding.tvHeaderTitle.text = getString(R.string.announcements_title)
+        binding.tvHeaderSubtitle.text = "Sefer değişiklikleri ve belediye duyuruları"
+
+        // --- BÖLÜM 1: SEFER SAATİ DEĞİŞİKLİKLERİ ---
+        val changes = db.scheduleChanges
+        binding.tvScheduleChangesCount.text = if (changes.isEmpty()) "Yok" else "${changes.size} güncelleme"
+        val changesContainer = binding.scheduleChangesList
+        changesContainer.removeAllViews()
+
+        if (changes.isEmpty()) {
+            changesContainer.addView(
+                buildEmptyInfoCard(
+                    "Henüz kayıtlı sefer saati değişikliği yok. Yeni bir sefer PDF'i yayınlandığında önceki tarifeyle karşılaştırılıp farklar otomatik olarak burada gösterilir."
+                )
+            )
+        } else {
+            changes.forEachIndexed { idx, batch ->
+                changesContainer.addView(buildScheduleChangeCard(batch, isLast = idx == changes.lastIndex))
+            }
+        }
+
+        // --- BÖLÜM 2: ULAŞIM DUYURULARI (ulasim.canakkale.bel.tr) ---
+        val anns = db.announcements
+        binding.tvTransitAnnouncementsCount.text = if (anns.isEmpty()) "Yok" else "${anns.size} duyuru"
+        val annsContainer = binding.transitAnnouncementsList
+        annsContainer.removeAllViews()
+
+        if (anns.isEmpty()) {
+            annsContainer.addView(
+                buildEmptyInfoCard("Belediye sayfasında şu an yayınlanmış aktif ulaşım duyurusu bulunmamaktadır.")
+            )
+        } else {
+            anns.forEachIndexed { idx, ann ->
+                annsContainer.addView(buildTransitAnnouncementCard(ann, isLast = idx == anns.lastIndex))
+            }
+        }
+
+        binding.announcementsContainer.post { binding.announcementsContainer.scrollTo(0, 0) }
+    }
+
+    private fun buildEmptyInfoCard(message: String): View {
+        return TextView(this).apply {
+            setBackgroundResource(R.drawable.bg_trip_card)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            text = message
+            setTextColor(ContextCompat.getColor(this@TimetableActivity, R.color.text_muted))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private fun buildScheduleChangeCard(batch: ScheduleChangeBatch, isLast: Boolean): View {
+        val primaryColor = ContextCompat.getColor(this, R.color.text_primary)
+        val mutedColor = ContextCompat.getColor(this, R.color.text_muted)
+        val accentColor = ContextCompat.getColor(this, R.color.accent)
+        val borderColor = ContextCompat.getColor(this, R.color.border)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_trip_card)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = if (isLast) 0 else dp(10)
+            }
+        }
+
+        // Üst bilgi satırı: Gün tipi etiketi + Tarih geçişi
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val dayPill = TextView(this).apply {
+            setBackgroundResource(R.drawable.bg_bld_pill)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            text = batch.dayLabel
+            setTextColor(Color.parseColor("#1D4ED8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTypeface(null, Typeface.BOLD)
+        }
+        val fromShort = batch.fromPeriod.substringAfterLast("•").trim().ifEmpty { batch.fromPeriod }
+        val toShort = batch.toPeriod.substringAfterLast("•").trim().ifEmpty { batch.toPeriod }
+        val periodText = if (fromShort.isNotBlank() && toShort.isNotBlank() && fromShort != toShort) {
+            "$fromShort → $toShort"
+        } else {
+            toShort.ifBlank { fromShort }
+        }
+        val periodTv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+            }
+            text = periodText
+            setTextColor(mutedColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(null, Typeface.BOLD)
+        }
+        metaRow.addView(dayPill)
+        metaRow.addView(periodTv)
+        card.addView(metaRow)
+
+        val targetDayType = when (batch.dayType) {
+            "friday" -> TimetableDayType.FRIDAY
+            "weekend" -> TimetableDayType.WEEKEND
+            else -> TimetableDayType.WEEKDAY
+        }
+
+        batch.routes.forEachIndexed { rIdx, routeDiff ->
+            if (rIdx > 0) {
+                card.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(1)
+                    ).apply {
+                        topMargin = dp(10)
+                        bottomMargin = dp(2)
+                    }
+                    setBackgroundColor(borderColor)
+                })
+            }
+            card.addView(buildRouteDiffBlock(routeDiff, targetDayType, primaryColor, mutedColor, accentColor))
+        }
+
+        return card
+    }
+
+    private fun buildRouteDiffBlock(
+        routeDiff: RouteScheduleDiff,
+        targetDayType: TimetableDayType,
+        primaryColor: Int,
+        mutedColor: Int,
+        accentColor: Int
+    ): View {
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+            }
+        }
+
+        // Hat başlığı (dokununca o hattın sefer saatlerine gider)
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { openRouteFromAnnouncement(routeDiff.code, targetDayType) }
+        }
+        val badge = TextView(this).apply {
+            setBackgroundResource(R.drawable.bg_badge)
+            (background.mutate() as? GradientDrawable)?.setColor(routeDiff.colorInt)
+            gravity = Gravity.CENTER
+            minWidth = dp(40)
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            text = routeDiff.code
+            setTextColor(badgeTextColorFor(routeDiff.colorInt))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(null, Typeface.BOLD)
+        }
+        val nameTv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+            }
+            text = routeDiff.name
+            setTextColor(primaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val goTv = TextView(this).apply {
+            text = "Saatlere git ›"
+            setTextColor(accentColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTypeface(null, Typeface.BOLD)
+        }
+        headerRow.addView(badge)
+        headerRow.addView(nameTv)
+        headerRow.addView(goTv)
+        block.addView(headerRow)
+
+        val previewLimit = 6
+        val items = routeDiff.items
+        val itemsTv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(7)
+            }
+            setTextColor(Color.parseColor("#334155"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            text = items.take(previewLimit).joinToString("\n") { "• $it" }
+        }
+        block.addView(itemsTv)
+
+        if (items.size > previewLimit) {
+            var expanded = false
+            val extraCount = items.size - previewLimit
+            val toggleTv = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(6)
+                }
+                text = "Tümünü gör (+$extraCount değişiklik)"
+                setTextColor(accentColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(2), dp(8), dp(2))
+                setOnClickListener {
+                    expanded = !expanded
+                    if (expanded) {
+                        itemsTv.text = items.joinToString("\n") { "• $it" }
+                        text = "Daha az göster"
+                    } else {
+                        itemsTv.text = items.take(previewLimit).joinToString("\n") { "• $it" }
+                        text = "Tümünü gör (+$extraCount değişiklik)"
+                    }
+                }
+            }
+            block.addView(toggleTv)
+        }
+
+        return block
+    }
+
+    private fun openRouteFromAnnouncement(routeCode: String, dayType: TimetableDayType) {
+        val db = database ?: return
+        val day = when (dayType) {
+            TimetableDayType.WEEKDAY -> db.weekday
+            TimetableDayType.FRIDAY -> db.friday
+            TimetableDayType.WEEKEND -> db.weekend
+        }
+        val match = day.routes.firstOrNull { normalizeTr(it.code) == normalizeTr(routeCode) }
+        if (match != null) {
+            selectedDayType = dayType
+            isAnnouncementsOpen = false
+            openRouteDetail(match)
+        }
+    }
+
+    private fun buildTransitAnnouncementCard(ann: TransitAnnouncement, isLast: Boolean): View {
+        val primaryColor = ContextCompat.getColor(this, R.color.text_primary)
+        val redColor = ContextCompat.getColor(this, R.color.red)
+        val accentColor = ContextCompat.getColor(this, R.color.accent)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            setBackgroundResource(R.drawable.bg_trip_card)
+            setPadding(dp(10), dp(11), dp(12), dp(11))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = if (isLast) 0 else dp(8)
+            }
+        }
+
+        // Sol ince vurgu şeridi (acil uyarılar kırmızı, bilgi duyuruları mavi)
+        val accentBar = View(this).apply {
+            minimumHeight = dp(28)
+            layoutParams = LinearLayout.LayoutParams(dp(3), LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                marginEnd = dp(10)
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = dp(2).toFloat()
+                setColor(if (ann.urgent) redColor else accentColor)
+            }
+        }
+        card.addView(accentBar)
+
+        val bodyBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        if (ann.urgent) {
+            bodyBox.addView(TextView(this).apply {
+                text = "ÖNEMLİ DUYURU"
+                setTextColor(redColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setTypeface(null, Typeface.BOLD)
+                letterSpacing = 0.04f
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(4)
+                }
+            })
+        }
+
+        bodyBox.addView(TextView(this).apply {
+            text = ann.text
+            setTextColor(primaryColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+
+        card.addView(bodyBox)
+        return card
     }
 
     private fun hideKeyboard() {

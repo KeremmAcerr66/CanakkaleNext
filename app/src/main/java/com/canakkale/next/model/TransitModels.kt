@@ -129,7 +129,11 @@ data class ApproachingBus(
 )
 
 sealed class SearchResultItem {
-    data class BusItem(val bus: LiveBus, val colorInt: Int) : SearchResultItem()
+    data class BusItem(
+        val bus: LiveBus,
+        val colorInt: Int,
+        val vehicleLabel: String = ""
+    ) : SearchResultItem()
     data class LineItem(val route: RouteMeta, val activeCount: Int) : SearchResultItem()
     data class StopItem(val stop: BusStop) : SearchResultItem()
 }

@@ -9,9 +9,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.canakkale.next.R
 import com.canakkale.next.databinding.ItemTimetableRouteBinding
 import com.canakkale.next.model.NextTripInfo
+import com.canakkale.next.model.TimetableDayType
 import com.canakkale.next.model.TimetableRoute
 import com.canakkale.next.model.badgeTextColorFor
 import com.canakkale.next.model.findNextTrip
+import com.canakkale.next.model.isScheduleActiveToday
 
 class TimetableRouteAdapter(
     private val onClick: (TimetableRoute) -> Unit
@@ -19,11 +21,20 @@ class TimetableRouteAdapter(
 
     private val items = mutableListOf<TimetableRoute>()
     private var nowMinutes: Int = 0
+    private var dayType: TimetableDayType = TimetableDayType.WEEKDAY
+    private var fridayRouteCodes: Set<String> = emptySet()
 
-    fun submit(routes: List<TimetableRoute>, currentMinutes: Int) {
+    fun submit(
+        routes: List<TimetableRoute>,
+        currentMinutes: Int,
+        selectedDayType: TimetableDayType,
+        fridayCodes: Set<String>
+    ) {
         items.clear()
         items.addAll(routes)
         nowMinutes = currentMinutes
+        dayType = selectedDayType
+        fridayRouteCodes = fridayCodes
         notifyDataSetChanged()
     }
 
@@ -54,8 +65,9 @@ class TimetableRouteAdapter(
             b.tvRouteName.text = route.name
             b.tvRouteSummary.text = route.routeSummary
 
-            // Tüm yönler arasında en yakın sıradaki kalkış saatini bul
-            val earliestNext = findEarliestNextAcrossDirections(route, nowMinutes)
+            // Yalnızca bugün bu hat için geçerli olan tarifede en yakın sıradaki kalkış saatini göster
+            val isActiveToday = isScheduleActiveToday(dayType, route.code, fridayRouteCodes)
+            val earliestNext = if (isActiveToday) findEarliestNextAcrossDirections(route, nowMinutes) else null
             val nextTimeText = earliestNext?.trip?.firstClockText()
             if (nextTimeText != null) {
                 b.tvRouteNextTime.visibility = View.VISIBLE

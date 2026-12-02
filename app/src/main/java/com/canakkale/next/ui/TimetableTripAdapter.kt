@@ -138,7 +138,7 @@ class TimetableTripAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             ensureCells(columnCount, hasTextColumn)
 
             val ctx = b.root.context
-            val isNext = nextTrip != null && nextTrip?.index == position
+            val isNext = isTodaySchedule && nextTrip != null && nextTrip?.index == position
             val isPast = isTripPast(position, nextTrip, isTodaySchedule)
 
             // Dosya No & BLD (BLD yalnızca PDF'te varsa gösterilir)

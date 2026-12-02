@@ -15,6 +15,7 @@ otobüs sefer saatleri PDF ayrıştırıcı ve otomatik güncelleyici.
 import argparse
 import datetime
 import hashlib
+import html as html_mod
 import json
 import os
 import re
@@ -26,6 +27,7 @@ import urllib.request
 import pdfplumber
 
 MUNICIPALITY_URL = "https://ulasim.canakkale.bel.tr/rehber/hatlar-otobus-saatleri/"
+MUNICIPALITY_WP_API = "https://ulasim.canakkale.bel.tr/wp-json/wp/v2/rehber?slug=hatlar-otobus-saatleri"
 USER_AGENT = "Mozilla/5.0 (compatible; CanakkaleNext-TimetableUpdater/2.0)"
 
 TIME_RE = re.compile(r"\b(\d{1,2}:\d{2})\b")
@@ -259,7 +261,7 @@ def find_header_row_idx(rows):
         joined = norm_tr_upper(" ".join(row["cells"]))
         if "KALKIŞ" in joined or "VARIŞ" in joined or "HAREKET" in joined:
             return idx
-    return 3
+    return min(3, max(0, len(rows) - 1))
 
 
 def extract_route_paths(rows, header_idx):
@@ -402,12 +404,18 @@ def parse_standard_two_way(
     }
 
 
-def detect_page_route_key(rows):
+def detect_page_route_key(rows, prev_key=None):
     """Sayfadaki tablonun hangi hatta ait olduğunu başlık hücresinden dinamik tespit eder."""
     if not rows or len(rows[0]["cells"]) < 3:
         return None
 
     h_idx = find_header_row_idx(rows)
+    # 11K-E devam sayfası (örn. Cuma Kepez Ekspres 3. sayfa: 8 sütunlu akşam tablosu)
+    if h_idx < len(rows):
+        hdr_joined = norm_tr_upper(" ".join(rows[h_idx]["cells"]))
+        if prev_key == "11K-E" and "GAZİ OKULU" in hdr_joined and ("144 TOKİ" in hdr_joined or "KEPEZ EXP" in hdr_joined or "KEPEZ MEYDAN" in hdr_joined):
+            return "11K-E"
+
     # Öncelikle gerçek başlık satırındaki (KALKIŞ/VARIŞ) 0. hücreye, sonra kısa başlıklara bak
     candidate_indices = [h_idx] + [i for i in range(min(5, len(rows))) if i != h_idx]
     for idx in candidate_indices:
@@ -445,13 +453,13 @@ def detect_page_route_key(rows):
             return "ÇT3E"
         if "ÇT-3 ESENLER" in c0 or "ÇT3 ESENLER" in c0:
             return "ÇT3"
-        if "11K" in c0 and "EKSPRES" in c0:
+        if ("11K" in c0 or "11-K" in c0) and "EKSPRES" in c0:
             return "11K-E"
-        if "11K" in c0:
+        if "11K" in c0 or "11-K" in c0:
             return "11K"
-        if "11G" in c0:
+        if "11G" in c0 or "11-G" in c0:
             return "11G"
-        if "11Ç" in c0 or "ÇINARLI" in c0:
+        if "11Ç" in c0 or "11-Ç" in c0 or "ÇINARLI" in c0:
             return "11Ç"
         if "ÇT-1" in c0 or "ÇT1" in c0:
             return "ÇT1"
@@ -489,7 +497,27 @@ def parse_period_label(pdf, source_url):
     return f"{season} • {year}"
 
 
-def parse_pdf(pdf_path, is_weekday, source_url):
+def extract_page_header_paths(page):
+    """Tablo üstünde düz metin olarak yer alan güzergâh satırlarını çıkarır (örn. Ç4 Cuma)."""
+    txt = page.extract_text() or ""
+    lines = [clean(ln) for ln in txt.splitlines() if clean(ln)]
+    buf = []
+    for ln in lines[:8]:
+        u = norm_tr_upper(ln)
+        if "KALKIŞ" in u or "VARIŞ" in u or "Ç-4 ESENLER" in u:
+            break
+        if "GÜZ DÖNEMİ" in u or "BAHAR DÖNEMİ" in u or "YAZ DÖNEMİ" in u or "HAFTA" in u:
+            continue
+        if "-" in ln and len(ln) > 15:
+            buf.append(ln)
+    if not buf:
+        return []
+    merged = " ".join(buf)
+    merged = re.sub(r"\s*-\s*", " - ", merged)
+    return [" ".join(merged.split())]
+
+
+def parse_pdf(pdf_path, is_weekday, source_url, is_friday=False):
     routes = []
 
     with pdfplumber.open(pdf_path) as pdf:
@@ -501,20 +529,56 @@ def parse_pdf(pdf_path, is_weekday, source_url):
             rows = extract_rows_with_meta(page)
             if not rows:
                 continue
-            key = detect_page_route_key(rows)
+            prev_key = page_entries[-1][0] if page_entries else None
+            key = detect_page_route_key(rows, prev_key=prev_key)
             if not key:
                 continue
             if page_entries and page_entries[-1][0] == key:
-                # Devam sayfası (başlık satırını atla, verileri ekle)
-                cont_start = find_header_row_idx(rows) + 1
-                page_entries[-1][1].extend(rows[cont_start:])
-            else:
-                page_entries.append((key, rows))
+                # Devam sayfası (başlık satırını atla, sütun sayısı 1 eksikse sola hizala)
+                cont_h_idx = find_header_row_idx(rows)
+                cont_hdr_u = norm_tr_upper(" ".join(rows[cont_h_idx]["cells"]))
+                prev_cols = len(page_entries[-1][1][find_header_row_idx(page_entries[-1][1])]["cells"])
+                cont_cols = len(rows[cont_h_idx]["cells"])
+                cont_rows = rows[cont_h_idx + 1:]
 
-        for key, rows in page_entries:
+                if key == "11K-E" and cont_cols == prev_cols - 1:
+                    # Cuma 11K-E sayfa 3: 8 sütun (col 0 = dosya, col 1..7 = saatler) -> 9 sütuna hizala
+                    if "144 TOKİ" in cont_hdr_u or "KEPEZ TOKİ" in cont_hdr_u:
+                        page_entries[-1][1].append({
+                            "cells": ["", "", "KEPEZ TOKİ"] + [""] * (prev_cols - 3),
+                            "dosya_raw": "",
+                            "dosya": "",
+                            "bld": "",
+                        })
+                    aligned = []
+                    for r in cont_rows:
+                        c0 = r["cells"][0] if r["cells"] else ""
+                        # Tam genişlikli dipnot satırlarını koru
+                        if len(c0) > 20 and not any(r["cells"][1:]):
+                            aligned.append({
+                                "cells": [c0] + [""] * (prev_cols - 1),
+                                "dosya_raw": "",
+                                "dosya": "",
+                                "bld": "",
+                            })
+                        else:
+                            new_cells = [""] + r["cells"]
+                            aligned.append({
+                                "cells": new_cells,
+                                "dosya_raw": c0,
+                                "dosya": format_dosya_short(c0),
+                                "bld": r["bld"],
+                            })
+                    page_entries[-1][1].extend(aligned)
+                else:
+                    page_entries[-1][1].extend(cont_rows)
+            else:
+                page_entries.append((key, rows, extract_page_header_paths(page)))
+
+        for key, rows, page_paths in page_entries:
             h_idx = find_header_row_idx(rows)
             start = h_idx + 1
-            paths = extract_route_paths(rows, h_idx)
+            paths = extract_route_paths(rows, h_idx) or page_paths
 
             if key == "OGR":
                 routes.append({
@@ -666,6 +730,57 @@ def parse_pdf(pdf_path, is_weekday, source_url):
                         "B.Üçok / E.Hst. Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
                         extra_notes=["18:20 itibarıyla seferler Eski Hastane kalkış/varışlıdır (işaretliler Bahriye Üçok'a devam eder)."],
                         row_handler=c4_wd_handler,
+                    ))
+                elif is_friday:
+                    # Cuma günü Ç4 (9 sütun: 2..5 = Hüseyin Elbi -> B.Üçok/E.Hst., 6..8 = Dönüş)
+                    def c4_fri_handler(row, lt, rt, notes):
+                        cells = row["cells"]
+                        c2u = norm_tr_upper(cells[2])
+                        if "HÜSEYİN ELBİ" in c2u and "KALKIŞ" in c2u:
+                            c4_ev["flag"] = True
+                            return True
+                        if "JANDARMA" in c2u or "ÇATALTEPE" in c2u or "GAZİ OKULU" in c2u:
+                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
+                            return True
+                        if "KEPEZ MEYDAN" in c2u:
+                            arr_hint = f" (B.Üçok varış {norm_time(cells[5])})" if len(cells) > 5 and norm_time(cells[5]) else ""
+                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2] + arr_hint))
+                            if len(cells) > 6 and norm_time(cells[6]):
+                                rt.append(make_trip(
+                                    [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8])],
+                                    row["dosya"], row["bld"], ""
+                                ))
+                            return True
+                        if c4_ev["flag"]:
+                            l_t0 = norm_time(cells[2])
+                            l_t1 = norm_time(cells[3])
+                            l_t2 = norm_time(cells[4])
+                            l_t3, l_n3 = extract_time_and_note(cells[5])
+                            is_bahriye = "BAHRİYE" in norm_tr_upper(l_n3) or "BAHRİYE" in norm_tr_upper(cells[5])
+                            if l_t0:
+                                note_l = "Bahriye Üçok Cad. varışlı" if is_bahriye else "Eski Hastane varışlı"
+                                lt.append(make_trip([l_t0, l_t1, l_t2, l_t3], row["dosya"], row["bld"], note_l))
+                            r_t0 = norm_time(cells[6])
+                            if r_t0:
+                                note_r = "Bahriye Üçok Cad." if is_bahriye else "Eski Hastane kalkışlı"
+                                rt.append(make_trip(
+                                    [r_t0, norm_time(cells[7]), norm_time(cells[8])],
+                                    row["dosya"], row["bld"], note_r
+                                ))
+                            return True
+                        return False
+
+                    routes.append(parse_standard_two_way(
+                        rows, start,
+                        ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "İskele", "B.Üçok / E.Hst. Varış"],
+                        ["B.Üçok / E.Hst. Kalkış", "İskele", "Hüseyin Elbi Varış"],
+                        [2, 3, 4, 5], [6, 7, 8],
+                        "Ç4", "Ç-4 ESENLER", "Terzioğlu Kampüs ↔ Bahriye Üçok / Eski Hastane",
+                        paths,
+                        "Hüseyin Elbi Kalkış → B.Üçok / E.Hst. Varış", "→ B.Üçok / E.Hst.",
+                        "B.Üçok / E.Hst. Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
+                        extra_notes=["18:20 itibarıyla seferler Eski Hastane kalkış/varışlıdır (işaretliler Bahriye Üçok'a devam eder)."],
+                        row_handler=c4_fri_handler,
                     ))
                 else:
                     # Hafta Sonu (9 sütun)
@@ -1016,7 +1131,8 @@ def parse_pdf(pdf_path, is_weekday, source_url):
                         "Eski SSK Kalkış → Kepez / Dardanos Varış", "→ Kepez / Dardanos",
                         extra_notes=[
                             "Çınarlı / Kalabaklı seferlerini gerçekleştiren araçlar Dardanos Yerleşkesi'ne uğramamaktadır.",
-                            "19:00 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır."
+                            "20:25 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır." if is_friday
+                            else "19:00 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır."
                         ],
                         row_handler=k11_wd_handler,
                     ))
@@ -1038,13 +1154,22 @@ def parse_pdf(pdf_path, is_weekday, source_url):
 
                     def k11e_wd_handler(row, lt, rt, notes):
                         cells = row["cells"]
+                        c0u = norm_tr_upper(cells[0])
                         c2u = norm_tr_upper(cells[2])
-                        c4u = norm_tr_upper(cells[4])
-                        c5u = norm_tr_upper(cells[5])
+                        c3u = norm_tr_upper(cells[3]) if len(cells) > 3 else ""
+                        c4u = norm_tr_upper(cells[4]) if len(cells) > 4 else ""
+                        c5u = norm_tr_upper(cells[5]) if len(cells) > 5 else ""
+                        if "YERLEŞKEYE UĞRAMAMAKTADIR" in c0u:
+                            return True
                         if c2u == "KEPEZ TOKİ":
                             k11e_ev["flag"] = True
                             return True
-                        if "GÜZERGAHINDAN SSK" in c4u or "SSK'DAN ÇINARLI" in c2u:
+                        if (
+                            "GÜZERGAHINDAN" in c3u
+                            or "GÜZERGAHINDAN" in c4u
+                            or "EKSPRES OLARAK" in c3u
+                            or ("SSK" in c2u and "ÇINARLI" in c2u)
+                        ):
                             desc = " ".join(c for c in cells[2:8] if c)
                             if desc:
                                 notes.append(format_dosya_note(row["dosya_raw"], row["bld"], desc))
@@ -1060,21 +1185,34 @@ def parse_pdf(pdf_path, is_weekday, source_url):
                             if t2:
                                 lt.append(make_trip(
                                     [t2, norm_time(cells[3]), norm_time(cells[4])],
-                                    row["dosya"], row["bld"], "Kepez TOKİ kalkışlı"
+                                    row["dosya"], row["bld"], "144 TOKİ kalkışlı" if is_friday else "Kepez TOKİ kalkışlı"
                                 ))
                             t5 = norm_time(cells[5])
                             if t5:
-                                rt.append(make_trip(
-                                    [t5, norm_time(cells[6]), norm_time(cells[8]), ""],
-                                    row["dosya"], row["bld"], "Kepez TOKİ varışlı"
-                                ))
+                                if is_friday:
+                                    t7 = norm_time(cells[7])
+                                    t8 = norm_time(cells[8])
+                                    rt.append(make_trip(
+                                        [t5, norm_time(cells[6]), t7, t8],
+                                        row["dosya"], row["bld"], "144 TOKİ varışlı" if t8 else "Kepez Meydan varışlı"
+                                    ))
+                                else:
+                                    rt.append(make_trip(
+                                        [t5, norm_time(cells[6]), norm_time(cells[8]), ""],
+                                        row["dosya"], row["bld"], "Kepez TOKİ varışlı"
+                                    ))
                             return True
                         return False
 
+                    k11e_right_cols = (
+                        ["Gazi Okulu Kalkış", "İskele", "Kepez Meydan", "Dardanos / TOKİ Varış"]
+                        if is_friday else
+                        ["Gazi Okulu Kalkış", "İskele", "Kepez TOKİ", "Dardanos Varış"]
+                    )
                     routes.append(parse_standard_two_way(
                         rows, start,
                         ["Dardanos / TOKİ Kalkış", "Kepez Meydan", "Gazi Okulu Varış"],
-                        ["Gazi Okulu Kalkış", "İskele", "Kepez TOKİ", "Dardanos Varış"],
+                        k11e_right_cols,
                         [2, 3, 4], [5, 6, 7, 8],
                         "11K-E", "Ç-11K EKSPRES", "Dardanos / Kepez ↔ Gazi Okulu / İskele",
                         paths or [
@@ -1085,7 +1223,8 @@ def parse_pdf(pdf_path, is_weekday, source_url):
                         "Gazi Okulu Kalkış → Kepez / Dardanos Varış", "→ Kepez / Dardanos",
                         extra_notes=[
                             "Çınarlı / Kalabaklı seferlerini gerçekleştiren araçlar Dardanos Yerleşkesi'ne uğramamaktadır.",
-                            "18:10 itibarıyla seferler Kepez TOKİ kalkış/varışlıdır."
+                            "18:12 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır." if is_friday
+                            else "18:10 itibarıyla seferler Kepez TOKİ kalkış/varışlıdır."
                         ],
                         row_handler=k11e_wd_handler,
                     ))
@@ -1242,7 +1381,9 @@ def parse_pdf(pdf_path, is_weekday, source_url):
         pdf_hash = hashlib.sha256(fh.read()).hexdigest()[:16]
 
     return {
-        "title": "Hafta İçi Sefer Saatleri" if is_weekday else "Hafta Sonu Sefer Saatleri",
+        "title": "Cuma Günü Sefer Saatleri" if is_friday else (
+            "Hafta İçi Sefer Saatleri" if is_weekday else "Hafta Sonu Sefer Saatleri"
+        ),
         "period": period,
         "sourceUrl": source_url,
         "pdfHash": pdf_hash,
@@ -1250,37 +1391,427 @@ def parse_pdf(pdf_path, is_weekday, source_url):
     }
 
 
-def discover_pdf_urls():
+def parse_friday_pdfs(pdf_pairs):
+    """Birden fazla Cuma PDF'ini (Ç4 Cuma + Kepez Cuma vb.) tek Cuma sekmesinde birleştirir."""
+    merged_routes = []
+    seen_codes = set()
+    hasher = hashlib.sha256()
+    periods = []
+    urls = []
+
+    for pdf_path, src_url in pdf_pairs:
+        res = parse_pdf(pdf_path, is_weekday=True, source_url=src_url, is_friday=True)
+        hasher.update(res["pdfHash"].encode("utf-8"))
+        urls.append(src_url)
+        if res["period"] and res["period"] not in periods:
+            periods.append(res["period"])
+        for r in res["routes"]:
+            if r["code"] in seen_codes:
+                continue
+            seen_codes.add(r["code"])
+            merged_routes.append(r)
+
+    period_label = periods[0] if periods else f"Güz Dönemi • {datetime.date.today().year}"
+    return {
+        "title": "Cuma Günü Sefer Saatleri",
+        "period": f"Cuma Özel • {period_label}",
+        "sourceUrl": urls[0] if urls else MUNICIPALITY_URL,
+        "pdfHash": hasher.hexdigest()[:16],
+        "routes": merged_routes,
+    }
+
+
+def fetch_municipality_content():
+    """Belediyenin hatlar-otobus-saatleri içerik HTML'ini WP REST API (veya fallback HTML) ile çeker."""
     last_err = None
     for attempt in range(1, 4):
         try:
-            req = urllib.request.Request(MUNICIPALITY_URL, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                html = resp.read().decode("utf-8", "ignore")
-            break
+            req = urllib.request.Request(MUNICIPALITY_WP_API, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=35) as resp:
+                data = json.loads(resp.read().decode("utf-8", "ignore"))
+            if isinstance(data, list) and data and data[0].get("content", {}).get("rendered"):
+                return data[0]["content"]["rendered"]
         except Exception as exc:
             last_err = exc
-            print(f"Sayfa okuma deneme {attempt}/3 başarısız: {exc}", flush=True)
+            print(f"WP API okuma deneme {attempt}/3 başarısız: {exc}", flush=True)
+
+        try:
+            req = urllib.request.Request(MUNICIPALITY_URL, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                return resp.read().decode("utf-8", "ignore")
+        except Exception as exc:
+            last_err = exc
+            print(f"HTML okuma deneme {attempt}/3 başarısız: {exc}", flush=True)
             if attempt < 3:
                 time.sleep(3)
-    else:
-        raise last_err
+    raise last_err
 
-    weekday_url = None
-    weekend_url = None
-    for m in re.finditer(r"<a[^>]+href=[\"']([^\"']+\.pdf)[\"'][^>]*>(.*?)</a>", html, re.I | re.S):
+
+def _clean_html_text(raw_html):
+    txt = re.sub(r"<br\s*/?>", " ", raw_html, flags=re.I)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = html_mod.unescape(txt).replace("\xa0", " ")
+    txt = " ".join(txt.split())
+    # Tipografi düzeltmeleri: "14:45 'te" -> "14:45'te", "Sokağı,Mehmetçik" -> "Sokağı, Mehmetçik"
+    txt = re.sub(r"\s+([‘’'])\s*(te|ta|de|da|ten|tan|den|dan|ye|ya|e|a|i|ı|u|ü|nin|nın|nun|nün)\b", r"'\2", txt, flags=re.I)
+    txt = re.sub(r",(?=[A-Za-zÇĞİÖŞÜçğıöşü])", ", ", txt)
+    txt = txt.replace("‘", "'").replace("’", "'")
+    return txt.strip()
+
+
+def extract_site_announcements(content_html):
+    """
+    hatlar-otobus-saatleri sayfasındaki büyük başlık / kırmızı uyarı duyurularını
+    (PDF linkleri ve sabit alt bilgi hariç) temiz paragraflar halinde çıkarır.
+    """
+    # PDF linklerinin başladığı ilk konumu bul (duyurular PDF linklerinin üstünde yer alır)
+    first_pdf = re.search(r"<a[^>]+href=[\"'][^\"']+\.pdf[\"']", content_html, re.I)
+    region_html = content_html[: first_pdf.start()] if first_pdf else content_html
+
+    skip_phrases = (
+        "GÜNCEL SEFER SAATLERİ AŞAĞIDA",
+        "OTOBÜSÜM NEREDE",
+        "M.KENTKART.COM",
+        "KENT KART UYGULAMASI İÇİN SEFER SAATLERİ DÜZENLEMESİ",
+        "LÜTFEN TOPLU TAŞIMA SEFER SAATLERİNİ",
+        "TOPLU TAŞIMA SEFER SAATLERİNDE İLK KALKIŞ",
+        "BİLGİ İÇİN:",
+    )
+
+    blocks = []
+    for m in re.finditer(r"<(h1|h2|h3|p)\b([^>]*)>(.*?)</\1>", region_html, re.I | re.S):
+        tag = m.group(1).lower()
+        inner = m.group(3)
+        if ".pdf" in inner.lower():
+            continue
+        txt = _clean_html_text(inner)
+        if not txt:
+            blocks.append(None)  # boş ayraç
+            continue
+        u = norm_tr_upper(txt)
+        if any(p in u for p in skip_phrases):
+            blocks.append(None)
+            continue
+        is_red = bool(re.search(r"color\s*:\s*(?:#ff0000|#f00|red)", m.group(2) + " " + inner, re.I))
+        blocks.append({"tag": tag, "text": txt, "red": is_red})
+
+    # Ardışık ilgili blokları tek duyuru kartında grupla
+    groups = []
+    cur = None
+    for blk in blocks:
+        if blk is None:
+            if cur:
+                groups.append(cur)
+                cur = None
+            continue
+        if cur is None:
+            cur = {"tag": blk["tag"], "red": blk["red"], "lines": [blk["text"]]}
+        elif cur["tag"] == blk["tag"] and cur["red"] == blk["red"]:
+            cur["lines"].append(blk["text"])
+        else:
+            groups.append(cur)
+            cur = {"tag": blk["tag"], "red": blk["red"], "lines": [blk["text"]]}
+    if cur:
+        groups.append(cur)
+
+    announcements = []
+    seen_texts = set()
+    for g in groups:
+        # Cümle ortasından bölünmüş başlık satırlarını tek boşlukla, tam cümleleri yeni satırla birleştir
+        merged_parts = []
+        for line in g["lines"]:
+            if not merged_parts:
+                merged_parts.append(line)
+            else:
+                prev = merged_parts[-1]
+                ends_sentence = prev.endswith((".", "!", "?", ":"))
+                starts_lower = bool(line) and line[0].islower()
+                if not ends_sentence or starts_lower:
+                    merged_parts[-1] = f"{prev} {line}"
+                else:
+                    merged_parts.append(line)
+
+        full_text = "\n\n".join(merged_parts).strip()
+        if len(full_text) < 15 or full_text in seen_texts:
+            continue
+        seen_texts.add(full_text)
+
+        fu = norm_tr_upper(full_text)
+        is_urgent = g["red"] or any(
+            k in fu for k in ("KAPALI", "HİZMET VEREMEYECEK", "TATBİKAT", "GÜZERGÂH", "GÜZERGAH", "ÖNEMLE RİCA")
+        )
+        announcements.append({
+            "id": hashlib.sha256(full_text.encode("utf-8")).hexdigest()[:12],
+            "text": full_text,
+            "urgent": is_urgent,
+            "sourceUrl": MUNICIPALITY_URL,
+        })
+
+    return announcements
+
+
+def discover_municipality_data():
+    content_html = fetch_municipality_content()
+
+    weekday_urls = []
+    weekend_urls = []
+    friday_urls = []
+    for m in re.finditer(r"<a[^>]+href=[\"']([^\"']+\.pdf)[\"'][^>]*>(.*?)</a>", content_html, re.I | re.S):
         href = urllib.parse.urljoin(MUNICIPALITY_URL, m.group(1).strip())
         label = norm_tr_upper(" ".join(re.sub(r"<[^>]+>", " ", m.group(2)).split()))
         if "CUMA" in label:
+            if href not in friday_urls:
+                friday_urls.append(href)
             continue
         if "HAFTA İÇİ" in label or "HAFTA ICI" in label:
-            weekday_url = href
+            if href not in weekday_urls:
+                weekday_urls.append(href)
         elif "HAFTA SONU" in label:
-            weekend_url = href
+            if href not in weekend_urls:
+                weekend_urls.append(href)
 
-    if not weekday_url or not weekend_url:
-        raise RuntimeError(f"PDF linkleri bulunamadı: weekday={weekday_url}, weekend={weekend_url}")
-    return weekday_url, weekend_url
+    if not weekday_urls or not weekend_urls:
+        raise RuntimeError(f"PDF linkleri bulunamadı: weekday={weekday_urls}, weekend={weekend_urls}")
+
+    weekday_url = weekday_urls[-1]
+    prev_weekday_url = weekday_urls[-2] if len(weekday_urls) >= 2 else None
+    weekend_url = weekend_urls[-1]
+    prev_weekend_url = weekend_urls[-2] if len(weekend_urls) >= 2 else None
+    announcements = extract_site_announcements(content_html)
+    return weekday_url, prev_weekday_url, friday_urls, weekend_url, prev_weekend_url, announcements
+
+
+def _clock_to_mins(t):
+    if not t or not TIME_RE.fullmatch(t):
+        return None
+    h, m = map(int, t.split(":"))
+    if h < 5:
+        h += 24
+    return h * 60 + m
+
+
+def _first_time_and_col(trip):
+    for idx, t in enumerate(trip.get("times") or []):
+        if t and TIME_RE.fullmatch(t):
+            return t, idx
+    return "", 0
+
+
+def _clean_stop_label(col_name):
+    s = (col_name or "").strip()
+    for suf in (" Kalkış", " KALKIŞ", " Varış", " VARIŞ", " Hareket", " HAREKET"):
+        if s.endswith(suf):
+            s = s[: -len(suf)].strip()
+    return s
+
+
+def _diff_direction(old_dir, new_dir):
+    old_cols = old_dir.get("columns") or []
+    new_cols = new_dir.get("columns") or []
+    old_trips = old_dir.get("trips") or []
+    new_trips = new_dir.get("trips") or []
+
+    def dep_prefix(cols, col_idx):
+        if 0 <= col_idx < len(cols):
+            lbl = _clean_stop_label(cols[col_idx])
+            if lbl:
+                return f"{lbl} kalkışlı "
+        if cols:
+            lbl = _clean_stop_label(cols[0])
+            if lbl:
+                return f"{lbl} kalkışlı "
+        return ""
+
+    used_old = set()
+    used_new = set()
+
+    # 1) Birebir aynı seferleri eşleştir
+    for ni, nt in enumerate(new_trips):
+        for oi, ot in enumerate(old_trips):
+            if oi in used_old:
+                continue
+            if ot.get("times") == nt.get("times") and (ot.get("note") or "") == (nt.get("note") or ""):
+                used_old.add(oi)
+                used_new.add(ni)
+                break
+
+    changes = []
+
+    # 2) Kalkış saati aynı kalıp kalkış durağı / ara-varış saati / notu değişenler
+    for ni, nt in enumerate(new_trips):
+        if ni in used_new:
+            continue
+        nft, n_col = _first_time_and_col(nt)
+        if not nft:
+            continue
+        for oi, ot in enumerate(old_trips):
+            if oi in used_old:
+                continue
+            oft, o_col = _first_time_and_col(ot)
+            if oft == nft:
+                used_old.add(oi)
+                used_new.add(ni)
+                o_stop = _clean_stop_label(old_cols[o_col]) if o_col < len(old_cols) else ""
+                n_stop = _clean_stop_label(new_cols[n_col]) if n_col < len(new_cols) else ""
+                if o_stop and n_stop and o_stop != n_stop:
+                    changes.append((
+                        _clock_to_mins(nft) or 9999,
+                        f"{nft} seferi {o_stop} yerine {n_stop} kalkışlı yapılmıştır."
+                    ))
+                else:
+                    col_diffs = []
+                    for ci in range(min(len(ot["times"]), len(nt["times"]), len(new_cols))):
+                        if ot["times"][ci] != nt["times"][ci]:
+                            cname = _clean_stop_label(new_cols[ci])
+                            ov = ot["times"][ci] or "—"
+                            nv = nt["times"][ci] or "—"
+                            col_diffs.append(f"{cname} {ov} → {nv}")
+                    pref = dep_prefix(new_cols, n_col)
+                    if col_diffs:
+                        changes.append((
+                            _clock_to_mins(nft) or 9999,
+                            f"{pref}{nft} seferinde ara/varış saati güncellenmiştir ({', '.join(col_diffs)})."
+                        ))
+                    elif (ot.get("note") or "") != (nt.get("note") or ""):
+                        onote = (ot.get("note") or "").strip()
+                        nnote = (nt.get("note") or "").strip()
+                        if nnote:
+                            changes.append((_clock_to_mins(nft) or 9999, f"{pref}{nft} seferi '{nnote}' olarak güncellenmiştir."))
+                        elif onote:
+                            changes.append((_clock_to_mins(nft) or 9999, f"{pref}{nft} seferindeki '{onote}' notu kaldırılmıştır."))
+                break
+
+    rem_old = [(oi, old_trips[oi]) for oi in range(len(old_trips)) if oi not in used_old]
+    rem_new = [(ni, new_trips[ni]) for ni in range(len(new_trips)) if ni not in used_new]
+
+    # 3) Saati kaydırılan seferleri (örn. 17:20 -> 17:35) en yakın zaman + aynı dosya önceliğiyle eşleştir
+    candidates = []
+    for oi, ot in rem_old:
+        oft, _ = _first_time_and_col(ot)
+        om = _clock_to_mins(oft)
+        if om is None:
+            continue
+        for ni, nt in rem_new:
+            nft, _ = _first_time_and_col(nt)
+            nm = _clock_to_mins(nft)
+            if nm is None:
+                continue
+            delta = abs(nm - om)
+            same_dosya = bool(ot.get("dosya") and ot.get("dosya") == nt.get("dosya"))
+            max_d = 45 if same_dosya else 25
+            if 0 < delta <= max_d:
+                score = delta - (10 if same_dosya else 0)
+                candidates.append((score, delta, oi, ni))
+    candidates.sort()
+
+    paired_old = set()
+    paired_new = set()
+    for _, _, oi, ni in candidates:
+        if oi in paired_old or ni in paired_new:
+            continue
+        paired_old.add(oi)
+        paired_new.add(ni)
+        oft, _ = _first_time_and_col(old_trips[oi])
+        nft, n_col = _first_time_and_col(new_trips[ni])
+        pref = dep_prefix(new_cols, n_col)
+        changes.append((_clock_to_mins(oft) or 9999, f"{pref}{oft} seferi {nft} yapılmıştır."))
+
+    # 4) Kaldırılan ve yeni eklenen seferler
+    removed_by_pref = {}
+    for oi, ot in rem_old:
+        if oi in paired_old:
+            continue
+        oft, o_col = _first_time_and_col(ot)
+        if oft:
+            removed_by_pref.setdefault(dep_prefix(old_cols, o_col), []).append(oft)
+
+    for pref, times_list in removed_by_pref.items():
+        if len(times_list) <= 3:
+            for t in times_list:
+                changes.append((_clock_to_mins(t) or 9999, f"{pref}{t} seferi kaldırılmıştır."))
+        else:
+            head = ", ".join(times_list[:6]) + ("..." if len(times_list) > 6 else "")
+            changes.append((_clock_to_mins(times_list[0]) or 9999, f"{pref}{head} ({len(times_list)} sefer) kaldırılmıştır."))
+
+    added_by_pref = {}
+    for ni, nt in rem_new:
+        if ni in paired_new:
+            continue
+        nft, n_col = _first_time_and_col(nt)
+        if nft:
+            added_by_pref.setdefault(dep_prefix(new_cols, n_col), []).append(nft)
+
+    for pref, times_list in added_by_pref.items():
+        if len(times_list) <= 3:
+            for t in times_list:
+                changes.append((_clock_to_mins(t) or 9999, f"{pref}{t} seferi eklenmiştir."))
+        else:
+            head = ", ".join(times_list[:6]) + ("..." if len(times_list) > 6 else "")
+            changes.append((_clock_to_mins(times_list[0]) or 9999, f"{pref}{head} ({len(times_list)} sefer) eklenmiştir."))
+
+    changes.sort(key=lambda x: x[0])
+    return [c[1] for c in changes]
+
+
+def compute_section_changes(old_sec, new_sec, day_key, day_label, detected_at):
+    """İki tarife bölümü arasındaki sefer saat değişikliklerini insan okunur cümlelere çevirir."""
+    if not old_sec or not new_sec:
+        return None
+    old_hash = old_sec.get("pdfHash") or ""
+    new_hash = new_sec.get("pdfHash") or ""
+    if old_hash and new_hash and old_hash == new_hash:
+        return None
+
+    old_map = {r["code"]: r for r in old_sec.get("routes") or []}
+    new_map = {r["code"]: r for r in new_sec.get("routes") or []}
+
+    route_changes = []
+    for code, nr in new_map.items():
+        or_ = old_map.get(code)
+        if not or_:
+            route_changes.append({
+                "code": code,
+                "name": nr["name"],
+                "color": nr.get("color", ROUTE_COLORS.get(code, "#2563EB")),
+                "items": [f"{nr['name']} hattı {day_label} tarifesine eklenmiştir."],
+            })
+            continue
+        items = []
+        for di, nd in enumerate(nr.get("directions") or []):
+            od = (or_.get("directions") or [])[di] if di < len(or_.get("directions") or []) else None
+            if not od:
+                items.append(f"{nd['title']} yönü eklenmiştir.")
+            else:
+                items.extend(_diff_direction(od, nd))
+        if items:
+            route_changes.append({
+                "code": code,
+                "name": nr["name"],
+                "color": nr.get("color", ROUTE_COLORS.get(code, "#2563EB")),
+                "items": items,
+            })
+
+    for code, or_ in old_map.items():
+        if code not in new_map:
+            route_changes.append({
+                "code": code,
+                "name": or_["name"],
+                "color": or_.get("color", ROUTE_COLORS.get(code, "#2563EB")),
+                "items": [f"{or_['name']} hattı {day_label} tarifesinden kaldırılmıştır."],
+            })
+
+    if not route_changes:
+        return None
+
+    return {
+        "id": f"{day_key}:{old_hash}->{new_hash}",
+        "detectedAt": detected_at,
+        "dayType": day_key,
+        "dayLabel": day_label,
+        "fromPeriod": old_sec.get("period", ""),
+        "toPeriod": new_sec.get("period", ""),
+        "routes": route_changes,
+    }
 
 
 def download_file(url, dest_path):
@@ -1309,8 +1840,10 @@ def validate_database(db):
         errors.append(f"Hafta içi hat sayısı beklenenden az: {len(db['weekday']['routes'])}")
     if len(db["weekend"]["routes"]) < 8:
         errors.append(f"Hafta sonu hat sayısı beklenenden az: {len(db['weekend']['routes'])}")
+    if len(db.get("friday", {}).get("routes", [])) < 2:
+        errors.append(f"Cuma hat sayısı beklenenden az: {len(db.get('friday', {}).get('routes', []))}")
 
-    for sec_key in ("weekday", "weekend"):
+    for sec_key in ("weekday", "friday", "weekend"):
         seen_codes = set()
         for r in db[sec_key]["routes"]:
             if r["code"] in seen_codes:
@@ -1340,10 +1873,24 @@ def strip_timestamp(obj):
 def main():
     parser = argparse.ArgumentParser(description="Çanakkale Belediyesi PDF sefer saatleri güncelleyici")
     parser.add_argument("--local-weekday", help="Yerel hafta içi PDF yolu (test için)")
+    parser.add_argument("--local-prev-weekday", help="Karşılaştırma için önceki yerel hafta içi PDF yolu")
+    parser.add_argument("--local-friday", nargs="*", help="Yerel Cuma PDF yolları (test için)")
     parser.add_argument("--local-weekend", help="Yerel hafta sonu PDF yolu (test için)")
     parser.add_argument(
         "--weekday-url",
+        default="https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/3-ARALIK-7.pdf",
+    )
+    parser.add_argument(
+        "--prev-weekday-url",
         default="https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/1-ARALIK.pdf",
+    )
+    parser.add_argument(
+        "--friday-urls",
+        nargs="*",
+        default=[
+            "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/C4-HATTI-CUMA-SEFERLERI.pdf",
+            "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/CUMA-SAATLERI-1.pdf",
+        ],
     )
     parser.add_argument(
         "--weekend-url",
@@ -1360,39 +1907,132 @@ def main():
     )
     args = parser.parse_args()
 
+    # Önceki timetables.json varsa oku (hem geçmiş değişiklikleri korumak hem yeni PDF ile kıyaslamak için)
+    existing = None
+    primary_out = args.out[0]
+    for candidate in args.out:
+        if os.path.exists(candidate):
+            try:
+                with open(candidate, "r", encoding="utf-8") as f:
+                    existing = json.load(f)
+                break
+            except Exception:
+                pass
+
+    now_iso = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).isoformat(timespec="seconds")
+    announcements = []
+    prev_wd_sec = None
+    prev_we_sec = None
+
     with tempfile.TemporaryDirectory() as tmp:
         if args.local_weekday and args.local_weekend:
             wd_path, we_path = args.local_weekday, args.local_weekend
             wd_url, we_url = args.weekday_url, args.weekend_url
+            local_fris = args.local_friday or []
+            fri_pairs = [
+                (p, args.friday_urls[i] if i < len(args.friday_urls) else p)
+                for i, p in enumerate(local_fris)
+            ]
+            if args.local_prev_weekday and os.path.exists(args.local_prev_weekday):
+                prev_wd_sec = parse_pdf(args.local_prev_weekday, is_weekday=True, source_url=args.prev_weekday_url)
+            if existing:
+                announcements = existing.get("announcements") or []
         else:
-            wd_url, we_url = discover_pdf_urls()
+            wd_url, prev_wd_url, fri_urls, we_url, prev_we_url, announcements = discover_municipality_data()
             print(f"Bulunan Hafta İçi PDF : {wd_url}", flush=True)
+            if prev_wd_url:
+                print(f"Önceki Hafta İçi PDF  : {prev_wd_url}", flush=True)
+            print(f"Bulunan Cuma PDF'leri : {fri_urls}", flush=True)
             print(f"Bulunan Hafta Sonu PDF: {we_url}", flush=True)
+            print(f"Bulunan Ulaşım Duyurusu: {len(announcements)} adet", flush=True)
+
             wd_path = os.path.join(tmp, "hafta_ici.pdf")
             we_path = os.path.join(tmp, "hafta_sonu.pdf")
             download_file(wd_url, wd_path)
             print("Hafta içi PDF indirildi.", flush=True)
+
+            fri_pairs = []
+            for idx, furl in enumerate(fri_urls):
+                fpath = os.path.join(tmp, f"cuma_{idx}.pdf")
+                download_file(furl, fpath)
+                fri_pairs.append((fpath, furl))
+                print(f"Cuma PDF #{idx + 1} indirildi.", flush=True)
+
             download_file(we_url, we_path)
             print("Hafta sonu PDF indirildi.", flush=True)
 
+            new_wd_preview_hash = hashlib.sha256(open(wd_path, "rb").read()).hexdigest()[:16]
+            existing_changes_ids = {c.get("id", "") for c in (existing.get("scheduleChanges") or [])} if existing else set()
+            has_diff_for_new_wd = any(cid.endswith(f"->{new_wd_preview_hash}") and cid.startswith("weekday:") for cid in existing_changes_ids)
+            if prev_wd_url and not has_diff_for_new_wd and (
+                not existing or (existing.get("weekday") or {}).get("pdfHash") == new_wd_preview_hash
+            ):
+                try:
+                    prev_wd_path = os.path.join(tmp, "prev_hafta_ici.pdf")
+                    download_file(prev_wd_url, prev_wd_path)
+                    prev_wd_sec = parse_pdf(prev_wd_path, is_weekday=True, source_url=prev_wd_url)
+                    print("Önceki hafta içi PDF karşılaştırma için indirildi.", flush=True)
+                except Exception as exc:
+                    print(f"Önceki hafta içi PDF kıyaslaması atlandı: {exc}", flush=True)
+
+            new_we_preview_hash = hashlib.sha256(open(we_path, "rb").read()).hexdigest()[:16]
+            has_diff_for_new_we = any(cid.endswith(f"->{new_we_preview_hash}") and cid.startswith("weekend:") for cid in existing_changes_ids)
+            if prev_we_url and not has_diff_for_new_we and (
+                not existing or (existing.get("weekend") or {}).get("pdfHash") == new_we_preview_hash
+            ):
+                try:
+                    prev_we_path = os.path.join(tmp, "prev_hafta_sonu.pdf")
+                    download_file(prev_we_url, prev_we_path)
+                    prev_we_sec = parse_pdf(prev_we_path, is_weekday=False, source_url=prev_we_url)
+                    print("Önceki hafta sonu PDF karşılaştırma için indirildi.", flush=True)
+                except Exception as exc:
+                    print(f"Önceki hafta sonu PDF kıyaslaması atlandı: {exc}", flush=True)
+
+        new_weekday = parse_pdf(wd_path, is_weekday=True, source_url=wd_url)
+        new_friday = parse_friday_pdfs(fri_pairs)
+        new_weekend = parse_pdf(we_path, is_weekday=False, source_url=we_url)
+
+        # Sefer saati değişiklik geçmişini güncelle
+        schedule_changes = list((existing.get("scheduleChanges") or []) if existing else [])
+        seen_batch_ids = {c.get("id") for c in schedule_changes}
+
+        comparisons = [
+            ("weekday", "Hafta İçi", prev_wd_sec or (existing.get("weekday") if existing else None), new_weekday),
+            ("friday", "Cuma", existing.get("friday") if existing else None, new_friday),
+            ("weekend", "Hafta Sonu", prev_we_sec or (existing.get("weekend") if existing else None), new_weekend),
+        ]
+        new_batches = []
+        for day_key, day_label, old_sec, new_sec in comparisons:
+            batch = compute_section_changes(old_sec, new_sec, day_key, day_label, now_iso)
+            if batch and batch["id"] not in seen_batch_ids:
+                seen_batch_ids.add(batch["id"])
+                new_batches.append(batch)
+                print(
+                    f"Sefer değişikliği tespit edildi ({day_label}): "
+                    f"{batch['fromPeriod']} -> {batch['toPeriod']} ({len(batch['routes'])} hat)",
+                    flush=True,
+                )
+
+        if new_batches:
+            schedule_changes = (new_batches + schedule_changes)[:15]
+
         output = {
-            "schemaVersion": 2,
-            "generatedAt": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).isoformat(timespec="seconds"),
-            "weekday": parse_pdf(wd_path, is_weekday=True, source_url=wd_url),
-            "weekend": parse_pdf(we_path, is_weekday=False, source_url=we_url),
+            "schemaVersion": 4,
+            "generatedAt": now_iso,
+            "weekday": new_weekday,
+            "friday": new_friday,
+            "weekend": new_weekend,
+            "scheduleChanges": schedule_changes,
+            "announcements": announcements,
         }
 
     validate_database(output)
 
     # Eğer içerik değişmemişse boş commit atmamak için generatedAt'i koru
-    primary_out = args.out[0]
-    if os.path.exists(primary_out):
+    if existing is not None:
         try:
-            with open(primary_out, "r", encoding="utf-8") as f:
-                existing = json.load(f)
             if strip_timestamp(existing) == strip_timestamp(output):
                 print("Değişiklik yok — mevcut timetables.json zaten güncel.")
-                # Yine de diğer hedeflerin var olduğundan emin ol
                 for target in args.out:
                     if not os.path.exists(target):
                         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -1408,13 +2048,21 @@ def main():
             json.dump(output, f, ensure_ascii=False, indent=2)
         print(f"Yazıldı: {target}")
 
-    for sec_key in ("weekday", "weekend"):
+    for sec_key in ("weekday", "friday", "weekend"):
         sec = output[sec_key]
         print(f"\n=== {sec['title']} ({len(sec['routes'])} hat • {sec['period']}) ===")
         for r in sec["routes"]:
             bld_cnt = sum(1 for d in r["directions"] for tr in d["trips"] if tr["bld"])
             tot_cnt = sum(len(d["trips"]) for d in r["directions"])
             print(f"  {r['code']:6s} | {r['name']:26s} | {tot_cnt:3d} sefer (BLD: {bld_cnt:3d}) | not: {len(r['notes'])}")
+
+    print(f"\n=== Sefer Saati Değişiklikleri: {len(output['scheduleChanges'])} kayıt ===")
+    for b in output["scheduleChanges"]:
+        print(f"  [{b['dayLabel']}] {b['fromPeriod']} -> {b['toPeriod']}: {[r['code'] for r in b['routes']]}")
+
+    print(f"\n=== Ulaşım Duyuruları: {len(output['announcements'])} kayıt ===")
+    for a in output["announcements"]:
+        print(f"  [urgent={a['urgent']}] {a['text'][:120]}")
 
 
 if __name__ == "__main__":

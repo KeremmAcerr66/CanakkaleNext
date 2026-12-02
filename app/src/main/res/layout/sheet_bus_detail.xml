@@ -41,19 +41,19 @@
     </LinearLayout>
 
     <TextView
-        android:id="@+id/tvBusRouteName"
+        android:id="@+id/tvBusVehicleMeta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:layout_marginTop="2dp"
+        android:textColor="@color/text_muted"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/tvBusDirection"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:background="@drawable/bg_input"
         android:paddingStart="12dp"
         android:paddingTop="8dp"

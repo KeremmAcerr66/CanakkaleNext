@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02T18:50:00+03:00",
+  "prefixes": {
+    "17 AJT": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    }
+  },
+  "plates": {
+    "17 AEF 103": {
+      "brand": "Mercedes-Benz",
+      "model": "Citaro",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 AEK 778": {
+      "brand": "Mercedes-Benz",
+      "model": "Citaro",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 ADL 459": {
+      "brand": "BMC",
+      "model": "Belde",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 ET 535": {
+      "brand": "Mercedes-Benz",
+      "model": "O302T",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 FD 065": {
+      "brand": "Otokar",
+      "model": "Sultan C145S",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 FC 398": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2013,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 GB 381": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2015,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 UK 225": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2013,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 UD 133": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2012,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FY 343": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2011,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 GL 728": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2017,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 ADY 505": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2022,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 ADY 507": {
+      "brand": "Mercedes-Benz",
+      "model": "Conecto",
+      "year": 2022,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AAB 432": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2018,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AAB 434": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2018,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AAB 435": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2018,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AAB 442": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2018,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FC 122": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FC 144": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FC 187": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FC 188": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 005": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 036": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 038": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 040": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 051": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 066": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 071": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 074": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 082": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 086": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 088": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJN 089": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJM 992": {
+      "brand": "Otokar",
+      "model": "Kent LF",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 FC 054": {
+      "brand": "Otokar",
+      "model": "Doruk",
+      "year": 2014,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AEL 593": {
+      "brand": "BMC",
+      "model": "Procity TR",
+      "year": 2023,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AEL 729": {
+      "brand": "BMC",
+      "model": "Procity TR",
+      "year": 2023,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJE 203": {
+      "brand": "BMC",
+      "model": "Procity TR",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AJE 212": {
+      "brand": "BMC",
+      "model": "Procity TR",
+      "year": 2026,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHC 597": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHC 603": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHC 617": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHC 626": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHC 631": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHM 674": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    },
+    "17 AHM 684": {
+      "brand": "Isuzu",
+      "model": "Citiport",
+      "year": 2024,
+      "operator": "Çanakkale Belediyesi",
+      "badge": "BLD"
+    }
+  }
+}

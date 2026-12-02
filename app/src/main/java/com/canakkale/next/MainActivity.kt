@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.canakkale.next.data.FleetRepository
 import com.canakkale.next.data.KentkartRepository
 import com.canakkale.next.databinding.ActivityMainBinding
 import com.canakkale.next.databinding.SheetBusDetailBinding
@@ -183,14 +184,18 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupDrawer()
 
-        // Önce gömülü GTFS verisiyle anında 32 hat ve 348 durağı yükle, ardından canlı veriyi başlat
+        // Önce gömülü GTFS ve filo verisini anında yükle, ardından canlı veriyi ve GitHub filo güncellemesini başlat
         lifecycleScope.launch {
+            FleetRepository.load(applicationContext)
             snapshot = repository.loadBundledGtfs()
             rebuildBusIndex()
             updateHeaderAndChips()
             pushRoutesAndStopsToGpu()
             binding.tvStatus.text = "Canlı veriler çekiliyor..."
             triggerSync(forceFullGeo = true, forceAllRoutes = true)
+        }
+        lifecycleScope.launch {
+            FleetRepository.syncFromRemote(applicationContext)
         }
     }
 
@@ -938,12 +943,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         val buses = snapshot.allBuses
-            .filter { normalizeTr(it.plate).contains(q) || normalizeTr(it.line).contains(q) }
+            .filter { bus ->
+                val vehicle = FleetRepository.lookup(bus.plate)
+                normalizeTr(bus.plate).contains(q) ||
+                    normalizeTr(bus.line).contains(q) ||
+                    (vehicle != null && normalizeTr(vehicle.searchText).contains(q))
+            }
             .sortedBy { if (normalizeTr(it.plate).startsWith(q)) 0 else 1 }
             .take(6)
             .map { bus ->
                 val color = snapshot.routes[normalizeTr(bus.line)]?.colorInt ?: fixRouteColor(null, bus.line)
-                SearchResultItem.BusItem(bus, color)
+                val vehicle = FleetRepository.lookup(bus.plate)
+                val vehicleLabel = vehicle?.fullModelName.orEmpty()
+                SearchResultItem.BusItem(bus, color, vehicleLabel)
             }
 
         val busCounts = snapshot.allBuses.groupingBy { normalizeTr(it.line) }.eachCount()
@@ -1096,15 +1108,8 @@ class MainActivity : AppCompatActivity() {
         val color = snapshot.routes[normalizeTr(bus.line)]?.colorInt ?: fixRouteColor(null, bus.line)
         val destStop = bus.destinationLabel
         val remStops = remainingStopsToTerminus(snapshot, bus)
-        val capTxt = when (bus.capacity) {
-            "1" -> "Rahat"
-            "2" -> "Orta"
-            "3" -> "Yoğun"
-            "4" -> "Çok Yoğun"
-            else -> ""
-        }
+        val vehicle = FleetRepository.lookup(bus.plate)
         val features = buildList {
-            if (bus.disabledPerson) add("Engelli Erişimi")
             if (bus.ac) add("Klimalı")
             if (bus.bike) add("Bisiklet")
         }
@@ -1112,8 +1117,20 @@ class MainActivity : AppCompatActivity() {
         b.tvBusPlate.text = bus.plate.ifBlank { "Plaka Yok" }
         b.tvBusLinePill.text = bus.line
         (b.tvBusLinePill.background.mutate() as? GradientDrawable)?.setColor(color)
-        b.tvBusRouteName.text = bus.longName.ifBlank { snapshot.routes[normalizeTr(bus.line)]?.longName ?: bus.line }
-        b.tvBusDirection.text = "Gidiş Yönü: → $destStop"
+
+        val vehicleMeta = if (vehicle != null) {
+            listOf(vehicle.fullModelName, vehicle.operator)
+                .filter { it.isNotBlank() }
+                .joinToString(" • ")
+        } else ""
+        if (vehicleMeta.isNotEmpty()) {
+            b.tvBusVehicleMeta.visibility = View.VISIBLE
+            b.tvBusVehicleMeta.text = vehicleMeta
+        } else {
+            b.tvBusVehicleMeta.visibility = View.GONE
+        }
+
+        b.tvBusDirection.text = "Gidiş Yönü: $destStop"
 
         b.tvBusDetails.text = buildString {
             if (bus.startStopName.isNotBlank() && bus.endStopName.isNotBlank() &&
@@ -1126,7 +1143,6 @@ class MainActivity : AppCompatActivity() {
             if (remStops != null) {
                 append(if (remStops == 0) "\nSon durakta ($destStop)" else "\nSon durağa $remStops durak kaldı")
             }
-            if (capTxt.isNotEmpty()) append("\nDoluluk: $capTxt")
             if (features.isNotEmpty()) append("\nÖzellik: ${features.joinToString(" • ")}")
             append("\nSon güncelleme: ${formatKentkartTime(bus.time)}")
         }
@@ -1186,8 +1202,16 @@ class MainActivity : AppCompatActivity() {
                         focusBus(item.bus)
                     }
                 }
+                val vehicle = FleetRepository.lookup(item.bus.plate)
+                val plateLine = buildString {
+                    append(item.bus.plate.ifBlank { "Araç" })
+                    if (vehicle != null && vehicle.fullModelName.isNotBlank()) {
+                        append(" • ")
+                        append(vehicle.fullModelName)
+                    }
+                }
                 val left = TextView(this).apply {
-                    text = "${item.bus.line} → ${item.bus.destinationLabel}\n${item.bus.plate.ifBlank { "Araç" }}"
+                    text = "${item.bus.line} → ${item.bus.destinationLabel}\n$plateLine"
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
                     textSize = 13f
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

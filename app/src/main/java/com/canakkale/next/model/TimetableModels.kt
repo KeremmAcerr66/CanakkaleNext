@@ -12,11 +12,44 @@ import java.io.File
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
+enum class TimetableDayType {
+    WEEKDAY,
+    FRIDAY,
+    WEEKEND
+}
+
+data class RouteScheduleDiff(
+    val code: String,
+    val name: String,
+    val colorInt: Int,
+    val items: List<String>
+)
+
+data class ScheduleChangeBatch(
+    val id: String,
+    val detectedAt: String,
+    val dayType: String,
+    val dayLabel: String,
+    val fromPeriod: String,
+    val toPeriod: String,
+    val routes: List<RouteScheduleDiff>
+)
+
+data class TransitAnnouncement(
+    val id: String,
+    val text: String,
+    val urgent: Boolean,
+    val sourceUrl: String
+)
+
 data class TimetableDatabase(
     val schemaVersion: Int,
     val generatedAt: String,
     val weekday: DayTimetable,
+    val friday: DayTimetable,
     val weekend: DayTimetable,
+    val scheduleChanges: List<ScheduleChangeBatch> = emptyList(),
+    val announcements: List<TransitAnnouncement> = emptyList(),
     val isFromRemoteCache: Boolean = false
 )
 
@@ -228,6 +261,34 @@ fun isWeekdayToday(): Boolean {
     return dow != Calendar.SATURDAY && dow != Calendar.SUNDAY
 }
 
+fun isFridayToday(): Boolean {
+    return Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+}
+
+/**
+ * Seçili tarife sekmesinin (Hafta İçi / Cuma / Hafta Sonu) bugünün gün tipinde aktif olup olmadığını döner.
+ * Cuma günleri Cuma özel tarifesi bulunan hatlar için yalnızca Cuma sekmesi aktif sayılır.
+ */
+fun isScheduleActiveToday(
+    dayType: TimetableDayType,
+    routeCode: String? = null,
+    fridayRouteCodes: Set<String> = emptySet()
+): Boolean {
+    val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+    val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+    val isFriday = dow == Calendar.FRIDAY
+
+    return when (dayType) {
+        TimetableDayType.WEEKEND -> isWeekend
+        TimetableDayType.FRIDAY -> isFriday
+        TimetableDayType.WEEKDAY -> {
+            if (isWeekend) false
+            else if (isFriday && !routeCode.isNullOrBlank() && normalizeTr(routeCode) in fridayRouteCodes) false
+            else true
+        }
+    }
+}
+
 fun badgeTextColorFor(bgColor: Int): Int {
     val r = Color.red(bgColor)
     val g = Color.green(bgColor)
@@ -241,7 +302,7 @@ object TimetableRepository {
     private const val PREFS_NAME = "timetables_sync_prefs"
     private const val KEY_ETAG = "etag"
     private const val KEY_LAST_SYNC = "last_sync_ms"
-    private const val MIN_SCHEMA_VERSION = 2
+    private const val MIN_SCHEMA_VERSION = 4
     private const val AUTO_SYNC_COOLDOWN_MS = 15 * 60 * 1000L // 15 dakika
 
     @Volatile
@@ -345,7 +406,10 @@ object TimetableRepository {
                     val current = cached
                     val changed = current == null ||
                         current.weekday.pdfHash != remoteDb.weekday.pdfHash ||
+                        current.friday.pdfHash != remoteDb.friday.pdfHash ||
                         current.weekend.pdfHash != remoteDb.weekend.pdfHash ||
+                        current.scheduleChanges != remoteDb.scheduleChanges ||
+                        current.announcements != remoteDb.announcements ||
                         current.generatedAt != remoteDb.generatedAt
 
                     // Atomik olarak yerel önbelleğe yaz
@@ -375,11 +439,93 @@ object TimetableRepository {
         }
 
     private fun parseRoot(root: JSONObject, fromCache: Boolean): TimetableDatabase {
+        val fridayObj = root.optJSONObject("friday")
+        val fridayDay = if (fridayObj != null) {
+            parseDay(fridayObj)
+        } else {
+            DayTimetable("Cuma Günü Sefer Saatleri", "", "", "", emptyList())
+        }
+
+        val changesList = mutableListOf<ScheduleChangeBatch>()
+        val changesArr = root.optJSONArray("scheduleChanges")
+        if (changesArr != null) {
+            for (i in 0 until changesArr.length()) {
+                val b = changesArr.optJSONObject(i) ?: continue
+                val routesList = mutableListOf<RouteScheduleDiff>()
+                val rArr = b.optJSONArray("routes")
+                if (rArr != null) {
+                    for (j in 0 until rArr.length()) {
+                        val r = rArr.optJSONObject(j) ?: continue
+                        val code = r.optString("code")
+                        val colorStr = r.optString("color")
+                        val colorInt = try {
+                            if (colorStr.isNotBlank()) Color.parseColor(colorStr) else fixRouteColor(null, code)
+                        } catch (_: Exception) {
+                            fixRouteColor(null, code)
+                        }
+                        val items = mutableListOf<String>()
+                        val itemsArr = r.optJSONArray("items")
+                        if (itemsArr != null) {
+                            for (k in 0 until itemsArr.length()) {
+                                val line = itemsArr.optString(k).trim()
+                                if (line.isNotEmpty()) items.add(line)
+                            }
+                        }
+                        if (items.isNotEmpty()) {
+                            routesList.add(
+                                RouteScheduleDiff(
+                                    code = code,
+                                    name = r.optString("name", code),
+                                    colorInt = colorInt,
+                                    items = items
+                                )
+                            )
+                        }
+                    }
+                }
+                if (routesList.isNotEmpty()) {
+                    changesList.add(
+                        ScheduleChangeBatch(
+                            id = b.optString("id"),
+                            detectedAt = b.optString("detectedAt"),
+                            dayType = b.optString("dayType", "weekday"),
+                            dayLabel = b.optString("dayLabel", "Hafta İçi"),
+                            fromPeriod = b.optString("fromPeriod"),
+                            toPeriod = b.optString("toPeriod"),
+                            routes = routesList
+                        )
+                    )
+                }
+            }
+        }
+
+        val annList = mutableListOf<TransitAnnouncement>()
+        val annArr = root.optJSONArray("announcements")
+        if (annArr != null) {
+            for (i in 0 until annArr.length()) {
+                val a = annArr.optJSONObject(i) ?: continue
+                val text = a.optString("text").trim()
+                if (text.isNotEmpty()) {
+                    annList.add(
+                        TransitAnnouncement(
+                            id = a.optString("id"),
+                            text = text,
+                            urgent = a.optBoolean("urgent", false),
+                            sourceUrl = a.optString("sourceUrl")
+                        )
+                    )
+                }
+            }
+        }
+
         return TimetableDatabase(
             schemaVersion = root.optInt("schemaVersion", 1),
             generatedAt = root.optString("generatedAt", ""),
             weekday = parseDay(root.getJSONObject("weekday")),
+            friday = fridayDay,
             weekend = parseDay(root.getJSONObject("weekend")),
+            scheduleChanges = changesList,
+            announcements = annList,
             isFromRemoteCache = fromCache
         )
     }

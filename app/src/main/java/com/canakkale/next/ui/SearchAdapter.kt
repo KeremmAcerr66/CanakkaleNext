@@ -40,11 +40,11 @@ class SearchAdapter(
                     b.tvSrTitle.text = item.bus.plate.ifBlank { "${item.bus.line} Aracı" }
                     val dest = item.bus.destinationLabel
                     val stopTxt = item.bus.stopName
-                    b.tvSrSub.text = if (stopTxt.isNotBlank()) {
-                        "→ $dest Yönü • $stopTxt"
-                    } else {
-                        "→ $dest Yönü"
-                    }
+                    val parts = mutableListOf<String>()
+                    if (item.vehicleLabel.isNotBlank()) parts.add(item.vehicleLabel)
+                    parts.add("→ $dest Yönü")
+                    if (stopTxt.isNotBlank()) parts.add(stopTxt)
+                    b.tvSrSub.text = parts.joinToString(" • ")
                     b.tvSrBadge.text = item.bus.line
                     badgeBg?.setColor(item.colorInt)
                 }

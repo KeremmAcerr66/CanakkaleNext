@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CanakkaleNext</string>
-    <string name="search_hint">Plaka (17 AJE 203), hat veya durak ara...</string>
+    <string name="search_hint">Plaka (17 AJE 203), model, hat veya durak ara...</string>
     <string name="line_filter_hint">Hat filtrele (Ç1, Kepez, Kampüs...)</string>
     <string name="loading_status">Yükleniyor...</string>
     <string name="lines_title">Otobüs Hatları</string>
@@ -21,11 +21,16 @@
     <string name="timetables_title">Sefer Saatleri</string>
     <string name="timetable_search_hint">Hat ara (Ç8, 960, Esenler, Kampüs...)</string>
     <string name="weekday_label">Hafta İçi</string>
+    <string name="friday_label">Cuma</string>
     <string name="weekend_label">Hafta Sonu</string>
     <string name="next_trip_title">SIRADAKİ SEFER</string>
     <string name="route_path_show">Güzergâhı Göster</string>
     <string name="route_path_hide">Güzergâhı Gizle</string>
     <string name="sync_timetables_desc">Sefer Saatlerini Güncelle</string>
-    <!-- GitHub otomatik güncelleme adresi -->
+    <string name="announcements_title">Duyurular</string>
+    <string name="schedule_changes_section">Sefer Saati Değişiklikleri</string>
+    <string name="transit_announcements_section">Ulaşım Duyuruları</string>
+    <!-- GitHub otomatik güncelleme adresleri -->
     <string name="timetables_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/timetables.json</string>
+    <string name="fleet_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/fleet.json</string>
 </resources>
