@@ -148,19 +148,26 @@
                     style="@style/Widget.Material3.Chip.Assist.Elevated"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
                     android:text="@string/dir_all"
                     android:textColor="@color/text_primary"
                     app:chipBackgroundColor="@color/surface" />
-
-                <!-- Seçili Hat Çipleri -->
-                <LinearLayout
-                    android:id="@+id/selectedLinesContainer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
             </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- Seçili Hatlar ve Filtreyi Temizle (solda, yalnızca filtre aktifken görünür) -->
+        <HorizontalScrollView
+            android:id="@+id/selectedLinesScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/selectedLinesContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
         </HorizontalScrollView>
 
         <!-- Canlı Takip Çubuğu -->
@@ -220,7 +227,7 @@
         android:textSize="12sp"
         android:textStyle="bold" />
 
-    <!-- Alt Sağ: Harita Kontrol Butonları -->
+    <!-- Alt Sağ: Harita Kontrol Butonu -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -231,31 +238,17 @@
         android:orientation="vertical">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFitRoute"
+            android:id="@+id/btnCenterCity"
             style="@style/Widget.Material3.Button.ElevatedButton"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginBottom="8dp"
-            android:text="@string/fit_route"
+            android:text="@string/center_city"
+            android:textColor="@color/text_primary"
             android:textSize="12sp"
-            android:visibility="gone"
-            app:backgroundTint="@color/accent"
+            app:backgroundTint="@color/surface"
             app:cornerRadius="12dp"
-            app:elevation="4dp"
-            android:textColor="@color/white" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCenterCity"
-                style="@style/Widget.Material3.Button.ElevatedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:text="@string/center_city"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp"
-                app:backgroundTint="@color/surface"
-                app:cornerRadius="12dp"
-                app:elevation="4dp" />
-        </LinearLayout>
+            app:elevation="4dp" />
+    </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 

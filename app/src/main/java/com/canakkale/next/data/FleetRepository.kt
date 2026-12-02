@@ -43,10 +43,11 @@ class FleetDatabase(
     val updatedAt: String,
     private val exactPlates: Map<String, VehicleInfo>,
     private val canonicalPlates: Map<String, VehicleInfo>,
-    private val prefixes: Map<String, VehicleInfo>
+    private val prefixes: Map<String, VehicleInfo>,
+    val displayPlates: List<String> = emptyList()
 ) {
     companion object {
-        val EMPTY = FleetDatabase(0, "", emptyMap(), emptyMap(), emptyMap())
+        val EMPTY = FleetDatabase(0, "", emptyMap(), emptyMap(), emptyMap(), emptyList())
         private val PLATE_PARTS_REGEX = Regex("^(\\d{2})([A-Z]{1,4})0*(\\d+)$")
 
         fun canonicalPlateKey(normPlate: String): String? {
@@ -99,6 +100,8 @@ object FleetRepository {
     }
 
     fun lookup(plate: String?): VehicleInfo? = cached.lookup(plate)
+
+    fun allPlates(): List<String> = cached.displayPlates
 
     suspend fun load(context: Context): FleetDatabase = withContext(Dispatchers.IO) {
         if (cached.entryCount > 0) return@withContext cached
@@ -195,6 +198,7 @@ object FleetRepository {
         val exact = HashMap<String, VehicleInfo>()
         val canonical = HashMap<String, VehicleInfo>()
         val prefixes = HashMap<String, VehicleInfo>()
+        val displayPlates = ArrayList<String>()
 
         val platesObj = root.optJSONObject("plates")
         if (platesObj != null) {
@@ -207,6 +211,7 @@ object FleetRepository {
                 if (norm.isNotEmpty()) {
                     exact[norm] = info
                     FleetDatabase.canonicalPlateKey(norm)?.let { canonical[it] = info }
+                    displayPlates.add(rawKey.trim().replace(Regex("[-\\s]+"), " ").uppercase())
                 }
             }
         }
@@ -230,7 +235,8 @@ object FleetRepository {
             updatedAt = root.optString("updatedAt", ""),
             exactPlates = exact,
             canonicalPlates = canonical,
-            prefixes = prefixes
+            prefixes = prefixes,
+            displayPlates = displayPlates.distinct().sorted()
         )
     }
 

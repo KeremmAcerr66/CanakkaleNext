@@ -274,6 +274,7 @@ class KentkartRepository(private val context: Context) {
                     } else existing?.points.orEmpty()
                 } else existing?.points.orEmpty()
 
+                val stopOffsets = HashMap<String, Int>()
                 val stops = if (includeGeo) {
                     val stopsArr = p.optJSONArray("busStopList")
                     if (stopsArr != null && stopsArr.length() > 0) {
@@ -284,6 +285,9 @@ class KentkartRepository(private val context: Context) {
                             val lat = s.optString("lat").toDoubleOrNull() ?: continue
                             val lng = s.optString("lng").toDoubleOrNull() ?: continue
                             if (sid.isEmpty()) continue
+                            s.optString("arrival_offset").trim().toIntOrNull()?.let { off ->
+                                stopOffsets[sid] = off
+                            }
                             val stopObj = BusStop(
                                 id = sid,
                                 name = s.optString("stopName").trim(),
@@ -300,6 +304,7 @@ class KentkartRepository(private val context: Context) {
                         list
                     } else existing?.stops.orEmpty()
                 } else existing?.stops.orEmpty()
+                val finalOffsets = if (stopOffsets.isNotEmpty()) stopOffsets else existing?.stopOffsetsSec.orEmpty()
 
                 val localStopNames = stops.associate { it.id to it.name }
                 val startStopName = stops.firstOrNull()?.name.orEmpty()
@@ -353,7 +358,8 @@ class KentkartRepository(private val context: Context) {
                     points = points,
                     stops = stops,
                     buses = buses,
-                    time = dateTime
+                    time = dateTime,
+                    stopOffsetsSec = finalOffsets
                 )
                 routeBusCount += buses.size
                 if (plates.isNotEmpty()) platesByKey[key] = plates

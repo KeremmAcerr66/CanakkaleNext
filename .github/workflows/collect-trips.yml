@@ -1,0 +1,75 @@
+name: Geçmiş Seferleri Otomatik Kaydet
+
+on:
+  schedule:
+    # Çanakkale otobüs çalışma saatleri: 05:30 - 00:30 TRT (02:30 - 21:30 UTC), her 30 dk (:07 ve :37)
+    - cron: "7,37 3-21 * * *"
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Tarama süresi (saniye, 0 = tek seferlik anlık tarama)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trip-history-collector
+  cancel-in-progress: false
+
+jobs:
+  collect-trips:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+
+    steps:
+      - name: Ana daldan toplayıcı script ve tarifeyi indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: history-data veri dalını hazırla
+        run: |
+          rm -rf /tmp/history-repo
+          if ! git clone --depth 1 --branch history-data "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/history-repo 2>/dev/null; then
+            rm -rf /tmp/history-repo
+            git init /tmp/history-repo
+            cd /tmp/history-repo
+            git checkout --orphan history-data
+            git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          mkdir -p /tmp/history-repo/history
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Canlı Kentkart seferlerini topla
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            DURATION="${{ github.event.inputs.duration || '0' }}"
+          else
+            DURATION="1500"
+          fi
+          python scripts/collect_trips.py \
+            --out-dir /tmp/history-repo/history \
+            --timetables data/timetables.json \
+            --duration "$DURATION" \
+            --interval 75 \
+            --workers 8
+
+      - name: Geçmiş seferleri history-data dalına yayınla
+        run: |
+          cd /tmp/history-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history/
+          if git diff --cached --quiet; then
+            echo "Kaydedilecek yeni sefer yok."
+            exit 0
+          fi
+          git commit -m "chore(history): $(TZ=Europe/Istanbul date +'%Y-%m-%d %H:%M') sefer kayıtları"
+          git push -u origin history-data

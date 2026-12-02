@@ -294,7 +294,7 @@ fun badgeTextColorFor(bgColor: Int): Int {
     val g = Color.green(bgColor)
     val b = Color.blue(bgColor)
     val luminance = (0.299 * r + 0.587 * g + 0.114 * b)
-    return if (luminance > 180) Color.parseColor("#0F172A") else Color.WHITE
+    return if (luminance > 168) Color.parseColor("#0F172A") else Color.WHITE
 }
 
 object TimetableRepository {

@@ -22,8 +22,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.canakkale.next.data.DosyaEstimator
 import com.canakkale.next.data.FleetRepository
 import com.canakkale.next.data.KentkartRepository
+import com.canakkale.next.data.TripHistoryRepository
 import com.canakkale.next.databinding.ActivityMainBinding
 import com.canakkale.next.databinding.SheetBusDetailBinding
 import com.canakkale.next.databinding.SheetLinesBinding
@@ -33,7 +35,11 @@ import com.canakkale.next.model.LineListRow
 import com.canakkale.next.model.LiveBus
 import com.canakkale.next.model.SearchResultItem
 import com.canakkale.next.model.TR_LOCALE
+import com.canakkale.next.model.TimetableDatabase
+import com.canakkale.next.model.TimetableRepository
+import com.canakkale.next.model.TimetableSyncResult
 import com.canakkale.next.model.TransitSnapshot
+import com.canakkale.next.model.badgeTextColorFor
 import com.canakkale.next.model.colorToHex
 import com.canakkale.next.model.findApproachingBuses
 import com.canakkale.next.model.fixRouteColor
@@ -127,8 +133,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var repository: KentkartRepository
+    private lateinit var dosyaEstimator: DosyaEstimator
     private lateinit var markerFactory: MarkerFactory
     private lateinit var searchAdapter: SearchAdapter
+    private var timetableDb: TimetableDatabase? = null
 
     private var mapLibreMap: MapLibreMap? = null
     private var mapStyle: Style? = null
@@ -177,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         binding.mapView.onCreate(savedInstanceState)
 
         repository = KentkartRepository(applicationContext)
+        dosyaEstimator = DosyaEstimator(applicationContext)
         markerFactory = MarkerFactory(this)
 
         setupMap()
@@ -184,9 +193,10 @@ class MainActivity : AppCompatActivity() {
         setupControls()
         setupDrawer()
 
-        // Önce gömülü GTFS ve filo verisini anında yükle, ardından canlı veriyi ve GitHub filo güncellemesini başlat
+        // Önce gömülü GTFS, filo ve sefer saatleri verisini anında yükle, ardından canlı veriyi başlat
         lifecycleScope.launch {
             FleetRepository.load(applicationContext)
+            timetableDb = TimetableRepository.load(applicationContext)
             snapshot = repository.loadBundledGtfs()
             rebuildBusIndex()
             updateHeaderAndChips()
@@ -196,6 +206,13 @@ class MainActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             FleetRepository.syncFromRemote(applicationContext)
+            val ttSync = TimetableRepository.syncFromRemote(applicationContext)
+            if (ttSync is TimetableSyncResult.Updated) {
+                timetableDb = ttSync.database
+                withContext(Dispatchers.Default) {
+                    dosyaEstimator.update(snapshot, timetableDb)
+                }
+            }
         }
     }
 
@@ -251,7 +268,7 @@ class MainActivity : AppCompatActivity() {
                 isRotateGesturesEnabled = false
                 isCompassEnabled = false
                 isLogoEnabled = false
-                isAttributionEnabled = true
+                isAttributionEnabled = false
             }
             map.cameraPosition = CameraPosition.Builder()
                 .target(CANAKKALE_CENTER)
@@ -386,9 +403,9 @@ class MainActivity : AppCompatActivity() {
                     PropertyFactory.circleColor(
                         Expression.step(
                             Expression.get("point_count"),
-                            Expression.color(Color.parseColor("#1E293B")),
-                            Expression.stop(5, Expression.color(Color.parseColor("#2563EB"))),
-                            Expression.stop(10, Expression.color(Color.parseColor("#4F46E5")))
+                            Expression.color(Color.parseColor("#16A34A")),
+                            Expression.stop(5, Expression.color(Color.parseColor("#F97316"))),
+                            Expression.stop(10, Expression.color(Color.parseColor("#DC2626")))
                         )
                     ),
                     PropertyFactory.circleRadius(
@@ -734,6 +751,7 @@ class MainActivity : AppCompatActivity() {
                 forceFullGeo = forceFullGeo,
                 forceAllRoutes = forceAllRoutes,
                 onProgress = { done, total, partial ->
+                    dosyaEstimator.update(partial, timetableDb, recordObservations = false)
                     runOnUiThread {
                         snapshot = partial
                         rebuildBusIndex()
@@ -743,6 +761,17 @@ class MainActivity : AppCompatActivity() {
                 }
             )
             snapshot = newSnap
+            withContext(Dispatchers.Default) {
+                dosyaEstimator.update(newSnap, timetableDb)
+            }
+            lifecycleScope.launch(Dispatchers.IO) {
+                TripHistoryRepository.observeLiveSnapshot(
+                    context = applicationContext,
+                    snapshot = newSnap,
+                    timetableDb = timetableDb,
+                    dosyaProvider = { bus -> dosyaEstimator.getEstimate(bus)?.dosya }
+                )
+            }
             rebuildBusIndex()
             updateHeaderAndChips()
             if (geoChanged) {
@@ -845,8 +874,6 @@ class MainActivity : AppCompatActivity() {
                 450
             )
         }
-
-        binding.btnFitRoute.setOnClickListener { fitSelectedRoutes() }
     }
 
     private fun setupDrawer() {
@@ -864,6 +891,10 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_map -> true
                 R.id.nav_timetables -> {
                     startActivity(Intent(this, TimetableActivity::class.java))
+                    true
+                }
+                R.id.nav_history -> {
+                    startActivity(Intent(this, TripHistoryActivity::class.java))
                     true
                 }
                 else -> false
@@ -898,8 +929,11 @@ class MainActivity : AppCompatActivity() {
     private fun renderSelectedLineChips() {
         val container = binding.selectedLinesContainer
         container.removeAllViews()
-        binding.btnFitRoute.visibility = if (selectedLines.isNotEmpty()) View.VISIBLE else View.GONE
-        if (selectedLines.isEmpty()) return
+        if (selectedLines.isEmpty()) {
+            binding.selectedLinesScroll.visibility = View.GONE
+            return
+        }
+        binding.selectedLinesScroll.visibility = View.VISIBLE
 
         for (normCode in selectedLines) {
             val meta = snapshot.routes[normCode]
@@ -907,7 +941,7 @@ class MainActivity : AppCompatActivity() {
             val color = meta?.colorInt ?: fixRouteColor(null, label)
             val chip = Chip(this).apply {
                 text = "$label ×"
-                setTextColor(Color.WHITE)
+                setTextColor(badgeTextColorFor(color))
                 chipBackgroundColor = ColorStateList.valueOf(color)
                 setOnClickListener { toggleLine(label) }
             }
@@ -918,18 +952,7 @@ class MainActivity : AppCompatActivity() {
             container.addView(chip, lp)
         }
 
-        val clearChip = Chip(this).apply {
-            text = "Temizle"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
-            chipBackgroundColor = ColorStateList.valueOf(
-                ContextCompat.getColor(this@MainActivity, R.color.accent_soft)
-            )
-            setOnClickListener {
-                selectedLines.clear()
-                onLineFilterChanged()
-            }
-        }
-        container.addView(clearChip)
+        binding.selectedLinesScroll.scrollTo(0, 0)
     }
 
     private fun runSearch(raw: String) {
@@ -1109,6 +1132,7 @@ class MainActivity : AppCompatActivity() {
         val destStop = bus.destinationLabel
         val remStops = remainingStopsToTerminus(snapshot, bus)
         val vehicle = FleetRepository.lookup(bus.plate)
+        val dosyaEstimate = dosyaEstimator.getOrComputeEstimate(bus, snapshot, timetableDb)
         val features = buildList {
             if (bus.ac) add("Klimalı")
             if (bus.bike) add("Bisiklet")
@@ -1116,6 +1140,7 @@ class MainActivity : AppCompatActivity() {
 
         b.tvBusPlate.text = bus.plate.ifBlank { "Plaka Yok" }
         b.tvBusLinePill.text = bus.line
+        b.tvBusLinePill.setTextColor(badgeTextColorFor(color))
         (b.tvBusLinePill.background.mutate() as? GradientDrawable)?.setColor(color)
 
         val vehicleMeta = if (vehicle != null) {
@@ -1137,6 +1162,9 @@ class MainActivity : AppCompatActivity() {
                 !bus.startStopName.equals(bus.endStopName, ignoreCase = true)
             ) {
                 append("Güzergâh: ${bus.startStopName} → ${bus.endStopName}\n")
+            }
+            if (dosyaEstimate != null) {
+                append("${dosyaEstimate.formatDetailLine()}\n")
             }
             append("Bulunduğu Durak: ${bus.stopName.ifBlank { "Hareket halinde" }}")
             if (bus.stopId.isNotBlank()) append(" (#${bus.stopId})")
@@ -1175,7 +1203,7 @@ class MainActivity : AppCompatActivity() {
             val color = snapshot.routes[normalizeTr(lineCode)]?.colorInt ?: fixRouteColor(null, lineCode)
             val chip = Chip(this).apply {
                 text = lineCode
-                setTextColor(Color.WHITE)
+                setTextColor(badgeTextColorFor(color))
                 chipBackgroundColor = ColorStateList.valueOf(color)
                 setOnClickListener {
                     filterSingleLine(lineCode)

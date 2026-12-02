@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.canakkale.next.R
 import com.canakkale.next.databinding.ItemLineBinding
 import com.canakkale.next.model.LineListRow
+import com.canakkale.next.model.badgeTextColorFor
 
 class LineListAdapter(
     private val onToggleLine: (String) -> Unit
@@ -38,6 +39,7 @@ class LineListAdapter(
         fun bind(row: LineListRow) {
             val ctx = b.root.context
             b.tvLineBadge.text = row.route.line
+            b.tvLineBadge.setTextColor(badgeTextColorFor(row.route.colorInt))
             (b.tvLineBadge.background.mutate() as? GradientDrawable)?.setColor(row.route.colorInt)
 
             b.tvLineName.text = row.route.longName.ifBlank { row.route.line }

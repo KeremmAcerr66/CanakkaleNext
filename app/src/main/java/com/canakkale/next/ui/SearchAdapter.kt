@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.canakkale.next.databinding.ItemSearchResultBinding
 import com.canakkale.next.model.SearchResultItem
+import com.canakkale.next.model.badgeTextColorFor
 
 class SearchAdapter(
     private val onClick: (SearchResultItem) -> Unit
@@ -46,12 +47,14 @@ class SearchAdapter(
                     if (stopTxt.isNotBlank()) parts.add(stopTxt)
                     b.tvSrSub.text = parts.joinToString(" • ")
                     b.tvSrBadge.text = item.bus.line
+                    b.tvSrBadge.setTextColor(badgeTextColorFor(item.colorInt))
                     badgeBg?.setColor(item.colorInt)
                 }
                 is SearchResultItem.LineItem -> {
                     b.tvSrTitle.text = "${item.route.line} — ${item.route.longName}"
                     b.tvSrSub.text = if (item.activeCount > 0) "${item.activeCount} aktif araç" else "Otobüs Hattı"
                     b.tvSrBadge.text = item.route.line
+                    b.tvSrBadge.setTextColor(badgeTextColorFor(item.route.colorInt))
                     badgeBg?.setColor(item.route.colorInt)
                 }
                 is SearchResultItem.StopItem -> {
@@ -59,6 +62,7 @@ class SearchAdapter(
                     val routePart = if (item.stop.routes.isNotBlank()) " • ${item.stop.routes}" else ""
                     b.tvSrSub.text = "Durak #${item.stop.id}$routePart"
                     b.tvSrBadge.text = "DURAK"
+                    b.tvSrBadge.setTextColor(Color.WHITE)
                     badgeBg?.setColor(Color.parseColor("#0284C7"))
                 }
             }

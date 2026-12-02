@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CanakkaleNext</string>
+    <string name="app_name">ÇanakkaleNext</string>
     <string name="search_hint">Plaka (17 AJE 203), model, hat veya durak ara...</string>
     <string name="line_filter_hint">Hat filtrele (Ç1, Kepez, Kampüs...)</string>
     <string name="loading_status">Yükleniyor...</string>
@@ -30,7 +30,11 @@
     <string name="announcements_title">Duyurular</string>
     <string name="schedule_changes_section">Sefer Saati Değişiklikleri</string>
     <string name="transit_announcements_section">Ulaşım Duyuruları</string>
+    <string name="history_title">Geçmiş Seferler</string>
+    <string name="history_search_hint">Plaka girin (ör. 17 AJE 203)</string>
+    <string name="history_refresh_desc">Geçmiş Seferleri Yenile</string>
     <!-- GitHub otomatik güncelleme adresleri -->
     <string name="timetables_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/timetables.json</string>
     <string name="fleet_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/fleet.json</string>
+    <string name="history_remote_base_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/history-data/history</string>
 </resources>
