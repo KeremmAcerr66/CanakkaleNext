@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-02T19:48:12+03:00",
+  "generatedAt": "2026-12-03T11:43:11+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güz Dönemi • 03.12.2026",
@@ -27235,12 +27235,6 @@
     {
       "id": "b8e7a5d73081",
       "text": "Üniversite BESYO Kapalı Spor Salonu'ndan TOKİ 960 istikametine gidiş yönü geçici süreyle trafiğe kapalı olacaktır.\n\nBu süre boyunca ÇT3, Ç7, Ç960 hatları Çanakkale-İzmir Çevre Yolu ve Hastane Viyadüğü güzergâhını takip edecek olup TOKİ içerisine toplu taşıma araçları girmeyecektir.\n\nAyrıca kampüs güzergâhında çalışan hatlar; Araştırma Hastanesi'nden devam ederek Adliye güzergâhı üzerinden kampüs arka kapısına geçecek ve kampüs içerisine girip Cami bölgesinden U dönüşü yaparak seferlerine devam edeceklerdir.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/rehber/hatlar-otobus-saatleri/"
-    },
-    {
-      "id": "80c249c949dc",
-      "text": "02.12.2026 tarihinde saat 14:45'te yapılacak olan ADEP Tatbikatı sebebiyle Alman Sokağı, Mehmetçik Bulvarı, İskele, Öğretmenler Evi güzergahından otobüsler hizmet veremeyecektir. Toplu taşıma araçları Halk Bahçesi Önü ve Eski hastane durağından hizmet vermeye devam edecektir.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/rehber/hatlar-otobus-saatleri/"
     }
