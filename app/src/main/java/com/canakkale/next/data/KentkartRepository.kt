@@ -30,12 +30,12 @@ class KentkartRepository(private val context: Context) {
     companion object {
         private const val REGION_ID = "007" // Çanakkale
         private const val API_BASE = "https://service.kentkart.com/rl1/api/v2.0"
-        private const val MAX_CONCURRENCY = 6
+        private const val MAX_CONCURRENCY = 5
     }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -44,6 +44,7 @@ class KentkartRepository(private val context: Context) {
     private val stopsMap = LinkedHashMap<String, BusStop>()
     private val linesMap = LinkedHashMap<String, LineDirectionData>()
     private val activeRouteCodes = mutableSetOf<String>()
+    private val geoLoadedRoutes = mutableSetOf<String>()
 
     private var geoLoaded = false
     private var cycleCount = 0
@@ -108,6 +109,16 @@ class KentkartRepository(private val context: Context) {
                                 stopsMap[stopIdsArr.getString(i)]?.let { stopList.add(it) }
                             }
                         }
+                        val bundledOffsets = HashMap<String, Int>()
+                        val offObj = l.optJSONObject("stopOffsets")
+                        if (offObj != null) {
+                            val offKeys = offObj.keys()
+                            while (offKeys.hasNext()) {
+                                val sid = offKeys.next()
+                                val v = offObj.optInt(sid, 0)
+                                if (v > 0) bundledOffsets[sid] = v
+                            }
+                        }
                         linesMap[key] = LineDirectionData(
                             key = key,
                             line = line,
@@ -118,7 +129,8 @@ class KentkartRepository(private val context: Context) {
                             points = pts,
                             stops = stopList,
                             buses = emptyList(),
-                            time = ""
+                            time = "",
+                            stopOffsetsSec = bundledOffsets
                         )
                     }
                 }
@@ -149,18 +161,29 @@ class KentkartRepository(private val context: Context) {
             allRoutes.filter { it.line in activeCopy }.ifEmpty { allRoutes }
         }
 
-        val resultType = if (includeGeo) "111000" else "010000"
         val semaphore = Semaphore(MAX_CONCURRENCY)
         var completed = 0
+        var anyGeoUpdated = includeGeo
         val progressLock = Any()
 
         coroutineScope {
             targets.map { route ->
                 async {
                     semaphore.withPermit {
-                        val json = fetchRouteInfo(route.line, resultType)
+                        // Hat bazlı kendi kendini onarma: ilk açılışta zaman aşımına uğrayan bir hattın
+                        // durak/güzergâh verisi eksik kaldıysa sonraki taramada otomatik "111000" çeker!
+                        val routeNeedsGeo = includeGeo || synchronized(stateLock) {
+                            val missingFromLive = route.line !in geoLoadedRoutes
+                            val hasEmptyStops = linesMap.values.any { it.line == route.line && it.stops.size < 2 }
+                            missingFromLive || hasEmptyStops
+                        }
+                        val rt = if (routeNeedsGeo) "111000" else "010000"
+                        val json = fetchRouteInfo(route.line, rt)
                         if (json != null) {
-                            mergeRouteInfo(route, json, includeGeo, sweepAll)
+                            val loadedGeo = mergeRouteInfo(route, json, routeNeedsGeo, sweepAll)
+                            if (loadedGeo) {
+                                synchronized(progressLock) { anyGeoUpdated = true }
+                            }
                         }
                     }
                     val snapForProgress: Pair<Int, TransitSnapshot>? = synchronized(progressLock) {
@@ -179,7 +202,7 @@ class KentkartRepository(private val context: Context) {
         if (includeGeo) geoLoaded = true
         cycleCount++
 
-        buildSnapshot(nowTimestamp()) to includeGeo
+        buildSnapshot(nowTimestamp()) to anyGeoUpdated
     }
 
     private fun fetchRouteList() {
@@ -240,9 +263,11 @@ class KentkartRepository(private val context: Context) {
         return null
     }
 
-    private fun mergeRouteInfo(meta: RouteMeta, json: JSONObject, includeGeo: Boolean, isFullSweep: Boolean) {
+    private fun mergeRouteInfo(meta: RouteMeta, json: JSONObject, includeGeo: Boolean, isFullSweep: Boolean): Boolean {
         val dateTime = json.optJSONObject("result")?.optString("dateTime").orEmpty()
-        val pathList = json.optJSONArray("pathList") ?: return
+        val pathList = json.optJSONArray("pathList") ?: return false
+
+        var geoSucceededAllDirs = includeGeo && pathList.length() > 0
 
         synchronized(stateLock) {
             val seenKeys = mutableSetOf<String>()
@@ -307,8 +332,20 @@ class KentkartRepository(private val context: Context) {
                 val finalOffsets = if (stopOffsets.isNotEmpty()) stopOffsets else existing?.stopOffsetsSec.orEmpty()
 
                 val localStopNames = stops.associate { it.id to it.name }
-                val startStopName = stops.firstOrNull()?.name.orEmpty()
-                val endStopName = stops.lastOrNull()?.name.orEmpty()
+                if (includeGeo && stops.size < 2) {
+                    geoSucceededAllDirs = false
+                }
+                val normLine = normalizeTr(meta.line)
+                val startStopName = when (normLine) {
+                    "C14" -> if (dir == "1") "NUSRAT YURDU" else "ELBİ KYK"
+                    "C13" -> if (dir == "1") "NUSRAT YURDU" else "ÇOMÜ DARDANOS"
+                    else -> stops.firstOrNull()?.name.orEmpty()
+                }
+                val endStopName = when (normLine) {
+                    "C14" -> if (dir == "1") "ELBİ KYK" else "NUSRAT YURDU"
+                    "C13" -> if (dir == "1") "ÇOMÜ DARDANOS" else "NUSRAT YURDU"
+                    else -> stops.lastOrNull()?.name.orEmpty()
+                }
                 val buses = mutableListOf<LiveBus>()
                 val plates = mutableSetOf<String>()
                 val busArr = p.optJSONArray("busList")
@@ -381,12 +418,17 @@ class KentkartRepository(private val context: Context) {
                 }
             }
 
+            if (geoSucceededAllDirs) {
+                geoLoadedRoutes.add(meta.line)
+            }
+
             if (routeBusCount > 0) {
                 activeRouteCodes.add(meta.line)
             } else if (isFullSweep) {
                 activeRouteCodes.remove(meta.line)
             }
         }
+        return geoSucceededAllDirs
     }
 
     private fun buildSnapshot(updated: String): TransitSnapshot = synchronized(stateLock) {

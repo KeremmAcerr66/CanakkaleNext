@@ -54,16 +54,27 @@ data class LiveBus(
     val stableKey: String
         get() = if (plate.isNotBlank()) normalizeTr(plate) else "${normalizeTr(line)}_${dir}_${busId}"
 
+    val isGarage: Boolean
+        get() = line.equals(GARAGE_LINE_CODE, ignoreCase = true)
+
     val destinationLabel: String
-        get() = formatDestinationLabel(startStopName, endStopName, headSign, dir)
+        get() = formatDestinationLabel(startStopName, endStopName, headSign, dir, line)
 }
 
 fun formatDestinationLabel(
     startStop: String,
     endStop: String,
     headSign: String,
-    dir: String
+    dir: String,
+    line: String = ""
 ): String {
+    val normLine = normalizeTr(line)
+    if (normLine == "C14") {
+        return if (dir == "1") "ELBİ KYK" else "NUSRAT YURDU"
+    }
+    if (normLine == "C13") {
+        return if (dir == "1") "ÇOMÜ DARDANOS" else "NUSRAT YURDU"
+    }
     val end = endStop.trim()
     val start = startStop.trim()
     if (end.isNotEmpty()) {
@@ -82,21 +93,47 @@ fun formatDestinationLabel(
 }
 
 fun resolveDirectionDestination(snapshot: TransitSnapshot, normLine: String, dir: String): String? {
+    if (normLine == "C14") {
+        return if (dir == "1") "ELBİ KYK" else "NUSRAT YURDU"
+    }
+    if (normLine == "C13") {
+        return if (dir == "1") "ÇOMÜ DARDANOS" else "NUSRAT YURDU"
+    }
     val lineData = snapshot.lines.values.firstOrNull {
         normalizeTr(it.line) == normLine && it.dir == dir
     } ?: return null
     val start = lineData.stops.firstOrNull()?.name.orEmpty()
     val end = lineData.stops.lastOrNull()?.name.orEmpty()
-    return formatDestinationLabel(start, end, lineData.headSign, dir)
+    return formatDestinationLabel(start, end, lineData.headSign, dir, lineData.line)
 }
 
 fun remainingStopsToTerminus(snapshot: TransitSnapshot, bus: LiveBus): Int? {
-    if (bus.stopId.isBlank()) return null
     val lineData = snapshot.lines["${bus.line}_${bus.dir}"]
         ?: snapshot.lines.values.firstOrNull { normalizeTr(it.line) == normalizeTr(bus.line) && it.dir == bus.dir }
         ?: return null
     if (lineData.stops.isEmpty()) return null
-    val idx = lineData.stops.indexOfFirst { it.id == bus.stopId }
+    var idx = if (bus.stopId.isNotBlank()) lineData.stops.indexOfFirst { it.id == bus.stopId } else -1
+    if (bus.lat != 0.0 || bus.lng != 0.0) {
+        var bestIdx = -1
+        var bestDist = 700
+        for (i in lineData.stops.indices) {
+            val s = lineData.stops[i]
+            val d = haversineMeters(bus.lat, bus.lng, s.lat, s.lng)
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+        if (idx < 0) {
+            idx = bestIdx
+        } else if (bestIdx >= 0) {
+            val sidStop = lineData.stops[idx]
+            val sidDist = haversineMeters(bus.lat, bus.lng, sidStop.lat, sidStop.lng)
+            if (sidDist > 450 && bestDist + 220 < sidDist) {
+                idx = bestIdx
+            }
+        }
+    }
     if (idx < 0) return null
     return (lineData.stops.lastIndex - idx).coerceAtLeast(0)
 }
@@ -145,9 +182,12 @@ data class LineListRow(
     val isSelected: Boolean
 )
 
+const val GARAGE_LINE_CODE = "GRJ"
+
 val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
 
 private val FALLBACK_COLORS = mapOf(
+    "GRJ" to "#334155",
     "11Ç" to "#0284C7",
     "960" to "#4F46E5",
     "Ç10" to "#9333EA",

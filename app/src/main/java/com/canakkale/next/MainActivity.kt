@@ -23,8 +23,10 @@ import androidx.core.view.GravityCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.canakkale.next.data.BusHeadingTracker
+import com.canakkale.next.data.DisplayBusState
 import com.canakkale.next.data.DosyaEstimator
 import com.canakkale.next.data.FleetRepository
+import com.canakkale.next.data.GarageRepository
 import com.canakkale.next.data.KentkartRepository
 import com.canakkale.next.data.TripHistoryRepository
 import com.canakkale.next.databinding.ActivityMainBinding
@@ -112,16 +114,21 @@ class MainActivity : AppCompatActivity() {
         private const val OSM_VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
         private const val OFFLINE_REGION_KEY = "canakkale_osm_v1"
         private const val POLL_INTERVAL_MS = 6500L
+        private const val HIGHLIGHT_DURATION_MS = 4500L
 
         // MapLibre kaynak ve katman kimlikleri
         private const val SRC_ROUTES = "routes-source"
         private const val SRC_STOPS = "stops-source"
         private const val SRC_BUSES = "buses-source"
+        private const val SRC_GARAGE_BUSES = "garage-buses-source"
         private const val SRC_HIGHLIGHT_BUS = "highlight-bus-source"
 
         private const val LYR_ROUTES_SOLID = "routes-solid-layer"
         private const val LYR_ROUTES_DASHED = "routes-dashed-layer"
         private const val LYR_STOPS = "stops-layer"
+        private const val LYR_GARAGE_BUSES = "garage-buses-layer"
+        private const val LYR_GARAGE_CLUSTERS = "garage-clusters-layer"
+        private const val LYR_GARAGE_CLUSTER_COUNT = "garage-cluster-count-layer"
         private const val LYR_BUS_ARROWS = "bus-arrows-layer"
         private const val LYR_BUSES = "buses-layer"
         private const val LYR_CLUSTERS = "bus-clusters-layer"
@@ -147,6 +154,7 @@ class MainActivity : AppCompatActivity() {
 
     // Uygulama durumu
     private var snapshot = TransitSnapshot("", emptyMap(), emptyMap(), emptyMap(), emptyList())
+    private var displayBusState = DisplayBusState(emptyList(), 0, 0)
     private var busByStableKey: Map<String, LiveBus> = emptyMap()
     private val selectedLines = LinkedHashSet<String>()
     private var selectedDir = "all" // "all" | "0" | "1"
@@ -158,6 +166,7 @@ class MainActivity : AppCompatActivity() {
     private var currentSearchResults: List<SearchResultItem> = emptyList()
 
     private var pollingJob: Job? = null
+    private var highlightClearJob: Job? = null
     private var isSyncing = false
     private var openLinesAdapter: LineListAdapter? = null
 
@@ -214,6 +223,10 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.Default) {
                     dosyaEstimator.update(snapshot, timetableDb)
                 }
+            }
+            val garageUpdated = GarageRepository.syncRemoteIfNeeded(applicationContext, timetableDb)
+            if (garageUpdated) {
+                refreshDisplayBusesFromSnapshot()
             }
         }
     }
@@ -305,6 +318,15 @@ class MainActivity : AppCompatActivity() {
                     .withClusterRadius(42)
             )
         )
+        style.addSource(
+            GeoJsonSource(
+                SRC_GARAGE_BUSES,
+                GeoJsonOptions()
+                    .withCluster(true)
+                    .withClusterMaxZoom(14)
+                    .withClusterRadius(46)
+            )
+        )
         style.addSource(GeoJsonSource(SRC_HIGHLIGHT_BUS))
 
         // 2. Güzergâh Çizgileri (GPU LineLayer)
@@ -349,6 +371,54 @@ class MainActivity : AppCompatActivity() {
                             Expression.stop(16.5, 6.2f)
                         )
                     )
+                )
+        )
+
+        // 3b. Garaj (GRJ) Araçları ve Sabit GRJ Renginde (#334155) Garaj Kümesi
+        style.addLayer(
+            SymbolLayer(LYR_GARAGE_BUSES, SRC_GARAGE_BUSES)
+                .withFilter(Expression.not(Expression.has("point_count")))
+                .withProperties(
+                    PropertyFactory.iconImage(Expression.get("iconId")),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    PropertyFactory.iconSize(
+                        Expression.interpolate(
+                            Expression.linear(),
+                            Expression.zoom(),
+                            Expression.stop(11.0, 0.82f),
+                            Expression.stop(15.0, 1.0f)
+                        )
+                    )
+                )
+        )
+        style.addLayer(
+            CircleLayer(LYR_GARAGE_CLUSTERS, SRC_GARAGE_BUSES)
+                .withFilter(Expression.has("point_count"))
+                .withProperties(
+                    PropertyFactory.circleColor("#334155"),
+                    PropertyFactory.circleRadius(
+                        Expression.step(
+                            Expression.get("point_count"),
+                            Expression.literal(16.5f),
+                            Expression.stop(5, Expression.literal(19.5f)),
+                            Expression.stop(10, Expression.literal(22.5f))
+                        )
+                    ),
+                    PropertyFactory.circleStrokeColor("#FFFFFF"),
+                    PropertyFactory.circleStrokeWidth(2.5f)
+                )
+        )
+        style.addLayer(
+            SymbolLayer(LYR_GARAGE_CLUSTER_COUNT, SRC_GARAGE_BUSES)
+                .withFilter(Expression.has("point_count"))
+                .withProperties(
+                    PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(12.5f),
+                    PropertyFactory.textColor(Color.WHITE),
+                    PropertyFactory.textAllowOverlap(true),
+                    PropertyFactory.textIgnorePlacement(true)
                 )
         )
 
@@ -544,8 +614,8 @@ class MainActivity : AppCompatActivity() {
                 style.addImage(hlId, markerFactory.createRouteCircleBitmap(meta.line, meta.colorInt, true))
             }
         }
-        // Snapshot.routes'ta olmayan anlık bir hat varsa onun ikonunu da ekle
-        for (bus in snapshot.allBuses) {
+        // Snapshot.routes'ta olmayan anlık bir hat veya GRJ ikonu varsa ekle
+        for (bus in displayBusState.allDisplayBuses) {
             val normCode = normalizeTr(bus.line)
             val normalId = "route_$normCode"
             if (registeredRouteIcons.add(normalId)) {
@@ -571,14 +641,14 @@ class MainActivity : AppCompatActivity() {
         val pad = dp(18).toFloat()
         val tapBox = RectF(screenPt.x - pad, screenPt.y - pad, screenPt.x + pad, screenPt.y + pad)
 
-        // 1. Öncelik: Vurgulu veya tekil otobüsler (plaka/hat detayı sadece tıklayınca açılır)
-        val busHits = map.queryRenderedFeatures(tapBox, LYR_HL_BUS, LYR_BUSES)
+        // 1. Öncelik: Vurgulu, aktif veya garaj (GRJ) otobüsleri (plaka/hat detayı sadece tıklayınca açılır)
+        val busHits = map.queryRenderedFeatures(tapBox, LYR_HL_BUS, LYR_BUSES, LYR_GARAGE_BUSES)
         if (busHits.isNotEmpty()) {
             val key = busHits.first().getStringProperty("busKey")
             val bus = busByStableKey[key]
             if (bus != null) {
                 if (bus.plate.isNotBlank()) {
-                    highlightedPlateNorm = normalizeTr(bus.plate)
+                    highlightBusTemporarily(bus.plate)
                     pushBusesToGpu()
                 }
                 showBusDetailSheet(bus)
@@ -586,12 +656,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 2. Öncelik: Küme (cluster) -> dokununca yaklaşıp araçları ayır
-        val clusterHits = map.queryRenderedFeatures(tapBox, LYR_CLUSTERS)
+        // 2. Öncelik: Küme (cluster — aktif veya garaj) -> dokununca yaklaşıp araçları ayır
+        val clusterHits = map.queryRenderedFeatures(tapBox, LYR_CLUSTERS, LYR_GARAGE_CLUSTERS)
         if (clusterHits.isNotEmpty()) {
             val geom = clusterHits.first().geometry() as? Point
             if (geom != null) {
-                val targetZoom = max(map.cameraPosition.zoom + 2.2, 14.5).coerceAtMost(17.5)
+                val targetZoom = max(map.cameraPosition.zoom + 2.5, 15.8).coerceAtMost(17.5)
                 map.animateCamera(
                     CameraUpdateFactory.newLatLngZoom(LatLng(geom.latitude(), geom.longitude()), targetZoom),
                     420
@@ -682,49 +752,61 @@ class MainActivity : AppCompatActivity() {
 
         ensureRouteIcons(style)
 
-        val snap = snapshot
+        val busesToShow = displayBusState.allDisplayBuses
         val selLines = selectedLines.toSet()
         val selDir = selectedDir
         val hlPlate = highlightedPlateNorm
         val folPlate = followedPlateNorm
 
         lifecycleScope.launch {
-            val (normalFc, hlFc, followedBus) = withContext(Dispatchers.Default) {
-                val normalFeatures = ArrayList<Feature>(snap.allBuses.size)
+            val renderData = withContext(Dispatchers.Default) {
+                val normalFeatures = ArrayList<Feature>(busesToShow.size)
+                val garageFeatures = ArrayList<Feature>()
                 val hlFeatures = ArrayList<Feature>(2)
                 var followed: LiveBus? = null
 
-                for (bus in snap.allBuses) {
-                    val normLine = normalizeTr(bus.line)
-                    if (selLines.isNotEmpty() && normLine !in selLines) continue
-                    if (selDir != "all" && bus.dir != selDir) continue
-
+                for (bus in busesToShow) {
                     val normPlate = normalizeTr(bus.plate)
                     val isFollowed = folPlate != null && normPlate == folPlate
                     val isHighlighted = isFollowed || (hlPlate != null && normPlate == hlPlate)
+
+                    val normLine = normalizeTr(bus.line)
+                    if (bus.isGarage) {
+                        if (selLines.isNotEmpty() && !isHighlighted) continue
+                    } else {
+                        if (selLines.isNotEmpty() && normLine !in selLines) continue
+                        if (selDir != "all" && bus.dir != selDir) continue
+                    }
                     if (isFollowed) followed = bus
 
                     val f = Feature.fromGeometry(Point.fromLngLat(bus.lng, bus.lat))
-                    val arrowBearing = headingTracker.getArrowBearing(bus)
+                    val arrowBearing = if (bus.isGarage) null else headingTracker.getArrowBearing(bus)
                     f.addStringProperty("busKey", bus.stableKey)
                     f.addNumberProperty("showArrow", if (arrowBearing != null) 1.0 else 0.0)
                     f.addNumberProperty("bearing", (arrowBearing ?: 0f).toDouble())
                     f.addStringProperty("iconId", if (isHighlighted) "hl_$normLine" else "route_$normLine")
 
-                    if (isHighlighted) hlFeatures.add(f) else normalFeatures.add(f)
+                    when {
+                        isHighlighted -> hlFeatures.add(f)
+                        bus.isGarage -> garageFeatures.add(f)
+                        else -> normalFeatures.add(f)
+                    }
                 }
 
-                Triple(
-                    FeatureCollection.fromFeatures(normalFeatures),
-                    FeatureCollection.fromFeatures(hlFeatures),
-                    followed
+                QuadrupleRender(
+                    normal = FeatureCollection.fromFeatures(normalFeatures),
+                    garage = FeatureCollection.fromFeatures(garageFeatures),
+                    highlighted = FeatureCollection.fromFeatures(hlFeatures),
+                    followed = followed
                 )
             }
 
             if (mapStyle !== style) return@launch
-            style.getSourceAs<GeoJsonSource>(SRC_BUSES)?.setGeoJson(normalFc)
-            style.getSourceAs<GeoJsonSource>(SRC_HIGHLIGHT_BUS)?.setGeoJson(hlFc)
+            style.getSourceAs<GeoJsonSource>(SRC_BUSES)?.setGeoJson(renderData.normal)
+            style.getSourceAs<GeoJsonSource>(SRC_GARAGE_BUSES)?.setGeoJson(renderData.garage)
+            style.getSourceAs<GeoJsonSource>(SRC_HIGHLIGHT_BUS)?.setGeoJson(renderData.highlighted)
 
+            val followedBus = renderData.followed
             if (followedBus != null) {
                 mapLibreMap?.animateCamera(
                     CameraUpdateFactory.newLatLng(LatLng(followedBus.lat, followedBus.lng)),
@@ -733,6 +815,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private data class QuadrupleRender(
+        val normal: FeatureCollection,
+        val garage: FeatureCollection,
+        val highlighted: FeatureCollection,
+        val followed: LiveBus?
+    )
 
     // =========================================================================
     // VERİ SENKRONİZASYONU
@@ -760,6 +849,7 @@ class MainActivity : AppCompatActivity() {
                     dosyaEstimator.update(partial, timetableDb, recordObservations = false)
                     runOnUiThread {
                         snapshot = partial
+                        displayBusState = DisplayBusState(partial.allBuses, partial.allBuses.size, 0)
                         rebuildBusIndex()
                         binding.tvStatus.text = "Yükleniyor ($done/$total hat)..."
                         pushBusesToGpu()
@@ -767,10 +857,12 @@ class MainActivity : AppCompatActivity() {
                 }
             )
             snapshot = newSnap
-            withContext(Dispatchers.Default) {
+            val mergedDisplay = withContext(Dispatchers.Default) {
                 headingTracker.update(newSnap)
                 dosyaEstimator.update(newSnap, timetableDb)
+                GarageRepository.observeAndMerge(applicationContext, newSnap, dosyaEstimator)
             }
+            displayBusState = mergedDisplay
             lifecycleScope.launch(Dispatchers.IO) {
                 TripHistoryRepository.observeLiveSnapshot(
                     context = applicationContext,
@@ -778,6 +870,12 @@ class MainActivity : AppCompatActivity() {
                     timetableDb = timetableDb,
                     dosyaProvider = { bus -> dosyaEstimator.getEstimate(bus)?.dosya }
                 )
+                val remoteGarageChanged = GarageRepository.syncRemoteIfNeeded(applicationContext, timetableDb)
+                if (remoteGarageChanged) {
+                    withContext(Dispatchers.Main) {
+                        refreshDisplayBusesFromSnapshot()
+                    }
+                }
             }
             rebuildBusIndex()
             updateHeaderAndChips()
@@ -786,9 +884,7 @@ class MainActivity : AppCompatActivity() {
             }
             pushBusesToGpu()
             refreshOpenLinesSheet()
-
-            val timeStr = formatKentkartTime(snapshot.updated)
-            binding.tvStatus.text = "${snapshot.allBuses.size} araç • ${snapshot.stops.size} durak • $timeStr"
+            updateStatusText()
         } catch (_: Exception) {
             binding.tvStatus.text = "Bağlantı hatası — yeniden deneniyor"
         } finally {
@@ -797,9 +893,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshDisplayBusesFromSnapshot() {
+        val snap = snapshot
+        lifecycleScope.launch {
+            val merged = withContext(Dispatchers.Default) {
+                GarageRepository.observeAndMerge(applicationContext, snap, dosyaEstimator)
+            }
+            displayBusState = merged
+            rebuildBusIndex()
+            pushBusesToGpu()
+            if (snap.updated.isNotBlank()) {
+                updateStatusText()
+            }
+        }
+    }
+
+    private fun updateStatusText() {
+        val timeStr = formatKentkartTime(snapshot.updated)
+        binding.tvStatus.text = if (displayBusState.garageCount > 0) {
+            "${displayBusState.activeCount} aktif • ${displayBusState.garageCount} garaj • $timeStr"
+        } else {
+            "${displayBusState.activeCount} araç • ${snapshot.stops.size} durak • $timeStr"
+        }
+    }
+
     private fun rebuildBusIndex() {
-        val map = HashMap<String, LiveBus>(snapshot.allBuses.size)
-        for (b in snapshot.allBuses) {
+        val list = displayBusState.allDisplayBuses
+        val map = HashMap<String, LiveBus>(list.size)
+        for (b in list) {
             map[b.stableKey] = b
         }
         busByStableKey = map
@@ -835,6 +956,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnClearSearch.setOnClickListener {
             binding.etSearch.setText("")
             binding.searchResultsCard.visibility = View.GONE
+            highlightClearJob?.cancel()
             highlightedPlateNorm = null
             pushBusesToGpu()
             hideKeyboard()
@@ -972,19 +1094,33 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val buses = snapshot.allBuses
+        val buses = displayBusState.allDisplayBuses
             .filter { bus ->
                 val vehicle = FleetRepository.lookup(bus.plate)
+                val gDetail = if (bus.isGarage) GarageRepository.getDetail(bus) else null
                 normalizeTr(bus.plate).contains(q) ||
                     normalizeTr(bus.line).contains(q) ||
-                    (vehicle != null && normalizeTr(vehicle.searchText).contains(q))
+                    (bus.isGarage && q.length >= 2 && "GARAJ".contains(q)) ||
+                    (vehicle != null && normalizeTr(vehicle.searchText).contains(q)) ||
+                    (gDetail != null && (
+                        gDetail.workedLines.any { normalizeTr(it).contains(q) } ||
+                            normalizeTr(gDetail.dosyaLabel).contains(q)
+                        ))
             }
-            .sortedBy { if (normalizeTr(it.plate).startsWith(q)) 0 else 1 }
-            .take(6)
+            .sortedWith(
+                compareBy<LiveBus> { if (normalizeTr(it.plate).startsWith(q)) 0 else 1 }
+                    .thenBy { if (it.isGarage) 1 else 0 }
+                    .thenBy { it.plate }
+            )
+            .take(8)
             .map { bus ->
                 val color = snapshot.routes[normalizeTr(bus.line)]?.colorInt ?: fixRouteColor(null, bus.line)
                 val vehicle = FleetRepository.lookup(bus.plate)
-                val vehicleLabel = vehicle?.fullModelName.orEmpty()
+                val vehicleLabel = when {
+                    vehicle != null -> vehicle.fullModelName
+                    isOhoPlate(bus.plate) -> "Özel Halk Otobüsü"
+                    else -> ""
+                }
                 SearchResultItem.BusItem(bus, color, vehicleLabel)
             }
 
@@ -1035,7 +1171,7 @@ class MainActivity : AppCompatActivity() {
             updateDirChipLabel()
             filterChanged = true
         }
-        highlightedPlateNorm = normalizeTr(bus.plate)
+        highlightBusTemporarily(bus.plate)
 
         if (filterChanged) {
             updateHeaderAndChips()
@@ -1136,10 +1272,7 @@ class MainActivity : AppCompatActivity() {
         dialog.setContentView(b.root)
 
         val color = snapshot.routes[normalizeTr(bus.line)]?.colorInt ?: fixRouteColor(null, bus.line)
-        val destStop = bus.destinationLabel
-        val remStops = remainingStopsToTerminus(snapshot, bus)
         val vehicle = FleetRepository.lookup(bus.plate)
-        val dosyaEstimate = dosyaEstimator.getOrComputeEstimate(bus, snapshot, timetableDb)
         val features = buildList {
             if (bus.ac) add("Klimalı")
             if (bus.bike) add("Bisiklet")
@@ -1150,11 +1283,13 @@ class MainActivity : AppCompatActivity() {
         b.tvBusLinePill.setTextColor(badgeTextColorFor(color))
         (b.tvBusLinePill.background.mutate() as? GradientDrawable)?.setColor(color)
 
-        val vehicleMeta = if (vehicle != null) {
-            listOf(vehicle.fullModelName, vehicle.operator)
+        val vehicleMeta = when {
+            vehicle != null -> listOf(vehicle.fullModelName, vehicle.operator)
                 .filter { it.isNotBlank() }
                 .joinToString(" • ")
-        } else ""
+            isOhoPlate(bus.plate) -> "Özel Halk Otobüsü (ÖHO)"
+            else -> ""
+        }
         if (vehicleMeta.isNotEmpty()) {
             b.tvBusVehicleMeta.visibility = View.VISIBLE
             b.tvBusVehicleMeta.text = vehicleMeta
@@ -1162,24 +1297,63 @@ class MainActivity : AppCompatActivity() {
             b.tvBusVehicleMeta.visibility = View.GONE
         }
 
-        b.tvBusDirection.text = "Gidiş Yönü: $destStop"
+        val gDetail = if (bus.isGarage) GarageRepository.getDetail(bus) else null
+        if (bus.isGarage) {
+            b.tvBusDirection.text = "Garajda"
+            b.tvBusDetails.text = buildString {
+                val linesList = gDetail?.workedLines.orEmpty().ifEmpty {
+                    listOfNotNull(gDetail?.lastLine?.takeIf { it.isNotBlank() })
+                }
+                if (linesList.isNotEmpty()) {
+                    val label = if (linesList.size > 1) "Bugün Çalıştığı Hatlar" else "Bugün Çalıştığı Hat"
+                    append("$label: ${linesList.joinToString(", ")}\n")
+                }
+                val dosyaTxt = gDetail?.dosyaLabel.orEmpty()
+                if (dosyaTxt.isNotEmpty()) {
+                    append("Çalıştığı Dosya: $dosyaTxt\n")
+                }
+                val baseGarageName = gDetail?.garageName.orEmpty().ifBlank { "Çanakkale Garajı" }
+                val locLabel = if (gDetail?.isExactGarageGps == true) {
+                    "$baseGarageName (Son GPS)"
+                } else {
+                    baseGarageName
+                }
+                append("Konum: $locLabel")
+                val enteredAt = gDetail?.enteredAt.orEmpty()
+                if (enteredAt.isNotEmpty()) {
+                    val timeTitle = if (gDetail?.isExactGarageGps == true) "Garaja Giriş" else "Son Görülme"
+                    append("\n$timeTitle: $enteredAt")
+                }
+                val lastStop = gDetail?.lastStopName.orEmpty()
+                if (lastStop.isNotEmpty() && gDetail?.isExactGarageGps != true) {
+                    append("\nSon Durak: $lastStop")
+                }
+                if (features.isNotEmpty()) append("\nÖzellik: ${features.joinToString(" • ")}")
+            }
+        } else {
+            val destStop = bus.destinationLabel
+            val remStops = remainingStopsToTerminus(snapshot, bus)
+            val dosyaEstimate = dosyaEstimator.getOrComputeEstimate(bus, snapshot, timetableDb)
 
-        b.tvBusDetails.text = buildString {
-            if (bus.startStopName.isNotBlank() && bus.endStopName.isNotBlank() &&
-                !bus.startStopName.equals(bus.endStopName, ignoreCase = true)
-            ) {
-                append("Güzergâh: ${bus.startStopName} → ${bus.endStopName}\n")
+            b.tvBusDirection.text = "Gidiş Yönü: $destStop"
+
+            b.tvBusDetails.text = buildString {
+                if (bus.startStopName.isNotBlank() && bus.endStopName.isNotBlank() &&
+                    !bus.startStopName.equals(bus.endStopName, ignoreCase = true)
+                ) {
+                    append("Güzergâh: ${bus.startStopName} → ${bus.endStopName}\n")
+                }
+                if (dosyaEstimate != null) {
+                    append("${dosyaEstimate.formatDetailLine()}\n")
+                }
+                append("Bulunduğu Durak: ${bus.stopName.ifBlank { "Hareket halinde" }}")
+                if (bus.stopId.isNotBlank()) append(" (#${bus.stopId})")
+                if (remStops != null) {
+                    append(if (remStops == 0) "\nSon durakta ($destStop)" else "\nSon durağa $remStops durak kaldı")
+                }
+                if (features.isNotEmpty()) append("\nÖzellik: ${features.joinToString(" • ")}")
+                append("\nSon güncelleme: ${formatKentkartTime(bus.time)}")
             }
-            if (dosyaEstimate != null) {
-                append("${dosyaEstimate.formatDetailLine()}\n")
-            }
-            append("Bulunduğu Durak: ${bus.stopName.ifBlank { "Hareket halinde" }}")
-            if (bus.stopId.isNotBlank()) append(" (#${bus.stopId})")
-            if (remStops != null) {
-                append(if (remStops == 0) "\nSon durakta ($destStop)" else "\nSon durağa $remStops durak kaldı")
-            }
-            if (features.isNotEmpty()) append("\nÖzellik: ${features.joinToString(" • ")}")
-            append("\nSon güncelleme: ${formatKentkartTime(bus.time)}")
         }
 
         val isFollowing = followedPlateNorm != null && normalizeTr(bus.plate) == followedPlateNorm
@@ -1190,12 +1364,28 @@ class MainActivity : AppCompatActivity() {
             dialog.dismiss()
         }
 
-        b.btnBusFilterLine.setOnClickListener {
-            filterSingleLine(bus.line)
-            dialog.dismiss()
+        val targetLineForFilter = if (bus.isGarage) gDetail?.lastLine.orEmpty() else bus.line
+        if (targetLineForFilter.isNotBlank()) {
+            b.btnBusFilterLine.visibility = View.VISIBLE
+            b.btnBusFilterLine.text = if (bus.isGarage) {
+                "$targetLineForFilter Hattını Göster"
+            } else {
+                getString(R.string.filter_line)
+            }
+            b.btnBusFilterLine.setOnClickListener {
+                filterSingleLine(targetLineForFilter)
+                dialog.dismiss()
+            }
+        } else {
+            b.btnBusFilterLine.visibility = View.GONE
         }
 
         dialog.show()
+    }
+
+    private fun isOhoPlate(plate: String): Boolean {
+        val norm = normalizeTr(plate)
+        return norm.startsWith("17HO") || (norm.startsWith("17H") && norm.length >= 4 && norm[3].isDigit())
     }
 
     private fun showStopDetailSheet(stop: BusStop) {
@@ -1296,7 +1486,22 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Hat filtrelendi: $lineCode", Toast.LENGTH_SHORT).show()
     }
 
+    private fun highlightBusTemporarily(plate: String) {
+        val norm = normalizeTr(plate)
+        if (norm.isEmpty()) return
+        highlightedPlateNorm = norm
+        highlightClearJob?.cancel()
+        highlightClearJob = lifecycleScope.launch {
+            delay(HIGHLIGHT_DURATION_MS)
+            if (highlightedPlateNorm == norm) {
+                highlightedPlateNorm = null
+                pushBusesToGpu()
+            }
+        }
+    }
+
     private fun startFollow(plate: String) {
+        highlightClearJob?.cancel()
         followedPlateNorm = normalizeTr(plate)
         highlightedPlateNorm = followedPlateNorm
         binding.tvFollow.text = "Takip: $plate"
@@ -1305,7 +1510,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopFollow() {
+        highlightClearJob?.cancel()
         followedPlateNorm = null
+        highlightedPlateNorm = null
         binding.followBanner.visibility = View.GONE
         pushBusesToGpu()
     }

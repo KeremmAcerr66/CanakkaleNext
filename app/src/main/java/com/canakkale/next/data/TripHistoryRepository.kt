@@ -174,6 +174,9 @@ object TripHistoryRepository {
     fun formatDosyaLabel(rawDosya: String): String {
         val clean = rawDosya.trim()
         if (clean.isEmpty()) return ""
+        val norm = normalizeTr(clean)
+        if (norm == "ILAVE") return "İlave Sefer"
+        if (norm == "KPZBLD" || norm == "BLD") return "$clean Seferi"
         if (clean.all { it.isDigit() }) return "$clean nolu dosya"
         val dashIdx = clean.lastIndexOf('-')
         if (dashIdx > 0 && dashIdx < clean.lastIndex) {
@@ -505,24 +508,26 @@ object TripHistoryRepository {
         val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
         val isFriday = dow == Calendar.FRIDAY
 
-        fun findIn(routes: List<TimetableRoute>): TimetableRoute? {
-            routes.firstOrNull { normalizeTr(it.code) == normLine }?.let { return it }
-            if (normLine.startsWith("C") && normLine.length >= 3 && normLine[1].isDigit()) {
-                val alt = normLine.substring(1)
-                routes.firstOrNull { normalizeTr(it.code) == alt }?.let { return it }
-            }
-            if (normLine.isNotEmpty() && normLine[0].isDigit()) {
-                val alt = "C$normLine"
-                routes.firstOrNull { normalizeTr(it.code) == alt }?.let { return it }
-            }
-            return null
-        }
-
-        if (isFriday) {
-            findIn(db.friday.routes)?.let { return it }
-        }
+        val routeMap = LinkedHashMap<String, TimetableRoute>()
         val primary = if (isWeekend) db.weekend else db.weekday
-        return findIn(primary.routes)
+        for (r in primary.routes) {
+            routeMap[normalizeTr(r.code)] = r
+        }
+        if (isFriday) {
+            for (r in db.friday.routes) {
+                routeMap[normalizeTr(r.code)] = r
+            }
+        }
+        DosyaEstimator.augmentCrossLineRoutes(routeMap)
+
+        routeMap[normLine]?.let { return it }
+        if (normLine.startsWith("C") && normLine.length >= 3 && normLine[1].isDigit()) {
+            routeMap[normLine.substring(1)]?.let { return it }
+        }
+        if (normLine.isNotEmpty() && normLine[0].isDigit()) {
+            routeMap["C$normLine"]?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -1135,30 +1140,34 @@ object TripHistoryRepository {
     }
 
     private fun extractTodayDepartures(db: TimetableDatabase): Map<String, List<Int>> {
+        val routeMap = LinkedHashMap<String, TimetableRoute>()
+        val primary = if (isWeekdayToday()) db.weekday else db.weekend
+        for (r in primary.routes) {
+            routeMap[normalizeTr(r.code)] = r
+        }
+        if (isFridayToday()) {
+            for (r in db.friday.routes) {
+                routeMap[normalizeTr(r.code)] = r
+            }
+        }
+        DosyaEstimator.augmentCrossLineRoutes(routeMap)
+
         val map = HashMap<String, List<Int>>()
-        fun addSection(routes: List<TimetableRoute>) {
-            for (r in routes) {
-                val code = normalizeTr(r.code)
-                if (code.isEmpty()) continue
-                val mins = HashSet<Int>()
-                for (d in r.directions) {
-                    for (trip in d.trips) {
-                        for (t in trip.times) {
-                            val m = parseClockMinutes(t)
-                            if (m != null) {
-                                mins.add(m)
-                                break
-                            }
+        for ((code, r) in routeMap) {
+            if (code.isEmpty()) continue
+            val mins = HashSet<Int>()
+            for (d in r.directions) {
+                for (trip in d.trips) {
+                    for (t in trip.times) {
+                        val m = parseClockMinutes(t)
+                        if (m != null) {
+                            mins.add(m)
+                            break
                         }
                     }
                 }
-                if (mins.isNotEmpty()) map[code] = mins.sorted()
             }
-        }
-        val primary = if (isWeekdayToday()) db.weekday else db.weekend
-        addSection(primary.routes)
-        if (isFridayToday()) {
-            addSection(db.friday.routes)
+            if (mins.isNotEmpty()) map[code] = mins.sorted()
         }
         return map
     }
@@ -1203,6 +1212,6 @@ object TripHistoryRepository {
         return String.format(Locale.US, "%02d:%02d", m / 60, m % 60)
     }
 
-    private fun cleanPlate(raw: String): String =
+    fun cleanPlate(raw: String): String =
         raw.trim().replace(Regex("[-\\s]+"), " ").uppercase(Locale.US)
 }

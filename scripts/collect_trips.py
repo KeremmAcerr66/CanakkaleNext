@@ -37,6 +37,16 @@ TRT = timezone(timedelta(hours=3))
 SERVICE_DAY_CUTOFF_HOURS = 5
 SERVICE_DAY_CUTOFF_MIN = SERVICE_DAY_CUTOFF_HOURS * 60
 
+# Çanakkale Garajı (40°08'42.03"N 26°25'28.30"E) ve Kepez BLD Garajı (40°05'38.47"N 26°23'21.62"E)
+GARAGE_LAT = 40.1450083
+GARAGE_LNG = 26.4245278
+GARAGE_RADIUS_METERS = 135.0
+KEPEZ_GARAGE_LAT = 40.0940194
+KEPEZ_GARAGE_LNG = 26.3893389
+KEPEZ_GARAGE_RADIUS_METERS = 120.0
+GARAGE_DWELL_SEC = 90.0
+GARAGE_STATIONARY_MOVE_M = 25.0
+
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
@@ -191,23 +201,41 @@ class FleetLookup:
         self.exact: set[str] = set()
         self.canonical: set[str] = set()
         self.prefixes: list[str] = []
+        self.kepez_exact: set[str] = set()
+        self.kepez_canonical: set[str] = set()
         if not fleet_path or not fleet_path.exists():
             return
         try:
             root = json.loads(fleet_path.read_text(encoding="utf-8"))
         except Exception:
             return
-        for raw_key in (root.get("plates") or {}).keys():
+        for raw_key, info in (root.get("plates") or {}).items():
             norm = normalize_tr(str(raw_key))
             if norm:
                 self.exact.add(norm)
                 ck = canonical_plate_key(norm)
                 if ck:
                     self.canonical.add(ck)
+                if isinstance(info, dict):
+                    badge = str(info.get("badge") or "").upper()
+                    oper = str(info.get("operator") or "").upper()
+                    if "KPZ" in badge or "KEPEZ" in oper:
+                        self.kepez_exact.add(norm)
+                        if ck:
+                            self.kepez_canonical.add(ck)
         for raw_pref in (root.get("prefixes") or {}).keys():
             norm = normalize_tr(str(raw_pref))
             if norm:
                 self.prefixes.append(norm)
+
+    def is_kepez_bld(self, plate: str) -> bool:
+        norm = normalize_tr(plate)
+        if not norm:
+            return False
+        if norm in self.kepez_exact:
+            return True
+        ck = canonical_plate_key(norm)
+        return bool(ck and ck in self.kepez_canonical)
 
     def is_bld(self, plate: str) -> bool:
         norm = normalize_tr(plate)
@@ -248,7 +276,143 @@ def load_timetable_routes(timetables_path: Path | None, dt: datetime) -> dict[st
     ingest(db.get(primary_key))
     if wd == 4:
         ingest(db.get("friday"))
+    _augment_cross_line_routes(routes)
     return routes
+
+
+def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
+    """Ç10 notlarından Ç14, Ç13 (08:30/11:30 Ç10-6), Ç1EKS ve OGR2 dosya eşleşmelerini türetir."""
+    c10 = routes.get("C10")
+    if not c10:
+        return
+
+    tagged_notes: list[tuple[str, str]] = []
+    for d in c10.get("directions") or []:
+        for t in d.get("trips") or []:
+            ds = str(t.get("dosya") or "").strip()
+            nt = str(t.get("note") or "").strip()
+            if ds and nt:
+                tagged_notes.append((ds, nt))
+    for n in c10.get("notes") or []:
+        m = re.match(r"^\s*(\d{1,2})\s*nolu\s*dosya", str(n), flags=re.IGNORECASE)
+        if m:
+            tagged_notes.append((m.group(1), str(n)))
+
+    def extract(pattern: str) -> list[tuple[int, str]]:
+        out: list[tuple[int, str]] = []
+        seen: set[str] = set()
+        for ds, text in tagged_notes:
+            for m in re.finditer(pattern, text, flags=re.IGNORECASE):
+                mins = parse_clock_min(m.group(1))
+                if mins is None:
+                    continue
+                tag = f"Ç10-{ds}"
+                k = f"{mins}|{tag}"
+                if k not in seen:
+                    seen.add(k)
+                    out.append((mins, tag))
+        out.sort(key=lambda x: x[0])
+        return out
+
+    if "C14" not in routes:
+        c14_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?14\s*\)?")
+        if c14_deps:
+            routes["C14"] = {
+                "code": "Ç14",
+                "name": "Ç-14 NUSRAT YURDU - ELBİ KYK",
+                "directions": [
+                    {
+                        "title": "Nusrat Yurdu Kalkış → Elbi KYK Varış",
+                        "columns": ["Nusrat Yurdu Kalkış", "Elbi KYK Varış"],
+                        "trips": [
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 35)], "note": ""}
+                            for m, tag in c14_deps
+                        ],
+                    },
+                    {
+                        "title": "Elbi KYK Kalkış → Nusrat Yurdu Varış",
+                        "columns": ["Elbi KYK Kalkış", "Nusrat Yurdu Varış"],
+                        "trips": [
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 35), format_clock_min(m + 70)], "note": ""}
+                            for m, tag in c14_deps
+                        ],
+                    },
+                ],
+                "notes": [],
+            }
+
+    if "C13" not in routes:
+        c13_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?13\s*\)?")
+        have = {m for m, _ in c13_deps}
+        if 8 * 60 + 30 not in have:
+            c13_deps.append((8 * 60 + 30, "Ç10-6"))
+        if 11 * 60 + 30 not in have:
+            c13_deps.append((11 * 60 + 30, "Ç10-6"))
+        c13_deps.sort(key=lambda x: x[0])
+        routes["C13"] = {
+            "code": "Ç13",
+            "name": "Ç-13 NUSRAT YURDU - DARDANOS",
+            "directions": [
+                {
+                    "title": "Nusrat Yurdu Kalkış → Dardanos Varış",
+                    "columns": ["Nusrat Yurdu Kalkış", "Dardanos Varış"],
+                    "trips": [
+                        {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 40)], "note": ""}
+                        for m, tag in c13_deps
+                    ],
+                },
+                {
+                    "title": "Dardanos Kalkış → Nusrat Yurdu Varış",
+                    "columns": ["Dardanos Kalkış", "Nusrat Yurdu Varış"],
+                    "trips": [
+                        {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 40), format_clock_min(m + 80)], "note": ""}
+                        for m, tag in c13_deps
+                    ],
+                },
+            ],
+            "notes": [],
+        }
+
+    if "C1EKS" not in routes:
+        c1e_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?1\s*EKS(?:PRES)?\s*\)?")
+        if c1e_deps:
+            routes["C1EKS"] = {
+                "code": "Ç1EKS",
+                "name": "Ç-1 EKSPRES",
+                "directions": [
+                    {
+                        "title": "Halk Bahçesi Kalkış → Ardes Yurdu Varış",
+                        "columns": ["Halk Bahçesi Kalkış", "Ardes Yurdu Varış"],
+                        "trips": [
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 30)], "note": ""}
+                            for m, tag in c1e_deps
+                        ],
+                    },
+                    {
+                        "title": "Ardes Yurdu Kalkış → Halk Bahçesi Varış",
+                        "columns": ["Ardes Yurdu Kalkış", "Halk Bahçesi Varış"],
+                        "trips": [
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 30), format_clock_min(m + 60)], "note": ""}
+                            for m, tag in c1e_deps
+                        ],
+                    },
+                ],
+                "notes": [],
+            }
+
+    ogr2 = routes.get("OGR2")
+    if ogr2:
+        ogr2_deps = dict(extract(r"(\d{1,2}:\d{2})[^0-9\n]{0,50}\(\s*OGR2\s*\)"))
+        if ogr2_deps:
+            for d in ogr2.get("directions") or []:
+                for t in d.get("trips") or []:
+                    if not str(t.get("dosya") or "").strip():
+                        for tv in t.get("times") or []:
+                            fm = parse_clock_min(str(tv))
+                            if fm is not None:
+                                if fm in ogr2_deps:
+                                    t["dosya"] = ogr2_deps[fm]
+                                break
 
 
 def resolve_timetable_route(routes_map: dict[str, dict[str, Any]], line: str) -> dict[str, Any] | None:
@@ -554,11 +718,14 @@ class TripHistoryCollector:
         self.state_path = self.out_dir / "_state.json"
         self.index_path = self.out_dir / "index.json"
         self.plates_path = self.out_dir / "plates.json"
+        self.garage_path = self.out_dir / "garage.json"
 
         self.route_codes: list[str] = []
         # key=(line, dir) -> {"stops": [...], "stop_idx": {...}, "offsets": {...}, "start_name": ..., "end_name": ...}
         self.route_geom: dict[tuple[str, str], dict[str, Any]] = {}
         self.bus_state: dict[str, dict[str, Any]] = {}
+        self.garage_service_date: str = ""
+        self.garage_vehicles: dict[str, dict[str, Any]] = {}
         self.daily_cache: dict[str, list[dict[str, str]]] = {}
         self.dirty_dates: set[str] = set()
         self.new_trips_added: int = 0
@@ -566,6 +733,21 @@ class TripHistoryCollector:
         self.tt_routes_map: dict[str, dict[str, Any]] = {}
 
         self._load_state()
+        self._load_garage()
+
+    def _load_garage(self) -> None:
+        if not self.garage_path.exists():
+            return
+        try:
+            raw = json.loads(self.garage_path.read_text(encoding="utf-8"))
+            self.garage_service_date = str(raw.get("serviceDate") or "").strip()
+            for v in raw.get("vehicles") or []:
+                plate = clean_plate(str(v.get("plate") or ""))
+                if plate:
+                    self.garage_vehicles[plate] = dict(v)
+        except Exception:
+            self.garage_service_date = ""
+            self.garage_vehicles = {}
 
     def _load_state(self) -> None:
         if not self.state_path.exists():
@@ -750,7 +932,7 @@ class TripHistoryCollector:
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.workers) as pool:
             results = list(pool.map(worker, self.route_codes))
 
-        live_seen_this_poll: dict[str, tuple[str, str, int, int, float, int, str, str]] = {}
+        live_seen_this_poll: dict[str, tuple[str, str, int, int, float, int, str, str, float, float, str, bool, bool]] = {}
 
         for line, data in results:
             if not data:
@@ -808,6 +990,11 @@ class TripHistoryCollector:
                     stop_idx, offset_sec, dist_start, stop_count = self._locate_bus_on_route(
                         geom, stop_id, lat, lng
                     )
+                    stop_name = ""
+                    if geom and geom.get("stops") and 0 <= stop_idx < len(geom["stops"]):
+                        stop_name = str(geom["stops"][stop_idx].get("name") or "")
+                    ac_flag = str(b.get("ac") or "") == "1"
+                    bike_flag = str(b.get("bike") or "") == "1"
                     prev_cand = live_seen_this_poll.get(plate)
                     if prev_cand is None or stop_idx > prev_cand[2]:
                         live_seen_this_poll[plate] = (
@@ -819,7 +1006,18 @@ class TripHistoryCollector:
                             stop_count,
                             start_name,
                             end_name,
+                            lat,
+                            lng,
+                            stop_name,
+                            ac_flag,
+                            bike_flag,
                         )
+
+        cur_service_date = service_date_str(now_dt)
+        if cur_service_date != self.garage_service_date:
+            self.garage_service_date = cur_service_date
+            self.garage_vehicles = {}
+        now_clock_str = now_dt.strftime("%H:%M")
 
         added_here = 0
         for plate, (
@@ -831,7 +1029,65 @@ class TripHistoryCollector:
             stop_count,
             start_name,
             end_name,
+            lat,
+            lng,
+            stop_name,
+            ac_flag,
+            bike_flag,
         ) in live_seen_this_poll.items():
+            # Garaj & günlük aktif araç takibi (hem Belediye hem ÖHO)
+            g_rec = self.garage_vehicles.get(plate)
+            if g_rec is None:
+                g_rec = {"plate": plate, "lines": []}
+                self.garage_vehicles[plate] = g_rec
+            lines_list: list[str] = list(g_rec.get("lines") or [])
+            if line and line not in lines_list:
+                lines_list.append(line)
+            g_rec["lines"] = lines_list
+            g_rec["lastLine"] = line
+            g_rec["lastSeenTs"] = int(now_ts)
+            g_rec["lastSeenAt"] = now_clock_str
+            if ac_flag:
+                g_rec["ac"] = True
+            if bike_flag:
+                g_rec["bike"] = True
+            if self.fleet.is_kepez_bld(plate):
+                tgt_lat, tgt_lng, tgt_rad = KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG, KEPEZ_GARAGE_RADIUS_METERS
+            else:
+                tgt_lat, tgt_lng, tgt_rad = GARAGE_LAT, GARAGE_LNG, GARAGE_RADIUS_METERS
+            dist_g = haversine_m(lat, lng, tgt_lat, tgt_lng)
+            if dist_g <= tgt_rad:
+                if g_rec.get("inGarageGps"):
+                    g_rec["garageLat"] = round(lat, 6)
+                    g_rec["garageLng"] = round(lng, 6)
+                    continue
+                pend_ts = float(g_rec.get("_pendGarageTs") or 0.0)
+                pend_lat = float(g_rec.get("_pendGarageLat") or 0.0)
+                pend_lng = float(g_rec.get("_pendGarageLng") or 0.0)
+                moved_m = haversine_m(pend_lat, pend_lng, lat, lng) if pend_ts > 0.0 else 9999.0
+                if pend_ts <= 0.0 or moved_m >= GARAGE_STATIONARY_MOVE_M:
+                    g_rec["_pendGarageTs"] = now_ts
+                    g_rec["_pendGarageLat"] = round(lat, 6)
+                    g_rec["_pendGarageLng"] = round(lng, 6)
+                elif (now_ts - pend_ts) >= GARAGE_DWELL_SEC:
+                    g_rec["inGarageGps"] = True
+                    g_rec["garageLat"] = round(lat, 6)
+                    g_rec["garageLng"] = round(lng, 6)
+                    if not g_rec.get("garageAt"):
+                        g_rec["garageAt"] = now_clock_str
+                    g_rec.pop("_pendGarageTs", None)
+                    g_rec.pop("_pendGarageLat", None)
+                    g_rec.pop("_pendGarageLng", None)
+                    continue
+            else:
+                if stop_name:
+                    g_rec["lastStop"] = stop_name
+                g_rec.pop("_pendGarageTs", None)
+                g_rec.pop("_pendGarageLat", None)
+                g_rec.pop("_pendGarageLng", None)
+                if g_rec.get("inGarageGps"):
+                    g_rec["inGarageGps"] = False
+                    g_rec.pop("garageAt", None)
             is_parked = (stop_idx == 0 and offset_sec <= 30 and dist_start < 140.0)
             prev = self.bus_state.get(plate)
 
@@ -1036,6 +1292,67 @@ class TripHistoryCollector:
         }
         self.plates_path.write_text(
             json.dumps(plates_payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        # Bugünün işletme gününe ait garaj / çalışmış araç özetini (history/garage.json) yaz
+        cur_service_date = service_date_str(now_dt)
+        if self.garage_service_date != cur_service_date:
+            self.garage_service_date = cur_service_date
+            self.garage_vehicles = {}
+        day_trips = self._load_day_trips(cur_service_date)
+        dosya_by_plate: dict[str, str] = {}
+        for t in day_trips:
+            p = clean_plate(str(t.get("plate") or ""))
+            if not p:
+                continue
+            g_rec = self.garage_vehicles.get(p)
+            if g_rec is None:
+                g_rec = {"plate": p, "lines": []}
+                self.garage_vehicles[p] = g_rec
+            ln = str(t.get("line") or "").strip()
+            if ln:
+                ll = list(g_rec.get("lines") or [])
+                if ln not in ll:
+                    ll.append(ln)
+                g_rec["lines"] = ll
+                if not g_rec.get("lastLine"):
+                    g_rec["lastLine"] = ln
+            ds = str(t.get("dosya") or "").strip()
+            if ds:
+                dosya_by_plate[p] = ds
+            if not g_rec.get("lastSeenAt") and t.get("startTime"):
+                g_rec["lastSeenAt"] = str(t["startTime"])
+
+        now_ts_flush = now_dt.timestamp()
+        garage_list = []
+        for p in sorted(self.garage_vehicles.keys()):
+            rec = dict(self.garage_vehicles[p])
+            pend_ts = float(rec.pop("_pendGarageTs", 0.0) or 0.0)
+            pend_lat = float(rec.pop("_pendGarageLat", 0.0) or 0.0)
+            pend_lng = float(rec.pop("_pendGarageLng", 0.0) or 0.0)
+            last_seen_ts = float(rec.get("lastSeenTs") or 0.0)
+            # Garaj içine girip tableti hemen kapatan araç: ≥ 90 sn çevrimdışıysa son garaj GPS'ini kesinleştir
+            if not rec.get("inGarageGps") and pend_ts > 0.0 and last_seen_ts > 0.0 and (now_ts_flush - last_seen_ts) >= GARAGE_DWELL_SEC:
+                rec["inGarageGps"] = True
+                rec["garageLat"] = pend_lat
+                rec["garageLng"] = pend_lng
+                if not rec.get("garageAt"):
+                    rec["garageAt"] = str(rec.get("lastSeenAt") or "")
+            if p in dosya_by_plate:
+                rec["dosya"] = dosya_by_plate[p]
+            garage_list.append(rec)
+
+        garage_payload = {
+            "schemaVersion": 1,
+            "serviceDate": cur_service_date,
+            "updatedAt": updated_iso,
+            "garageLat": GARAGE_LAT,
+            "garageLng": GARAGE_LNG,
+            "vehicles": garage_list,
+        }
+        self.garage_path.write_text(
+            json.dumps(garage_payload, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
         return len(self.dirty_dates) > 0
