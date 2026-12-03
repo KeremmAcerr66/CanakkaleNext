@@ -112,6 +112,7 @@
 
         <!-- Durum + Sade Yatay Filtre Çipleri -->
         <HorizontalScrollView
+            android:id="@+id/filterChipsScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -229,6 +230,7 @@
 
     <!-- Alt Sağ: Harita Kontrol Butonu -->
     <LinearLayout
+        android:id="@+id/bottomRightControls"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
@@ -248,6 +250,179 @@
             app:backgroundTint="@color/surface"
             app:cornerRadius="12dp"
             app:elevation="4dp" />
+    </LinearLayout>
+
+    <!-- Hat Detay Alt Paneli (Harita üstte canlı, duraklar altta sıralı & sürüklenebilir) -->
+    <LinearLayout
+        android:id="@+id/routeDetailSheet"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_bottom_sheet"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:behavior_expandedOffset="76dp"
+        app:behavior_fitToContents="false"
+        app:behavior_halfExpandedRatio="0.48"
+        app:behavior_hideable="false"
+        app:behavior_peekHeight="146dp"
+        app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
+
+        <!-- Sürükleme Çubuğu -->
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="9dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_pill_track" />
+
+        <!-- Üst Aksiyon Satırı: Hat Kodu + Yön Değiştir (⇄) + Sefer Saatleri + Favori (★) + Kapat (×) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/tvRouteDetailBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_badge"
+                android:gravity="center"
+                android:minWidth="56dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:textColor="@color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnRouteDetailSwapDir"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_input"
+                android:contentDescription="@string/swap_direction_desc"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_swap_horiz"
+                app:tint="@color/accent" />
+
+            <LinearLayout
+                android:id="@+id/btnRouteDetailTimetable"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp">
+
+                <ImageView
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_clock"
+                    app:tint="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/route_detail_timetables"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnRouteDetailFav"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/favorite_toggle_desc"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_star_outline" />
+
+            <ImageButton
+                android:id="@+id/btnRouteDetailClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close_route_detail_desc"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_close" />
+        </LinearLayout>
+
+        <!-- Hat Adı & Seçili Yön Bilgisi -->
+        <TextView
+            android:id="@+id/tvRouteDetailName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvRouteDetailDirection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textColor="@color/accent"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="10dp"
+            android:background="@color/border" />
+
+        <TextView
+            android:id="@+id/tvRouteDetailEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="Bu yön için durak bilgisi bulunamadı."
+            android:textColor="@color/text_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- Sıralı Durak Listesi -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvRouteDetailStops"
+            android:layout_width="match_parent"
+            android:layout_height="300dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingTop="4dp"
+            android:paddingBottom="10dp"
+            android:scrollbars="vertical" />
     </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>

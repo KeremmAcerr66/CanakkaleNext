@@ -33,6 +33,10 @@
     <string name="history_title">Geçmiş Seferler</string>
     <string name="history_search_hint">Plaka girin (ör. 17 AJE 203)</string>
     <string name="history_refresh_desc">Geçmiş Seferleri Yenile</string>
+    <string name="favorite_toggle_desc">Favorilere Ekle veya Çıkar</string>
+    <string name="swap_direction_desc">Güzergâh Yönünü Değiştir</string>
+    <string name="close_route_detail_desc">Hat Detayını Kapat</string>
+    <string name="route_detail_timetables">Sefer Saatleri</string>
     <!-- GitHub otomatik güncelleme adresleri -->
     <string name="timetables_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/timetables.json</string>
     <string name="fleet_remote_url" translatable="false">https://raw.githubusercontent.com/KeremmAcerr66/CanakkaleNext/main/data/fleet.json</string>

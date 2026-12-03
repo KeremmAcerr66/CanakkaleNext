@@ -40,6 +40,7 @@ import com.canakkale.next.model.formatCountdownTr
 import com.canakkale.next.model.isFridayToday
 import com.canakkale.next.model.isScheduleActiveToday
 import com.canakkale.next.model.isWeekdayToday
+import com.canakkale.next.model.matchesRouteCodeQuery
 import com.canakkale.next.model.normalizeTr
 import com.canakkale.next.model.splitColumnRole
 import com.canakkale.next.ui.TimetableRouteAdapter
@@ -82,14 +83,45 @@ class TimetableActivity : AppCompatActivity() {
 
             val initialCode = intent.getStringExtra(EXTRA_ROUTE_CODE)
             if (!initialCode.isNullOrBlank()) {
-                if (isFridayToday() && normalizeTr(initialCode) in fridayRouteCodes()) {
+                val rawNorm = normalizeTr(initialCode)
+                val lookupNorm = when (rawNorm) {
+                    "C14", "C13", "C1EKS" -> "C10"
+                    else -> rawNorm
+                }
+                fun findInRoutes(routes: List<TimetableRoute>?): TimetableRoute? {
+                    if (routes.isNullOrEmpty()) return null
+                    routes.firstOrNull { normalizeTr(it.code) == lookupNorm }?.let { return it }
+                    if (lookupNorm.startsWith("C") && lookupNorm.length >= 3 && lookupNorm[1].isDigit()) {
+                        val stripped = lookupNorm.substring(1)
+                        routes.firstOrNull { normalizeTr(it.code) == stripped }?.let { return it }
+                    }
+                    if (lookupNorm.isNotEmpty() && lookupNorm[0].isDigit()) {
+                        routes.firstOrNull { normalizeTr(it.code) == "C$lookupNorm" }?.let { return it }
+                    }
+                    return null
+                }
+
+                if (isFridayToday() && (lookupNorm in fridayRouteCodes() || rawNorm in fridayRouteCodes())) {
                     selectedDayType = TimetableDayType.FRIDAY
                     updateDayTabsAppearance()
                 }
-                val match = currentDayTimetable()?.routes?.firstOrNull {
-                    normalizeTr(it.code) == normalizeTr(initialCode)
+                var match = findInRoutes(currentDayTimetable()?.routes)
+                if (match == null && selectedDayType != TimetableDayType.WEEKDAY) {
+                    val wdMatch = findInRoutes(db.weekday.routes)
+                    if (wdMatch != null) {
+                        selectedDayType = TimetableDayType.WEEKDAY
+                        updateDayTabsAppearance()
+                        match = wdMatch
+                    }
                 }
                 if (match != null) {
+                    if (rawNorm != lookupNorm) {
+                        Toast.makeText(
+                            this@TimetableActivity,
+                            "$initialCode seferleri ${match.code} tarifesinde yer alır",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                     openRouteDetail(match)
                 } else {
                     renderRouteList()
@@ -365,7 +397,7 @@ class TimetableActivity : AppCompatActivity() {
             day.routes
         } else {
             day.routes.filter { route ->
-                normalizeTr(route.code).contains(q) ||
+                matchesRouteCodeQuery(route.code, q) ||
                     normalizeTr(route.name).contains(q) ||
                     normalizeTr(route.routeSummary).contains(q) ||
                     route.routePaths.any { normalizeTr(it).contains(q) } ||

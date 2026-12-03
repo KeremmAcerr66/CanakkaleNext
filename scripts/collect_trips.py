@@ -43,7 +43,9 @@ GARAGE_LNG = 26.4245278
 GARAGE_RADIUS_METERS = 135.0
 KEPEZ_GARAGE_LAT = 40.0940194
 KEPEZ_GARAGE_LNG = 26.3893389
-KEPEZ_GARAGE_RADIUS_METERS = 120.0
+KEPEZ_GARAGE_RADIUS_METERS = 80.0
+GARAGE_CORE_RADIUS_M = 55.0
+GARAGE_CORE_DWELL_SEC = 35.0
 GARAGE_DWELL_SEC = 90.0
 GARAGE_STATIONARY_MOVE_M = 25.0
 
@@ -73,6 +75,7 @@ STOP_ALIASES: dict[str, set[str]] = {
     "NUSRAT": {"NUSRAT", "YURDU", "BURSA"},
     "PARK17": {"PARK", "PARK17", "960", "TOKI"},
     "DARDANOS": {"DARDANOS", "YERLESKE"},
+    "CINARLI": {"CINARLI", "KALABAKLI", "KOY"},
     "TOKI": {"TOKI", "144", "KEPEZ"},
     "GUZELYALI": {"GUZELYALI", "HALKPLAJ", "PLAJ"},
     "OTOGAR": {"OTOGAR"},
@@ -281,138 +284,186 @@ def load_timetable_routes(timetables_path: Path | None, dt: datetime) -> dict[st
 
 
 def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
-    """Ç10 notlarından Ç14, Ç13 (08:30/11:30 Ç10-6), Ç1EKS ve OGR2 dosya eşleşmelerini türetir."""
+    """Ç10 notlarından (Ç14, Ç13, Ç1EKS, OGR2) ve 11Ç tablosundan (Ç11K / Ç11K-E) dosya eşleşmelerini türetir."""
     c10 = routes.get("C10")
-    if not c10:
-        return
+    if c10:
+        tagged_notes: list[tuple[str, str]] = []
+        for d in c10.get("directions") or []:
+            for t in d.get("trips") or []:
+                ds = str(t.get("dosya") or "").strip()
+                nt = str(t.get("note") or "").strip()
+                if ds and nt:
+                    tagged_notes.append((ds, nt))
+        for n in c10.get("notes") or []:
+            m = re.match(r"^\s*(\d{1,2})\s*nolu\s*dosya", str(n), flags=re.IGNORECASE)
+            if m:
+                tagged_notes.append((m.group(1), str(n)))
 
-    tagged_notes: list[tuple[str, str]] = []
-    for d in c10.get("directions") or []:
-        for t in d.get("trips") or []:
-            ds = str(t.get("dosya") or "").strip()
-            nt = str(t.get("note") or "").strip()
-            if ds and nt:
-                tagged_notes.append((ds, nt))
-    for n in c10.get("notes") or []:
-        m = re.match(r"^\s*(\d{1,2})\s*nolu\s*dosya", str(n), flags=re.IGNORECASE)
-        if m:
-            tagged_notes.append((m.group(1), str(n)))
+        def extract(pattern: str) -> list[tuple[int, str]]:
+            out: list[tuple[int, str]] = []
+            seen: set[str] = set()
+            for ds, text in tagged_notes:
+                for m in re.finditer(pattern, text, flags=re.IGNORECASE):
+                    mins = parse_clock_min(m.group(1))
+                    if mins is None:
+                        continue
+                    tag = f"Ç10-{ds}"
+                    k = f"{mins}|{tag}"
+                    if k not in seen:
+                        seen.add(k)
+                        out.append((mins, tag))
+            out.sort(key=lambda x: x[0])
+            return out
 
-    def extract(pattern: str) -> list[tuple[int, str]]:
-        out: list[tuple[int, str]] = []
-        seen: set[str] = set()
-        for ds, text in tagged_notes:
-            for m in re.finditer(pattern, text, flags=re.IGNORECASE):
-                mins = parse_clock_min(m.group(1))
-                if mins is None:
-                    continue
-                tag = f"Ç10-{ds}"
-                k = f"{mins}|{tag}"
-                if k not in seen:
-                    seen.add(k)
-                    out.append((mins, tag))
-        out.sort(key=lambda x: x[0])
-        return out
+        if "C14" not in routes:
+            c14_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?14\s*\)?")
+            if c14_deps:
+                routes["C14"] = {
+                    "code": "Ç14",
+                    "name": "Ç-14 NUSRAT YURDU - ELBİ KYK",
+                    "directions": [
+                        {
+                            "title": "Nusrat Yurdu Kalkış → Elbi KYK Varış",
+                            "columns": ["Nusrat Yurdu Kalkış", "Elbi KYK Varış"],
+                            "trips": [
+                                {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 35)], "note": ""}
+                                for m, tag in c14_deps
+                            ],
+                        },
+                        {
+                            "title": "Elbi KYK Kalkış → Nusrat Yurdu Varış",
+                            "columns": ["Elbi KYK Kalkış", "Nusrat Yurdu Varış"],
+                            "trips": [
+                                {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 35), format_clock_min(m + 70)], "note": ""}
+                                for m, tag in c14_deps
+                            ],
+                        },
+                    ],
+                    "notes": [],
+                }
 
-    if "C14" not in routes:
-        c14_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?14\s*\)?")
-        if c14_deps:
-            routes["C14"] = {
-                "code": "Ç14",
-                "name": "Ç-14 NUSRAT YURDU - ELBİ KYK",
+        if "C13" not in routes:
+            c13_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?13\s*\)?")
+            have = {m for m, _ in c13_deps}
+            if 8 * 60 + 30 not in have:
+                c13_deps.append((8 * 60 + 30, "Ç10-6"))
+            if 11 * 60 + 30 not in have:
+                c13_deps.append((11 * 60 + 30, "Ç10-6"))
+            c13_deps.sort(key=lambda x: x[0])
+            routes["C13"] = {
+                "code": "Ç13",
+                "name": "Ç-13 NUSRAT YURDU - DARDANOS",
                 "directions": [
                     {
-                        "title": "Nusrat Yurdu Kalkış → Elbi KYK Varış",
-                        "columns": ["Nusrat Yurdu Kalkış", "Elbi KYK Varış"],
+                        "title": "Nusrat Yurdu Kalkış → Dardanos Varış",
+                        "columns": ["Nusrat Yurdu Kalkış", "Dardanos Varış"],
                         "trips": [
-                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 35)], "note": ""}
-                            for m, tag in c14_deps
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 40)], "note": ""}
+                            for m, tag in c13_deps
                         ],
                     },
                     {
-                        "title": "Elbi KYK Kalkış → Nusrat Yurdu Varış",
-                        "columns": ["Elbi KYK Kalkış", "Nusrat Yurdu Varış"],
+                        "title": "Dardanos Kalkış → Nusrat Yurdu Varış",
+                        "columns": ["Dardanos Kalkış", "Nusrat Yurdu Varış"],
                         "trips": [
-                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 35), format_clock_min(m + 70)], "note": ""}
-                            for m, tag in c14_deps
+                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 40), format_clock_min(m + 80)], "note": ""}
+                            for m, tag in c13_deps
                         ],
                     },
                 ],
                 "notes": [],
             }
 
-    if "C13" not in routes:
-        c13_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?13\s*\)?")
-        have = {m for m, _ in c13_deps}
-        if 8 * 60 + 30 not in have:
-            c13_deps.append((8 * 60 + 30, "Ç10-6"))
-        if 11 * 60 + 30 not in have:
-            c13_deps.append((11 * 60 + 30, "Ç10-6"))
-        c13_deps.sort(key=lambda x: x[0])
-        routes["C13"] = {
-            "code": "Ç13",
-            "name": "Ç-13 NUSRAT YURDU - DARDANOS",
-            "directions": [
-                {
-                    "title": "Nusrat Yurdu Kalkış → Dardanos Varış",
-                    "columns": ["Nusrat Yurdu Kalkış", "Dardanos Varış"],
-                    "trips": [
-                        {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 40)], "note": ""}
-                        for m, tag in c13_deps
+        if "C1EKS" not in routes:
+            c1e_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?1\s*EKS(?:PRES)?\s*\)?")
+            if c1e_deps:
+                routes["C1EKS"] = {
+                    "code": "Ç1EKS",
+                    "name": "Ç-1 EKSPRES",
+                    "directions": [
+                        {
+                            "title": "Halk Bahçesi Kalkış → Ardes Yurdu Varış",
+                            "columns": ["Halk Bahçesi Kalkış", "Ardes Yurdu Varış"],
+                            "trips": [
+                                {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 30)], "note": ""}
+                                for m, tag in c1e_deps
+                            ],
+                        },
+                        {
+                            "title": "Ardes Yurdu Kalkış → Halk Bahçesi Varış",
+                            "columns": ["Ardes Yurdu Kalkış", "Halk Bahçesi Varış"],
+                            "trips": [
+                                {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 30), format_clock_min(m + 60)], "note": ""}
+                                for m, tag in c1e_deps
+                            ],
+                        },
                     ],
-                },
-                {
-                    "title": "Dardanos Kalkış → Nusrat Yurdu Varış",
-                    "columns": ["Dardanos Kalkış", "Nusrat Yurdu Varış"],
-                    "trips": [
-                        {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 40), format_clock_min(m + 80)], "note": ""}
-                        for m, tag in c13_deps
-                    ],
-                },
-            ],
-            "notes": [],
-        }
+                    "notes": [],
+                }
 
-    if "C1EKS" not in routes:
-        c1e_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?1\s*EKS(?:PRES)?\s*\)?")
-        if c1e_deps:
-            routes["C1EKS"] = {
-                "code": "Ç1EKS",
-                "name": "Ç-1 EKSPRES",
-                "directions": [
-                    {
-                        "title": "Halk Bahçesi Kalkış → Ardes Yurdu Varış",
-                        "columns": ["Halk Bahçesi Kalkış", "Ardes Yurdu Varış"],
-                        "trips": [
-                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m), format_clock_min(m + 30)], "note": ""}
-                            for m, tag in c1e_deps
-                        ],
-                    },
-                    {
-                        "title": "Ardes Yurdu Kalkış → Halk Bahçesi Varış",
-                        "columns": ["Ardes Yurdu Kalkış", "Halk Bahçesi Varış"],
-                        "trips": [
-                            {"dosya": tag, "bld": "BLD", "times": [format_clock_min(m + 30), format_clock_min(m + 60)], "note": ""}
-                            for m, tag in c1e_deps
-                        ],
-                    },
-                ],
-                "notes": [],
-            }
+        ogr2 = routes.get("OGR2")
+        if ogr2:
+            ogr2_deps = dict(extract(r"(\d{1,2}:\d{2})[^0-9\n]{0,50}\(\s*OGR2\s*\)"))
+            if ogr2_deps:
+                for d in ogr2.get("directions") or []:
+                    for t in d.get("trips") or []:
+                        if not str(t.get("dosya") or "").strip():
+                            for tv in t.get("times") or []:
+                                fm = parse_clock_min(str(tv))
+                                if fm is not None:
+                                    if fm in ogr2_deps:
+                                        t["dosya"] = ogr2_deps[fm]
+                                    break
 
-    ogr2 = routes.get("OGR2")
-    if ogr2:
-        ogr2_deps = dict(extract(r"(\d{1,2}:\d{2})[^0-9\n]{0,50}\(\s*OGR2\s*\)"))
-        if ogr2_deps:
-            for d in ogr2.get("directions") or []:
-                for t in d.get("trips") or []:
-                    if not str(t.get("dosya") or "").strip():
-                        for tv in t.get("times") or []:
-                            fm = parse_clock_min(str(tv))
-                            if fm is not None:
-                                if fm in ogr2_deps:
-                                    t["dosya"] = ogr2_deps[fm]
-                                break
+    # 11Ç / Ç11Ç: hafta içi, cuma ve hafta sonu 2. sütundaki "Ç-11K ESENLER - 1.dosya" / "Ç-11K EKSPRES - 7.dosya"
+    c11c = routes.get("11C")
+    if c11c:
+        src_re = re.compile(
+            r"(?:[ÇC]-?)?11K\s*-?\s*(ESENLER|EKSPRES|EXPRES)\s*-?\s*(\d{1,2})\s*\.?\s*dosya",
+            flags=re.IGNORECASE,
+        )
+        new_dirs: list[dict[str, Any]] = []
+        any_parsed = False
+        for d in c11c.get("directions") or []:
+            title = str(d.get("title") or "")
+            cols = d.get("columns") or []
+            norm_title = normalize_tr(title)
+            is_from_village = (
+                norm_title.startswith("CINARLI")
+                or norm_title.startswith("KALABAKLI")
+                or ("KOY" in normalize_tr(str(cols[0])) if cols else False)
+            )
+            clean_cols = (
+                ["Çınarlı Köyü Kalkış", "Eski SSK Varış"]
+                if is_from_village
+                else ["Eski SSK Kalkış", "Çınarlı Varış"]
+            )
+            new_trips: list[dict[str, Any]] = []
+            for t in d.get("trips") or []:
+                times = t.get("times") or []
+                dep_min = parse_clock_min(str(times[0])) if times else None
+                src_text = str(times[1]) if len(times) > 1 else ""
+                m = src_re.search(src_text)
+                if dep_min is not None and m:
+                    kind = normalize_tr(m.group(1))
+                    num = m.group(2)
+                    tag = f"Ç11KE-{num}" if (kind.startswith("EKS") or kind.startswith("EXP")) else f"Ç11K-{num}"
+                    any_parsed = True
+                    nt = dict(t)
+                    if not str(nt.get("dosya") or "").strip():
+                        nt["dosya"] = tag
+                    nt["times"] = [format_clock_min(dep_min), format_clock_min(dep_min + 55)]
+                    new_trips.append(nt)
+                else:
+                    new_trips.append(t)
+            nd = dict(d)
+            nd["columns"] = clean_cols
+            nd["trips"] = new_trips
+            new_dirs.append(nd)
+        if any_parsed:
+            nc = dict(c11c)
+            nc["directions"] = new_dirs
+            routes["11C"] = nc
 
 
 def resolve_timetable_route(routes_map: dict[str, dict[str, Any]], line: str) -> dict[str, Any] | None:
@@ -696,6 +747,27 @@ def solve_unique_dosyas_for_line(
             best_eval = (matched_count, total_cost)
             best_result = mapping
 
+    # Normal dosyalara atanmamış araçlar için hat notlarındaki İLAVE seferleri eşleştir
+    # (örn. ÇT1 "İLAVE 17:00 M.A.E. DEVLET HASTANESİ - 144 TOKİ KEPEZ" -> 17 AEK 778)
+    ilave_mins: list[int] = []
+    for note in route.get("notes") or []:
+        if "ILAVE" not in normalize_tr(str(note)):
+            continue
+        for m in re.finditer(r"\b(\d{1,2}:\d{2})\b", str(note)):
+            parsed = parse_clock_min(m.group(1))
+            if parsed is not None:
+                ilave_mins.append(parsed)
+    if ilave_mins:
+        for plate in plates:
+            if plate in best_result:
+                continue
+            p_trips = trips_by_plate[plate]
+            for t in p_trips:
+                sm = parse_clock_min(t.get("startTime", ""))
+                if sm is not None and any(circular_min_diff(sm, im) <= 22 for im in ilave_mins):
+                    best_result[plate] = "İlave"
+                    break
+
     return best_result
 
 
@@ -726,6 +798,7 @@ class TripHistoryCollector:
         self.bus_state: dict[str, dict[str, Any]] = {}
         self.garage_service_date: str = ""
         self.garage_vehicles: dict[str, dict[str, Any]] = {}
+        self._restored_pending_garage: dict[str, dict[str, Any]] = {}
         self.daily_cache: dict[str, list[dict[str, str]]] = {}
         self.dirty_dates: set[str] = set()
         self.new_trips_added: int = 0
@@ -744,7 +817,17 @@ class TripHistoryCollector:
             for v in raw.get("vehicles") or []:
                 plate = clean_plate(str(v.get("plate") or ""))
                 if plate:
-                    self.garage_vehicles[plate] = dict(v)
+                    rec = dict(v)
+                    pend = self._restored_pending_garage.get(plate)
+                    if (
+                        pend
+                        and not rec.get("inGarageGps")
+                        and str(pend.get("serviceDate") or "") == self.garage_service_date
+                    ):
+                        rec["_pendGarageTs"] = float(pend.get("ts") or 0.0)
+                        rec["_pendGarageLat"] = float(pend.get("lat") or 0.0)
+                        rec["_pendGarageLng"] = float(pend.get("lng") or 0.0)
+                    self.garage_vehicles[plate] = rec
         except Exception:
             self.garage_service_date = ""
             self.garage_vehicles = {}
@@ -757,8 +840,12 @@ class TripHistoryCollector:
             buses = raw.get("buses")
             if isinstance(buses, dict):
                 self.bus_state = buses
+            pg = raw.get("pendingGarage")
+            if isinstance(pg, dict):
+                self._restored_pending_garage = pg
         except Exception:
             self.bus_state = {}
+            self._restored_pending_garage = {}
 
     def _save_state(self, now_dt: datetime) -> None:
         cutoff_ts = now_dt.timestamp() - 6 * 3600
@@ -768,9 +855,25 @@ class TripHistoryCollector:
             if float(st.get("lastSeenTs", 0)) >= cutoff_ts
         }
         self.bus_state = trimmed
+        pending_garage: dict[str, dict[str, Any]] = {}
+        pend_cutoff = now_dt.timestamp() - 45 * 60
+        for plate, g_rec in self.garage_vehicles.items():
+            if g_rec.get("inGarageGps"):
+                continue
+            pts = float(g_rec.get("_pendGarageTs") or 0.0)
+            plat = float(g_rec.get("_pendGarageLat") or 0.0)
+            plng = float(g_rec.get("_pendGarageLng") or 0.0)
+            if pts >= pend_cutoff and plat != 0.0 and plng != 0.0:
+                pending_garage[plate] = {
+                    "ts": pts,
+                    "lat": plat,
+                    "lng": plng,
+                    "serviceDate": self.garage_service_date,
+                }
         payload = {
             "updatedAt": now_dt.isoformat(timespec="seconds"),
             "buses": trimmed,
+            "pendingGarage": pending_garage,
         }
         self.state_path.write_text(
             json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
@@ -1065,11 +1168,12 @@ class TripHistoryCollector:
                 pend_lat = float(g_rec.get("_pendGarageLat") or 0.0)
                 pend_lng = float(g_rec.get("_pendGarageLng") or 0.0)
                 moved_m = haversine_m(pend_lat, pend_lng, lat, lng) if pend_ts > 0.0 else 9999.0
+                req_dwell = GARAGE_CORE_DWELL_SEC if dist_g <= GARAGE_CORE_RADIUS_M else GARAGE_DWELL_SEC
                 if pend_ts <= 0.0 or moved_m >= GARAGE_STATIONARY_MOVE_M:
                     g_rec["_pendGarageTs"] = now_ts
                     g_rec["_pendGarageLat"] = round(lat, 6)
                     g_rec["_pendGarageLng"] = round(lng, 6)
-                elif (now_ts - pend_ts) >= GARAGE_DWELL_SEC:
+                elif (now_ts - pend_ts) >= req_dwell:
                     g_rec["inGarageGps"] = True
                     g_rec["garageLat"] = round(lat, 6)
                     g_rec["garageLng"] = round(lng, 6)
@@ -1175,6 +1279,30 @@ class TripHistoryCollector:
                     "tripStartMin": prev.get("tripStartMin", final_start_min),
                     "lastSeenTs": now_ts,
                 }
+
+        # Garaj sahasında görülüp sonraki taramada kontağı/tableti kapatan araçları anında kesinleştir
+        for g_plate, g_rec in self.garage_vehicles.items():
+            if g_plate in live_seen_this_poll or g_rec.get("inGarageGps"):
+                continue
+            pend_ts = float(g_rec.get("_pendGarageTs") or 0.0)
+            pend_lat = float(g_rec.get("_pendGarageLat") or 0.0)
+            pend_lng = float(g_rec.get("_pendGarageLng") or 0.0)
+            last_seen_ts = float(g_rec.get("lastSeenTs") or 0.0)
+            if (
+                pend_ts > 0.0
+                and last_seen_ts > 0.0
+                and pend_lat != 0.0
+                and pend_lng != 0.0
+                and (now_ts - last_seen_ts) >= GARAGE_DWELL_SEC
+            ):
+                g_rec["inGarageGps"] = True
+                g_rec["garageLat"] = pend_lat
+                g_rec["garageLng"] = pend_lng
+                if not g_rec.get("garageAt"):
+                    g_rec["garageAt"] = str(g_rec.get("lastSeenAt") or now_clock_str)
+                g_rec.pop("_pendGarageTs", None)
+                g_rec.pop("_pendGarageLat", None)
+                g_rec.pop("_pendGarageLng", None)
 
         print(
             f"[{now_dt.strftime('%H:%M:%S')}] {len(live_seen_this_poll)} canlı araç tarandı, "
@@ -1327,18 +1455,33 @@ class TripHistoryCollector:
         now_ts_flush = now_dt.timestamp()
         garage_list = []
         for p in sorted(self.garage_vehicles.keys()):
-            rec = dict(self.garage_vehicles[p])
-            pend_ts = float(rec.pop("_pendGarageTs", 0.0) or 0.0)
-            pend_lat = float(rec.pop("_pendGarageLat", 0.0) or 0.0)
-            pend_lng = float(rec.pop("_pendGarageLng", 0.0) or 0.0)
-            last_seen_ts = float(rec.get("lastSeenTs") or 0.0)
+            live_rec = self.garage_vehicles[p]
+            pend_ts = float(live_rec.get("_pendGarageTs") or 0.0)
+            pend_lat = float(live_rec.get("_pendGarageLat") or 0.0)
+            pend_lng = float(live_rec.get("_pendGarageLng") or 0.0)
+            last_seen_ts = float(live_rec.get("lastSeenTs") or 0.0)
             # Garaj içine girip tableti hemen kapatan araç: ≥ 90 sn çevrimdışıysa son garaj GPS'ini kesinleştir
-            if not rec.get("inGarageGps") and pend_ts > 0.0 and last_seen_ts > 0.0 and (now_ts_flush - last_seen_ts) >= GARAGE_DWELL_SEC:
-                rec["inGarageGps"] = True
-                rec["garageLat"] = pend_lat
-                rec["garageLng"] = pend_lng
-                if not rec.get("garageAt"):
-                    rec["garageAt"] = str(rec.get("lastSeenAt") or "")
+            if (
+                not live_rec.get("inGarageGps")
+                and pend_ts > 0.0
+                and last_seen_ts > 0.0
+                and pend_lat != 0.0
+                and pend_lng != 0.0
+                and (now_ts_flush - last_seen_ts) >= GARAGE_DWELL_SEC
+            ):
+                live_rec["inGarageGps"] = True
+                live_rec["garageLat"] = pend_lat
+                live_rec["garageLng"] = pend_lng
+                if not live_rec.get("garageAt"):
+                    live_rec["garageAt"] = str(live_rec.get("lastSeenAt") or "")
+                live_rec.pop("_pendGarageTs", None)
+                live_rec.pop("_pendGarageLat", None)
+                live_rec.pop("_pendGarageLng", None)
+
+            rec = dict(live_rec)
+            rec.pop("_pendGarageTs", None)
+            rec.pop("_pendGarageLat", None)
+            rec.pop("_pendGarageLng", None)
             if p in dosya_by_plate:
                 rec["dosya"] = dosya_by_plate[p]
             garage_list.append(rec)
@@ -1355,6 +1498,8 @@ class TripHistoryCollector:
             json.dumps(garage_payload, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
+        # Kesinleşmemiş (< 90 sn) garaj girişlerini bir sonraki GitHub Actions koşusuna taşı
+        self._save_state(now_dt)
         return len(self.dirty_dates) > 0
 
 

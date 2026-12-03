@@ -538,7 +538,10 @@ object TimetableRepository {
                 val r = routesArr.getJSONObject(i)
                 val code = r.optString("code")
                 val colorStr = r.optString("color")
-                val colorInt = try {
+                val normCode = normalizeTr(code)
+                val colorInt = if (normCode == "C8" || normCode == "C8EKS") {
+                    fixRouteColor(null, code)
+                } else try {
                     if (colorStr.isNotBlank()) Color.parseColor(colorStr) else fixRouteColor(null, code)
                 } catch (_: Exception) {
                     fixRouteColor(null, code)
@@ -612,9 +615,9 @@ object TimetableRepository {
                 routes.add(
                     TimetableRoute(
                         code = code,
-                        name = r.optString("name"),
+                        name = cleanRouteLongName(r.optString("name")),
                         colorInt = colorInt,
-                        routeSummary = r.optString("routeSummary"),
+                        routeSummary = cleanRouteLongName(r.optString("routeSummary")),
                         routePaths = paths,
                         notes = notes,
                         directions = dirs

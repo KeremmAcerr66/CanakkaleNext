@@ -12,7 +12,8 @@ import com.canakkale.next.model.LineListRow
 import com.canakkale.next.model.badgeTextColorFor
 
 class LineListAdapter(
-    private val onToggleLine: (String) -> Unit
+    private val onSelectLine: (String) -> Unit,
+    private val onToggleFavorite: (String) -> Unit
 ) : RecyclerView.Adapter<LineListAdapter.VH>() {
 
     private var rows: List<LineListRow> = emptyList()
@@ -29,14 +30,14 @@ class LineListAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val row = rows[position]
-        holder.bind(row)
-        holder.itemView.setOnClickListener { onToggleLine(row.route.line) }
+        holder.bind(row, onToggleFavorite)
+        holder.itemView.setOnClickListener { onSelectLine(row.route.line) }
     }
 
     override fun getItemCount(): Int = rows.size
 
     class VH(private val b: ItemLineBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(row: LineListRow) {
+        fun bind(row: LineListRow, onToggleFavorite: (String) -> Unit) {
             val ctx = b.root.context
             b.tvLineBadge.text = row.route.line
             b.tvLineBadge.setTextColor(badgeTextColorFor(row.route.colorInt))
@@ -62,6 +63,11 @@ class LineListAdapter(
                 if (row.activeBusCount > 0) ContextCompat.getColor(ctx, R.color.green)
                 else Color.parseColor("#94A3B8")
             )
+
+            b.btnLineFavorite.setImageResource(
+                if (row.isFavorite) R.drawable.ic_star_filled else R.drawable.ic_star_outline
+            )
+            b.btnLineFavorite.setOnClickListener { onToggleFavorite(row.route.line) }
 
             val cardBg = GradientDrawable().apply {
                 cornerRadius = 10f * ctx.resources.displayMetrics.density

@@ -7,23 +7,44 @@ import com.canakkale.next.model.LineDirectionData
 import com.canakkale.next.model.LiveBus
 import com.canakkale.next.model.RouteMeta
 import com.canakkale.next.model.TransitSnapshot
+import com.canakkale.next.model.cleanRouteLongName
 import com.canakkale.next.model.fixRouteColor
 import com.canakkale.next.model.normalizeTr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+data class LiveSyncResult(
+    val snapshot: TransitSnapshot,
+    val geoChanged: Boolean,
+    val succeededRoutes: Int,
+    val attemptedRoutes: Int
+) {
+    val hasAnySuccess: Boolean
+        get() = succeededRoutes > 0 || attemptedRoutes == 0
+}
 
 class KentkartRepository(private val context: Context) {
 
@@ -33,11 +54,20 @@ class KentkartRepository(private val context: Context) {
         private const val MAX_CONCURRENCY = 5
     }
 
+    // Kısa keep-alive (30 sn): arka planda Android/operatör NAT'ı tarafından düşürülen ölü soket birikmesini önler
+    private val connectionPool = ConnectionPool(8, 30, TimeUnit.SECONDS)
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectionPool(connectionPool)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
+
+    fun evictIdleConnections() {
+        runCatching { connectionPool.evictAll() }
+    }
 
     private val stateLock = Any()
     private val routesMap = LinkedHashMap<String, RouteMeta>()
@@ -64,7 +94,7 @@ class KentkartRepository(private val context: Context) {
                         routesMap[normalizeTr(line)] = RouteMeta(
                             line = line,
                             routeCode = r.optString("routeId"),
-                            longName = r.optString("longName").trim(),
+                            longName = cleanRouteLongName(r.optString("longName")),
                             colorInt = fixRouteColor(r.optString("color"), line)
                         )
                     }
@@ -123,8 +153,8 @@ class KentkartRepository(private val context: Context) {
                             key = key,
                             line = line,
                             dir = dir,
-                            longName = l.optString("longName").trim(),
-                            headSign = l.optString("headSign").trim(),
+                            longName = cleanRouteLongName(l.optString("longName")),
+                            headSign = cleanRouteLongName(l.optString("headSign")),
                             colorInt = fixRouteColor(l.optString("color"), line),
                             points = pts,
                             stops = stopList,
@@ -144,8 +174,13 @@ class KentkartRepository(private val context: Context) {
     suspend fun syncLive(
         forceFullGeo: Boolean = false,
         forceAllRoutes: Boolean = false,
+        resetSockets: Boolean = false,
         onProgress: ((done: Int, total: Int, partial: TransitSnapshot) -> Unit)? = null
-    ): Pair<TransitSnapshot, Boolean> = withContext(Dispatchers.IO) {
+    ): LiveSyncResult = withContext(Dispatchers.IO) {
+        if (resetSockets) {
+            runCatching { connectionPool.evictAll() }
+        }
+
         val includeGeo = forceFullGeo || !geoLoaded
 
         if (includeGeo || routesMap.isEmpty()) {
@@ -153,6 +188,15 @@ class KentkartRepository(private val context: Context) {
         }
 
         val allRoutes = synchronized(stateLock) { routesMap.values.toList() }
+        if (allRoutes.isEmpty()) {
+            return@withContext LiveSyncResult(
+                snapshot = buildSnapshot(nowTimestamp()),
+                geoChanged = false,
+                succeededRoutes = 0,
+                attemptedRoutes = 1
+            )
+        }
+
         val sweepAll = includeGeo || forceAllRoutes || activeRouteCodes.isEmpty() || (cycleCount % 3 == 0)
         val targets = if (sweepAll) {
             allRoutes
@@ -163,7 +207,8 @@ class KentkartRepository(private val context: Context) {
 
         val semaphore = Semaphore(MAX_CONCURRENCY)
         var completed = 0
-        var anyGeoUpdated = includeGeo
+        var succeeded = 0
+        var anyGeoUpdated = false
         val progressLock = Any()
 
         coroutineScope {
@@ -181,14 +226,15 @@ class KentkartRepository(private val context: Context) {
                         val json = fetchRouteInfo(route.line, rt)
                         if (json != null) {
                             val loadedGeo = mergeRouteInfo(route, json, routeNeedsGeo, sweepAll)
-                            if (loadedGeo) {
-                                synchronized(progressLock) { anyGeoUpdated = true }
+                            synchronized(progressLock) {
+                                succeeded++
+                                if (loadedGeo) anyGeoUpdated = true
                             }
                         }
                     }
                     val snapForProgress: Pair<Int, TransitSnapshot>? = synchronized(progressLock) {
                         completed++
-                        if (includeGeo && (completed % 8 == 0 || completed == targets.size)) {
+                        if (includeGeo && succeeded > 0 && (completed % 8 == 0 || completed == targets.size)) {
                             completed to buildSnapshot(nowTimestamp())
                         } else null
                     }
@@ -199,13 +245,18 @@ class KentkartRepository(private val context: Context) {
             }.awaitAll()
         }
 
-        if (includeGeo) geoLoaded = true
-        cycleCount++
+        if (includeGeo && succeeded > 0) geoLoaded = true
+        if (succeeded > 0) cycleCount++
 
-        buildSnapshot(nowTimestamp()) to anyGeoUpdated
+        LiveSyncResult(
+            snapshot = buildSnapshot(nowTimestamp()),
+            geoChanged = anyGeoUpdated,
+            succeededRoutes = succeeded,
+            attemptedRoutes = targets.size
+        )
     }
 
-    private fun fetchRouteList() {
+    private suspend fun fetchRouteList() {
         val url = "$API_BASE/route/list".toHttpUrl().newBuilder()
             .addQueryParameter("region", REGION_ID)
             .addQueryParameter("lang", "tr")
@@ -222,14 +273,14 @@ class KentkartRepository(private val context: Context) {
                 routesMap[normalizeTr(code)] = RouteMeta(
                     line = code,
                     routeCode = r.optString("routeCode"),
-                    longName = r.optString("name").trim(),
+                    longName = cleanRouteLongName(r.optString("name")),
                     colorInt = fixRouteColor(r.optString("routeColor"), code)
                 )
             }
         }
     }
 
-    private fun fetchRouteInfo(displayRouteCode: String, resultType: String): JSONObject? {
+    private suspend fun fetchRouteInfo(displayRouteCode: String, resultType: String): JSONObject? {
         val url = "$API_BASE/route/info".toHttpUrl().newBuilder()
             .addQueryParameter("region", REGION_ID)
             .addQueryParameter("lang", "tr")
@@ -240,7 +291,7 @@ class KentkartRepository(private val context: Context) {
         return executeGetJson(url.toString())
     }
 
-    private fun executeGetJson(url: String): JSONObject? {
+    private suspend fun executeGetJson(url: String): JSONObject? {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", "CanakkaleNext/1.1 (Android)")
@@ -249,18 +300,56 @@ class KentkartRepository(private val context: Context) {
 
         repeat(2) { attempt ->
             try {
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@repeat
-                    val body = resp.body?.string() ?: return@repeat
+                val body = awaitCallBody(req)
+                if (body != null) {
                     return JSONObject(body)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Exception) {
                 if (attempt == 0) {
-                    try { Thread.sleep(200) } catch (_: InterruptedException) {}
+                    // Arka plandan dönüşte ölü soket denk geldiyse havuzu temizleyip yeni soketle hemen tekrar dene
+                    runCatching { connectionPool.evictAll() }
+                    delay(180)
                 }
             }
         }
         return null
+    }
+
+    private suspend fun awaitCallBody(req: Request): String? = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(req)
+        cont.invokeOnCancellation {
+            runCatching {
+                client.dispatcher.executorService.execute {
+                    runCatching { call.cancel() }
+                }
+            }
+        }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) {
+                    cont.resumeWithException(e)
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use { resp ->
+                        if (!resp.isSuccessful) {
+                            if (cont.isActive) cont.resume(null)
+                            return
+                        }
+                        val body = resp.body?.string()
+                        if (cont.isActive) cont.resume(body)
+                    }
+                } catch (e: Exception) {
+                    if (cont.isActive) {
+                        cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
     }
 
     private fun mergeRouteInfo(meta: RouteMeta, json: JSONObject, includeGeo: Boolean, isFullSweep: Boolean): Boolean {
@@ -281,7 +370,7 @@ class KentkartRepository(private val context: Context) {
                 seenKeys.add(key)
 
                 val existing = linesMap[key]
-                val headSign = p.optString("headSign").trim()
+                val headSign = cleanRouteLongName(p.optString("headSign"))
                     .ifEmpty { existing?.headSign.orEmpty() }
                     .ifEmpty { meta.longName }
 

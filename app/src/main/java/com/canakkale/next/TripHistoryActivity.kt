@@ -166,7 +166,7 @@ class TripHistoryActivity : AppCompatActivity() {
                         val norm = normalizeTr(line)
                         routeDisplayByNorm.putIfAbsent(norm, line)
                         routeColorsByNorm[norm] = fixRouteColor(r.optString("color"), line)
-                        val longName = r.optString("longName").trim()
+                        val longName = com.canakkale.next.model.cleanRouteLongName(r.optString("longName"))
                         if (longName.isNotEmpty()) routeNameByNorm.putIfAbsent(norm, longName)
                     }
                 }
@@ -386,7 +386,7 @@ class TripHistoryActivity : AppCompatActivity() {
                 badgeText = display,
                 badgeColor = resolveRouteColor(display),
                 isSelected = selectedLineNorm == norm,
-                searchKey = normalizeTr("$display $routeDesc")
+                searchKey = normalizeTr("${com.canakkale.next.model.routeSearchAliases(display).joinToString(" ")} $display $routeDesc")
             )
         }
 
@@ -462,7 +462,7 @@ class TripHistoryActivity : AppCompatActivity() {
                     append("ÖHO")
                 }
             }
-            val linesText = entries.map { it.line }.distinct().joinToString(" ")
+            val linesText = entries.flatMap { com.canakkale.next.model.routeSearchAliases(it.line) }.distinct().joinToString(" ")
             val searchCombined = buildString {
                 append(plate).append(' ')
                 if (linesText.isNotEmpty()) append(linesText).append(' ')

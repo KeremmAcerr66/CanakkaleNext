@@ -63,6 +63,7 @@ object TripHistoryRepository {
         "NUSRAT" to setOf("NUSRAT", "YURDU", "BURSA"),
         "PARK17" to setOf("PARK", "PARK17", "960", "TOKI"),
         "DARDANOS" to setOf("DARDANOS", "YERLESKE"),
+        "CINARLI" to setOf("CINARLI", "KALABAKLI", "KOY"),
         "TOKI" to setOf("TOKI", "144", "KEPEZ"),
         "GUZELYALI" to setOf("GUZELYALI", "HALKPLAJ", "PLAJ"),
         "OTOGAR" to setOf("OTOGAR"),
@@ -183,7 +184,11 @@ object TripHistoryRepository {
             val left = clean.substring(0, dashIdx)
             val right = clean.substring(dashIdx + 1)
             if (right.all { it.isDigit() }) {
-                val prettyLeft = if (left.equals("11KE", ignoreCase = true)) "11K-E" else left
+                val prettyLeft = when {
+                    left.equals("11KE", ignoreCase = true) -> "11K-E"
+                    left.equals("Ç11KE", ignoreCase = true) || left.equals("C11KE", ignoreCase = true) -> "Ç11K-E"
+                    else -> left
+                }
                 return "$prettyLeft $right nolu dosya"
             }
         }
@@ -421,7 +426,40 @@ object TripHistoryRepository {
                 bestMapping = mapping
             }
         }
+
+        // Normal dosyalara atanmamış araçlar için hat notlarındaki İLAVE seferleri kontrol et
+        // (örn. ÇT1 "İLAVE 17:00 M.A.E. DEVLET HASTANESİ - 144 TOKİ KEPEZ" -> 17 AEK 778)
+        val ilaveMins = extractIlaveNoteMinutes(route)
+        if (ilaveMins.isNotEmpty()) {
+            val outWithIlave = HashMap(bestMapping)
+            for (plate in plates) {
+                if (plate in outWithIlave) continue
+                val pTrips = tripsByPlate[plate].orEmpty()
+                val matchesIlave = pTrips.any { t ->
+                    val sm = t.startMinutes
+                    sm >= 0 && ilaveMins.any { im -> circularMinDiff(sm, im) <= 22 }
+                }
+                if (matchesIlave) {
+                    outWithIlave[plate] = "İlave"
+                }
+            }
+            return outWithIlave
+        }
+
         return bestMapping
+    }
+
+    private fun extractIlaveNoteMinutes(route: TimetableRoute): List<Int> {
+        val timeRegex = Regex("\\b(\\d{1,2}:\\d{2})\\b")
+        val out = ArrayList<Int>()
+        for (note in route.notes) {
+            if (!normalizeTr(note).contains("ILAVE")) continue
+            for (m in timeRegex.findAll(note)) {
+                val mins = parseClockMinutes(m.groupValues[1]) ?: continue
+                out.add(mins)
+            }
+        }
+        return out
     }
 
     private fun hungarianMinAssignment(

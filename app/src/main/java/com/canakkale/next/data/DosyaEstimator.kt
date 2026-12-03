@@ -41,7 +41,11 @@ data class DosyaEstimate(
             val left = clean.substring(0, dashIdx)
             val right = clean.substring(dashIdx + 1)
             if (right.all { it.isDigit() }) {
-                val prettyLeft = if (left.equals("11KE", ignoreCase = true)) "11K-E" else left
+                val prettyLeft = when {
+                    left.equals("11KE", ignoreCase = true) -> "11K-E"
+                    left.equals("Ç11KE", ignoreCase = true) || left.equals("C11KE", ignoreCase = true) -> "Ç11K-E"
+                    else -> left
+                }
                 return "$prettyLeft $right nolu dosya"
             }
         }
@@ -88,6 +92,10 @@ class DosyaEstimator(private val context: Context) {
         private val CROSS_C13_RE = Regex("(\\d{1,2}:\\d{2})\\s*\\(?\\s*[ÇC]-?13\\s*\\)?", RegexOption.IGNORE_CASE)
         private val CROSS_C1EKS_RE = Regex("(\\d{1,2}:\\d{2})\\s*\\(?\\s*[ÇC]-?1\\s*EKS(?:PRES)?\\s*\\)?", RegexOption.IGNORE_CASE)
         private val CROSS_OGR2_RE = Regex("(\\d{1,2}:\\d{2})[^0-9\\n]{0,50}\\(\\s*OGR2\\s*\\)", RegexOption.IGNORE_CASE)
+        private val CROSS_11C_SRC_RE = Regex(
+            "(?:[ÇC]-?)?11K\\s*-?\\s*(ESENLER|EKSPRES|EXPRES)\\s*-?\\s*(\\d{1,2})\\s*\\.?\\s*dosya",
+            RegexOption.IGNORE_CASE
+        )
 
         private fun fmtMin(totalMin: Int): String {
             val m = ((totalMin % 1440) + 1440) % 1440
@@ -95,169 +103,213 @@ class DosyaEstimator(private val context: Context) {
         }
 
         /**
-         * Ç10 PDF'sindeki sefer ve hat notlarından türeyen Ç14, Ç13, Ç1EKS ve OGR2
-         * dosya eşleşmelerini (örn. "Ç10-5" -> "Ç10 5 nolu dosya", Ç13 08:30/11:30 -> "Ç10 6 nolu dosya")
-         * dinamik olarak tarife haritasına ekler.
+         * Ç10 PDF notlarından türeyen (Ç14, Ç13, Ç1EKS, OGR2) ve 11Ç tablosundaki
+         * "Görevi Yapan Hat / Dosya" sütunundan türeyen (Ç11K X nolu dosya / Ç11K-E X nolu dosya)
+         * çapraz hat eşleşmelerini dinamik olarak tarife haritasına ekler.
          */
         fun augmentCrossLineRoutes(routeMap: MutableMap<String, TimetableRoute>) {
-            val c10 = routeMap["C10"] ?: return
-
-            // (kaynak dosya no, metin) çiftlerini hem sefer notlarından hem hat notlarından topla
-            val taggedNotes = ArrayList<Pair<String, String>>()
-            for (d in c10.directions) {
-                for (t in d.trips) {
-                    val ds = t.dosya.trim()
-                    val nt = t.note.trim()
-                    if (ds.isNotEmpty() && nt.isNotEmpty()) {
-                        taggedNotes.add(ds to nt)
-                    }
-                }
-            }
-            for (n in c10.notes) {
-                val m = NOTE_DOSYA_RE.find(n.trim())
-                if (m != null) {
-                    taggedNotes.add(m.groupValues[1] to n)
-                }
-            }
-
-            fun extractEntries(re: Regex): MutableList<Pair<Int, String>> {
-                val list = ArrayList<Pair<Int, String>>()
-                val seen = HashSet<String>()
-                for ((dosyaNum, text) in taggedNotes) {
-                    for (m in re.findAll(text)) {
-                        val mins = parseClockMinutes(m.groupValues[1]) ?: continue
-                        val tag = "Ç10-$dosyaNum"
-                        val key = "$mins|$tag"
-                        if (seen.add(key)) {
-                            list.add(mins to tag)
+            val c10 = routeMap["C10"]
+            if (c10 != null) {
+                // (kaynak dosya no, metin) çiftlerini hem sefer notlarından hem hat notlarından topla
+                val taggedNotes = ArrayList<Pair<String, String>>()
+                for (d in c10.directions) {
+                    for (t in d.trips) {
+                        val ds = t.dosya.trim()
+                        val nt = t.note.trim()
+                        if (ds.isNotEmpty() && nt.isNotEmpty()) {
+                            taggedNotes.add(ds to nt)
                         }
                     }
                 }
-                list.sortBy { it.first }
-                return list
-            }
+                for (n in c10.notes) {
+                    val m = NOTE_DOSYA_RE.find(n.trim())
+                    if (m != null) {
+                        taggedNotes.add(m.groupValues[1] to n)
+                    }
+                }
 
-            // 1) Ç14 (Nusrat Yurdu <-> Elbi KYK) — Ç10 araçlarının devam seferleri
-            if ("C14" !in routeMap) {
-                val c14Deps = extractEntries(CROSS_C14_RE)
-                if (c14Deps.isNotEmpty()) {
-                    val toElbi = c14Deps.map { (m, tag) ->
-                        TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 35)), "")
+                fun extractEntries(re: Regex): MutableList<Pair<Int, String>> {
+                    val list = ArrayList<Pair<Int, String>>()
+                    val seen = HashSet<String>()
+                    for ((dosyaNum, text) in taggedNotes) {
+                        for (m in re.findAll(text)) {
+                            val mins = parseClockMinutes(m.groupValues[1]) ?: continue
+                            val tag = "Ç10-$dosyaNum"
+                            val key = "$mins|$tag"
+                            if (seen.add(key)) {
+                                list.add(mins to tag)
+                            }
+                        }
                     }
-                    val toNusrat = c14Deps.map { (m, tag) ->
-                        TimetableTrip(tag, "BLD", listOf(fmtMin(m + 35), fmtMin(m + 70)), "")
+                    list.sortBy { it.first }
+                    return list
+                }
+
+                // 1) Ç14 (Nusrat Yurdu <-> Elbi KYK) — Ç10 araçlarının devam seferleri
+                if ("C14" !in routeMap) {
+                    val c14Deps = extractEntries(CROSS_C14_RE)
+                    if (c14Deps.isNotEmpty()) {
+                        val toElbi = c14Deps.map { (m, tag) ->
+                            TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 35)), "")
+                        }
+                        val toNusrat = c14Deps.map { (m, tag) ->
+                            TimetableTrip(tag, "BLD", listOf(fmtMin(m + 35), fmtMin(m + 70)), "")
+                        }
+                        routeMap["C14"] = TimetableRoute(
+                            code = "Ç14",
+                            name = "Ç-14 NUSRAT YURDU - ELBİ KYK",
+                            colorInt = c10.colorInt,
+                            routeSummary = "Nusrat Yurdu - Havaalanı - Elbi KYK",
+                            routePaths = emptyList(),
+                            notes = emptyList(),
+                            directions = listOf(
+                                TimetableDirection(
+                                    title = "Nusrat Yurdu Kalkış → Elbi KYK Varış",
+                                    shortTitle = "Nusrat → Elbi",
+                                    columns = listOf("Nusrat Yurdu Kalkış", "Elbi KYK Varış"),
+                                    trips = toElbi
+                                ),
+                                TimetableDirection(
+                                    title = "Elbi KYK Kalkış → Nusrat Yurdu Varış",
+                                    shortTitle = "Elbi → Nusrat",
+                                    columns = listOf("Elbi KYK Kalkış", "Nusrat Yurdu Varış"),
+                                    trips = toNusrat
+                                )
+                            )
+                        )
                     }
-                    routeMap["C14"] = TimetableRoute(
-                        code = "Ç14",
-                        name = "Ç-14 NUSRAT YURDU - ELBİ KYK",
+                }
+
+                // 2) Ç13 (Nusrat Yurdu <-> Dardanos) — Ç10 6 nolu dosya (08:30 & 11:30)
+                if ("C13" !in routeMap) {
+                    val c13Deps = extractEntries(CROSS_C13_RE)
+                    val existingMins = c13Deps.map { it.first }.toHashSet()
+                    if (8 * 60 + 30 !in existingMins) c13Deps.add((8 * 60 + 30) to "Ç10-6")
+                    if (11 * 60 + 30 !in existingMins) c13Deps.add((11 * 60 + 30) to "Ç10-6")
+                    c13Deps.sortBy { it.first }
+                    val toDardanos = c13Deps.map { (m, tag) ->
+                        TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 40)), "")
+                    }
+                    val toNusrat = c13Deps.map { (m, tag) ->
+                        TimetableTrip(tag, "BLD", listOf(fmtMin(m + 40), fmtMin(m + 80)), "")
+                    }
+                    routeMap["C13"] = TimetableRoute(
+                        code = "Ç13",
+                        name = "Ç-13 NUSRAT YURDU - DARDANOS",
                         colorInt = c10.colorInt,
-                        routeSummary = "Nusrat Yurdu - Havaalanı - Elbi KYK",
+                        routeSummary = "Nusrat Yurdu - Dardanos Yerleşkesi",
                         routePaths = emptyList(),
                         notes = emptyList(),
                         directions = listOf(
                             TimetableDirection(
-                                title = "Nusrat Yurdu Kalkış → Elbi KYK Varış",
-                                shortTitle = "Nusrat → Elbi",
-                                columns = listOf("Nusrat Yurdu Kalkış", "Elbi KYK Varış"),
-                                trips = toElbi
+                                title = "Nusrat Yurdu Kalkış → Dardanos Varış",
+                                shortTitle = "Nusrat → Dardanos",
+                                columns = listOf("Nusrat Yurdu Kalkış", "Dardanos Varış"),
+                                trips = toDardanos
                             ),
                             TimetableDirection(
-                                title = "Elbi KYK Kalkış → Nusrat Yurdu Varış",
-                                shortTitle = "Elbi → Nusrat",
-                                columns = listOf("Elbi KYK Kalkış", "Nusrat Yurdu Varış"),
+                                title = "Dardanos Kalkış → Nusrat Yurdu Varış",
+                                shortTitle = "Dardanos → Nusrat",
+                                columns = listOf("Dardanos Kalkış", "Nusrat Yurdu Varış"),
                                 trips = toNusrat
                             )
                         )
                     )
                 }
-            }
 
-            // 2) Ç13 (Nusrat Yurdu <-> Dardanos) — Ç10 6 nolu dosya (08:30 & 11:30)
-            if ("C13" !in routeMap) {
-                val c13Deps = extractEntries(CROSS_C13_RE)
-                val existingMins = c13Deps.map { it.first }.toHashSet()
-                if (8 * 60 + 30 !in existingMins) c13Deps.add((8 * 60 + 30) to "Ç10-6")
-                if (11 * 60 + 30 !in existingMins) c13Deps.add((11 * 60 + 30) to "Ç10-6")
-                c13Deps.sortBy { it.first }
-                val toDardanos = c13Deps.map { (m, tag) ->
-                    TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 40)), "")
-                }
-                val toNusrat = c13Deps.map { (m, tag) ->
-                    TimetableTrip(tag, "BLD", listOf(fmtMin(m + 40), fmtMin(m + 80)), "")
-                }
-                routeMap["C13"] = TimetableRoute(
-                    code = "Ç13",
-                    name = "Ç-13 NUSRAT YURDU - DARDANOS",
-                    colorInt = c10.colorInt,
-                    routeSummary = "Nusrat Yurdu - Dardanos Yerleşkesi",
-                    routePaths = emptyList(),
-                    notes = emptyList(),
-                    directions = listOf(
-                        TimetableDirection(
-                            title = "Nusrat Yurdu Kalkış → Dardanos Varış",
-                            shortTitle = "Nusrat → Dardanos",
-                            columns = listOf("Nusrat Yurdu Kalkış", "Dardanos Varış"),
-                            trips = toDardanos
-                        ),
-                        TimetableDirection(
-                            title = "Dardanos Kalkış → Nusrat Yurdu Varış",
-                            shortTitle = "Dardanos → Nusrat",
-                            columns = listOf("Dardanos Kalkış", "Nusrat Yurdu Varış"),
-                            trips = toNusrat
-                        )
-                    )
-                )
-            }
-
-            // 3) Ç1EKS (Ç10 1 nolu dosya 16:05 devam seferi)
-            if ("C1EKS" !in routeMap) {
-                val c1EksDeps = extractEntries(CROSS_C1EKS_RE)
-                if (c1EksDeps.isNotEmpty()) {
-                    val outTrips = c1EksDeps.map { (m, tag) ->
-                        TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 30)), "")
-                    }
-                    val retTrips = c1EksDeps.map { (m, tag) ->
-                        TimetableTrip(tag, "BLD", listOf(fmtMin(m + 30), fmtMin(m + 60)), "")
-                    }
-                    routeMap["C1EKS"] = TimetableRoute(
-                        code = "Ç1EKS",
-                        name = "Ç-1 EKSPRES",
-                        colorInt = c10.colorInt,
-                        routeSummary = "Halk Bahçesi - Ardes Yurdu",
-                        routePaths = emptyList(),
-                        notes = emptyList(),
-                        directions = listOf(
-                            TimetableDirection(
-                                title = "Halk Bahçesi Kalkış → Ardes Yurdu Varış",
-                                shortTitle = "Halk Bahçesi → Ardes",
-                                columns = listOf("Halk Bahçesi Kalkış", "Ardes Yurdu Varış"),
-                                trips = outTrips
-                            ),
-                            TimetableDirection(
-                                title = "Ardes Yurdu Kalkış → Halk Bahçesi Varış",
-                                shortTitle = "Ardes → Halk Bahçesi",
-                                columns = listOf("Ardes Yurdu Kalkış", "Halk Bahçesi Varış"),
-                                trips = retTrips
+                // 3) Ç1EKS (Ç10 1 nolu dosya 16:05 devam seferi)
+                if ("C1EKS" !in routeMap) {
+                    val c1EksDeps = extractEntries(CROSS_C1EKS_RE)
+                    if (c1EksDeps.isNotEmpty()) {
+                        val outTrips = c1EksDeps.map { (m, tag) ->
+                            TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 30)), "")
+                        }
+                        val retTrips = c1EksDeps.map { (m, tag) ->
+                            TimetableTrip(tag, "BLD", listOf(fmtMin(m + 30), fmtMin(m + 60)), "")
+                        }
+                        routeMap["C1EKS"] = TimetableRoute(
+                            code = "Ç1EKS",
+                            name = "Ç-1 EKSPRES",
+                            colorInt = c10.colorInt,
+                            routeSummary = "Halk Bahçesi - Ardes Yurdu",
+                            routePaths = emptyList(),
+                            notes = emptyList(),
+                            directions = listOf(
+                                TimetableDirection(
+                                    title = "Halk Bahçesi Kalkış → Ardes Yurdu Varış",
+                                    shortTitle = "Halk Bahçesi → Ardes",
+                                    columns = listOf("Halk Bahçesi Kalkış", "Ardes Yurdu Varış"),
+                                    trips = outTrips
+                                ),
+                                TimetableDirection(
+                                    title = "Ardes Yurdu Kalkış → Halk Bahçesi Varış",
+                                    shortTitle = "Ardes → Halk Bahçesi",
+                                    columns = listOf("Ardes Yurdu Kalkış", "Halk Bahçesi Varış"),
+                                    trips = retTrips
+                                )
                             )
                         )
-                    )
+                    }
+                }
+
+                // 4) OGR2 (Ç10 2 nolu dosya 17:10 devam seferi)
+                val ogr2Route = routeMap["OGR2"]
+                if (ogr2Route != null) {
+                    val ogr2Deps = extractEntries(CROSS_OGR2_RE).associate { it.first to it.second }
+                    if (ogr2Deps.isNotEmpty()) {
+                        val updatedDirs = ogr2Route.directions.map { dir ->
+                            val updatedTrips = dir.trips.map { t ->
+                                val fm = t.firstClockMinutes()
+                                val mapped = if (fm != null && t.dosya.isBlank()) ogr2Deps[fm] else null
+                                if (mapped != null) t.copy(dosya = mapped) else t
+                            }
+                            dir.copy(trips = updatedTrips)
+                        }
+                        routeMap["OGR2"] = ogr2Route.copy(directions = updatedDirs)
+                    }
                 }
             }
 
-            // 4) OGR2 (Ç10 2 nolu dosya 17:10 devam seferi)
-            val ogr2Route = routeMap["OGR2"]
-            if (ogr2Route != null) {
-                val ogr2Deps = extractEntries(CROSS_OGR2_RE).associate { it.first to it.second }
-                if (ogr2Deps.isNotEmpty()) {
-                    val updatedDirs = ogr2Route.directions.map { dir ->
-                        val updatedTrips = dir.trips.map { t ->
-                            val fm = t.firstClockMinutes()
-                            val mapped = if (fm != null && t.dosya.isBlank()) ogr2Deps[fm] else null
-                            if (mapped != null) t.copy(dosya = mapped) else t
-                        }
-                        dir.copy(trips = updatedTrips)
+            // 5) 11Ç / Ç11Ç (Çınarlı & Kalabaklı) — hafta içi, cuma ve hafta sonu tüm seferlerde
+            //    2. sütundaki "Ç-11K ESENLER - 1.dosya" / "Ç-11K EKSPRES - 7.dosya" bilgisini dosya sütununa işle
+            val c11cRoute = routeMap["11C"]
+            if (c11cRoute != null) {
+                var anyParsed = false
+                val updatedDirs = c11cRoute.directions.map { dir ->
+                    val normTitle = normalizeTr(dir.title)
+                    val isFromVillage = normTitle.startsWith("CINARLI") ||
+                        normTitle.startsWith("KALABAKLI") ||
+                        normalizeTr(dir.columns.firstOrNull().orEmpty()).contains("KOY")
+                    val cleanCols = if (isFromVillage) {
+                        listOf("Çınarlı Köyü Kalkış", "Eski SSK Varış")
+                    } else {
+                        listOf("Eski SSK Kalkış", "Çınarlı Varış")
                     }
-                    routeMap["OGR2"] = ogr2Route.copy(directions = updatedDirs)
+                    val updatedTrips = dir.trips.map { t ->
+                        val depMin = t.firstClockMinutes()
+                        val srcText = t.times.getOrNull(1).orEmpty()
+                        val m = CROSS_11C_SRC_RE.find(srcText)
+                        if (depMin != null && m != null) {
+                            val kind = normalizeTr(m.groupValues[1])
+                            val num = m.groupValues[2]
+                            val tag = if (kind.startsWith("EKS") || kind.startsWith("EXP")) {
+                                "Ç11KE-$num"
+                            } else {
+                                "Ç11K-$num"
+                            }
+                            anyParsed = true
+                            t.copy(
+                                dosya = t.dosya.ifBlank { tag },
+                                times = listOf(fmtMin(depMin), fmtMin(depMin + 55))
+                            )
+                        } else {
+                            t
+                        }
+                    }
+                    dir.copy(columns = cleanCols, trips = updatedTrips)
+                }
+                if (anyParsed) {
+                    routeMap["11C"] = c11cRoute.copy(directions = updatedDirs)
                 }
             }
         }
@@ -269,6 +321,7 @@ class DosyaEstimator(private val context: Context) {
             "NUSRAT" to setOf("NUSRAT", "YURDU", "BURSA"),
             "PARK17" to setOf("PARK", "PARK17", "960", "TOKI"),
             "DARDANOS" to setOf("DARDANOS", "YERLESKE"),
+            "CINARLI" to setOf("CINARLI", "KALABAKLI", "KOY"),
             "TOKI" to setOf("TOKI", "144", "KEPEZ"),
             "GUZELYALI" to setOf("GUZELYALI", "HALKPLAJ", "PLAJ"),
             "OTOGAR" to setOf("OTOGAR"),
@@ -339,6 +392,35 @@ class DosyaEstimator(private val context: Context) {
     }
 
     fun getEstimate(bus: LiveBus): DosyaEstimate? = estimatesByKey[bus.stableKey]
+
+    /**
+     * Buluttaki gün içi sefer geçmişinden (`history/YYYY-MM-DD.json` ve `history/garage.json`)
+     * kesinleşmiş (plaka, hat) -> dosya kilitlerini belleğe ve günlük önbelleğe aktarır.
+     * Böylece uygulama günün geç saatlerinde yeni açılsa bile araç (örn. 17 ADY 505 -> Ç10-2)
+     * başka bir aracın dosyasına (örn. 5. dosya) kaymaz.
+     */
+    fun seedRemoteDailyLocks(locks: Map<Pair<String, String>, String>): Boolean {
+        if (locks.isEmpty()) return false
+        var addedAny = false
+        synchronized(lock) {
+            ensureTodayLocksLoaded()
+            for ((pair, rawDosya) in locks) {
+                val normPlate = normalizeTr(pair.first)
+                val normLine = normalizeTr(pair.second)
+                val cleanDosya = rawDosya.trim()
+                if (normPlate.isEmpty() || normLine.isEmpty() || cleanDosya.isEmpty()) continue
+                val lockKey = "$normPlate|$normLine"
+                if (lockKey !in dailyLocks) {
+                    dailyLocks[lockKey] = DailyLock(cleanDosya, "")
+                    addedAny = true
+                }
+            }
+        }
+        if (addedAny) {
+            saveTodayLocks()
+        }
+        return addedAny
+    }
 
     /**
      * Önbellekte varsa anında döner; ilk açılışta veya henüz hesaplanmadıysa
@@ -469,6 +551,10 @@ class DosyaEstimator(private val context: Context) {
             val hasOffsets = lastOffsetSec > 120
 
             for (bus in lineData.buses) {
+                // Fiziksel olarak garajda park hâlinde olduğu kesinleşmiş araçları aktif hat atamasından çıkar:
+                // hem kendi garaj dosyası bozulmaz hem yoldaki başka aracın dosyasını çalmaz.
+                if (GarageRepository.isPhysicallyInGarage(bus.plate)) continue
+
                 var sidx = if (bus.stopId.isNotBlank()) geom.stopIdToIdx[bus.stopId] ?: -1 else -1
                 val gpsSnap = findNearestStopWithDist(lineData, bus.lat, bus.lng)
                 if (sidx < 0) {
@@ -565,6 +651,7 @@ class DosyaEstimator(private val context: Context) {
         val dosyaList = allRouteDosyas.toList()
         val nB = features.size
         val nD = dosyaList.size
+        val activeIlave = findMatchingIlaveNote(ttRoute, nowEff)
 
         val costMatrix = Array(nB) { DoubleArray(nD) { 1e6 } }
         val rawErrMatrix = Array(nB) { DoubleArray(nD) { Double.POSITIVE_INFINITY } }
@@ -572,6 +659,22 @@ class DosyaEstimator(private val context: Context) {
 
         for (bi in 0 until nB) {
             val bf = features[bi]
+            val lockedIsIlave = normalizeTr(bf.lockedDosya.orEmpty()) == "ILAVE"
+            val ilaveErr = if (activeIlave != null) {
+                val estElapsed = bf.offsetElapsedMins ?: (bf.progress * 30.0)
+                val estDep = nowEff - estElapsed
+                if (bf.isParkedAtStart) abs(nowEff - activeIlave.second).toDouble()
+                else minOf(abs(estDep - activeIlave.second), abs(nowEff - activeIlave.second).toDouble())
+            } else {
+                Double.POSITIVE_INFINITY
+            }
+
+            // Günlük kilidi "İlave" olan araç aktif ilave penceresinde veya sefer sonundaysa
+            // normal dosyalara (örn. 1 nolu dosya) kaymasın!
+            if (lockedIsIlave && (activeIlave != null || bf.isAtTripEnd)) {
+                continue
+            }
+
             val candsByDosya = HashMap<String, MutableList<CandidateTrip>>()
             for (c in bf.candidates) {
                 val d = c.trip.dosya.trim()
@@ -581,6 +684,13 @@ class DosyaEstimator(private val context: Context) {
             for (di in 0 until nD) {
                 val dosya = dosyaList[di]
                 val dCands = candsByDosya[dosya] ?: continue
+
+                val lockedMatches = bf.lockedDosya != null && bf.lockedDosya == dosya
+                if (bf.lockedDosya != null && !lockedMatches && (bf.isParkedAtStart || bf.isAtTripEnd)) {
+                    // Günlük kilidi kesinleşmiş bir araç durakta beklerken / sefer sonunda / garaja dönerken
+                    // başka bir aracın dosyasına (örn. 17 ADY 505'in Ç10-2 yerine 5. dosyaya) kaymasın!
+                    continue
+                }
 
                 var bestCost = 1e6
                 var bestErr = Double.POSITIVE_INFINITY
@@ -594,8 +704,12 @@ class DosyaEstimator(private val context: Context) {
                     if (bf.hasMixedBld && bf.isBld != cand.trip.bld.isNotBlank()) {
                         cost += 9.5
                     }
-                    if (bf.lockedDosya != null && bf.lockedDosya == dosya) {
-                        cost = (cost - 5.0).coerceAtLeast(0.0)
+                    if (bf.lockedDosya != null) {
+                        if (lockedMatches) {
+                            cost = (cost - 5.0).coerceAtLeast(0.0)
+                        } else {
+                            cost += 18.0
+                        }
                     }
                     if (cost < bestCost) {
                         bestCost = cost
@@ -604,7 +718,14 @@ class DosyaEstimator(private val context: Context) {
                     }
                 }
 
-                if (bestCand != null && bestErr <= MAX_MATCH_ERROR_MIN) {
+                // Hat notundaki İLAVE sefer saati bu araca çok daha yakınsa (örn. 17:00 İlave vs 16:30 1. dosya)
+                // normal dosyayı zorla atama; 2. aşamada İlave Sefer olarak eşleşsin!
+                val ilaveClearlyBetter = activeIlave != null &&
+                    bf.lockedDosya != dosya &&
+                    ilaveErr <= 12.0 &&
+                    bestErr > ilaveErr + 10.0
+
+                if (bestCand != null && bestErr <= MAX_MATCH_ERROR_MIN && !ilaveClearlyBetter) {
                     costMatrix[bi][di] = bestCost
                     rawErrMatrix[bi][di] = bestErr
                     chosenTripMatrix[bi][di] = bestCand
@@ -654,25 +775,81 @@ class DosyaEstimator(private val context: Context) {
         }
 
         // 2. Aşama Güvenlik Ağı: Birincil pencerede eşleşmeyen araçlar için
-        // (a) Günlük kilidini kontrol et (başka canlı araç tarafından alınmadıysa)
-        // (b) Hâlâ boşsa o yöndeki kullanılmamış en yakın aktif/yaklaşan dosyayı ata
+        // (a) Günlük kilidi ("İlave" veya başka canlı araç tarafından alınmamış dosya)
+        // (b) Dosya numarası olmayan BLD / KPZ BLD özel seferleri
+        // (c) Hat notlarındaki İLAVE seferler (gevşek ±45 dk yedeğinden ÖNCE kontrol edilir!)
+        // (d) Son çare: o yöndeki kullanılmamış en yakın aktif/yaklaşan dosya
         for (bi in 0 until nB) {
             val bf = features[bi]
             if (bf.bus.stableKey in outEstimates) continue
 
             val locked = bf.lockedDosya
-            if (!locked.isNullOrBlank() && locked !in usedDosyas) {
-                usedDosyas.add(locked)
+            if (!locked.isNullOrBlank()) {
+                val lockedIsSpecial = normalizeTr(locked) == "ILAVE" ||
+                    normalizeTr(locked) == "KPZBLD" ||
+                    normalizeTr(locked) == "BLD"
+                if (lockedIsSpecial || locked !in usedDosyas) {
+                    if (!lockedIsSpecial) usedDosyas.add(locked)
+                    val depLabel = if (normalizeTr(locked) == "ILAVE") activeIlave?.first.orEmpty() else ""
+                    outEstimates[bf.bus.stableKey] = DosyaEstimate(
+                        dosya = locked,
+                        departureTime = depLabel,
+                        errorMinutes = 0.0,
+                        isConfirmed = true
+                    )
+                    continue
+                }
+            }
+
+            // (b) Dosya numarası olmayan BLD / KPZ BLD özel seferleri (örn. 11K-E KPZ BLD, 11G BLD)
+            if (bf.isBld) {
+                var bestBldTag = ""
+                var bestBldDep = ""
+                var bestBldErr = Double.POSITIVE_INFINITY
+                for (cand in bf.candidates) {
+                    if (cand.trip.dosya.isNotBlank() || cand.trip.bld.isBlank()) continue
+                    val err = computeBusCandidateError(bf, cand, nowEff)
+                    if (err <= 25.0 && err < bestBldErr) {
+                        bestBldErr = err
+                        bestBldTag = cand.trip.bld.trim()
+                        bestBldDep = cand.depText
+                    }
+                }
+                if (bestBldTag.isNotEmpty()) {
+                    outEstimates[bf.bus.stableKey] = DosyaEstimate(
+                        dosya = bestBldTag,
+                        departureTime = bestBldDep,
+                        errorMinutes = bestBldErr,
+                        isConfirmed = bestBldErr <= 10.0
+                    )
+                    continue
+                }
+            }
+
+            // (c) Hat notlarındaki İLAVE seferler (örn. ÇT1 "İLAVE 17:00 M.A.E. DEVLET HASTANESİ - 144 TOKİ KEPEZ")
+            if (activeIlave != null) {
+                if (recordObservation) {
+                    val normPlate = normalizeTr(bf.bus.plate)
+                    if (normPlate.isNotEmpty()) {
+                        val lockKey = "$normPlate|$normLine"
+                        synchronized(lock) {
+                            if (lockKey !in dailyLocks) {
+                                dailyLocks[lockKey] = DailyLock("İlave", activeIlave.first)
+                                locksDirty = true
+                            }
+                        }
+                    }
+                }
                 outEstimates[bf.bus.stableKey] = DosyaEstimate(
-                    dosya = locked,
-                    departureTime = "",
+                    dosya = "İlave",
+                    departureTime = activeIlave.first,
                     errorMinutes = 0.0,
                     isConfirmed = true
                 )
                 continue
             }
 
-            // Kullanılmamış en yakın aday (genişletilmiş ±45 dk pencere)
+            // (d) Son çare: kullanılmamış en yakın aday (genişletilmiş ±45 dk pencere, isConfirmed = false)
             var bestDosya = ""
             var bestDep = ""
             var bestScore = Double.POSITIVE_INFINITY
@@ -703,52 +880,16 @@ class DosyaEstimator(private val context: Context) {
                     errorMinutes = bestRawErr,
                     isConfirmed = false
                 )
-                continue
-            }
-
-            // (c) Dosya numarası olmayan BLD / KPZ BLD özel seferleri (örn. 11K-E KPZ BLD, 11G BLD)
-            if (bf.isBld) {
-                var bestBldTag = ""
-                var bestBldDep = ""
-                var bestBldErr = Double.POSITIVE_INFINITY
-                for (cand in bf.candidates) {
-                    if (cand.trip.dosya.isNotBlank() || cand.trip.bld.isBlank()) continue
-                    val err = computeBusCandidateError(bf, cand, nowEff)
-                    if (err <= 25.0 && err < bestBldErr) {
-                        bestBldErr = err
-                        bestBldTag = cand.trip.bld.trim()
-                        bestBldDep = cand.depText
-                    }
-                }
-                if (bestBldTag.isNotEmpty()) {
-                    outEstimates[bf.bus.stableKey] = DosyaEstimate(
-                        dosya = bestBldTag,
-                        departureTime = bestBldDep,
-                        errorMinutes = bestBldErr,
-                        isConfirmed = bestBldErr <= 10.0
-                    )
-                    continue
-                }
-            }
-
-            // (d) Hat notlarındaki İLAVE seferler (örn. ÇT1 "İLAVE 17:00 M.A.E. DEVLET HASTANESİ - 144 TOKİ KEPEZ")
-            val ilaveDep = findMatchingIlaveNote(ttRoute, nowEff)
-            if (ilaveDep != null) {
-                outEstimates[bf.bus.stableKey] = DosyaEstimate(
-                    dosya = "İlave",
-                    departureTime = ilaveDep,
-                    errorMinutes = 0.0,
-                    isConfirmed = true
-                )
             }
         }
 
         return locksDirty
     }
 
-    private fun findMatchingIlaveNote(ttRoute: TimetableRoute, nowEff: Int): String? {
+    private fun findMatchingIlaveNote(ttRoute: TimetableRoute, nowEff: Int): Pair<String, Int>? {
         val timeRegex = Regex("\\b(\\d{1,2}:\\d{2})\\b")
         var bestClock: String? = null
+        var bestEff = 0
         var bestDelta = Int.MAX_VALUE
         for (note in ttRoute.notes) {
             if (!normalizeTr(note).contains("ILAVE")) continue
@@ -756,16 +897,17 @@ class DosyaEstimator(private val context: Context) {
                 val clockStr = m.groupValues[1]
                 val rawMin = parseClockMinutes(clockStr) ?: continue
                 val noteEff = if (rawMin < SERVICE_DAY_CUTOFF_MIN) rawMin + 1440 else rawMin
-                if (nowEff in (noteEff - 15)..(noteEff + 55)) {
+                if (nowEff in (noteEff - 15)..(noteEff + 65)) {
                     val delta = abs(nowEff - noteEff)
                     if (delta < bestDelta) {
                         bestDelta = delta
                         bestClock = clockStr
+                        bestEff = noteEff
                     }
                 }
             }
         }
-        return bestClock
+        return bestClock?.let { it to bestEff }
     }
 
     /**
@@ -832,6 +974,7 @@ class DosyaEstimator(private val context: Context) {
             for (r in db.weekend.routes) {
                 map[normalizeTr(r.code)] = r
             }
+            augmentCrossLineRoutes(map)
             return map
         }
         for (r in db.weekday.routes) {

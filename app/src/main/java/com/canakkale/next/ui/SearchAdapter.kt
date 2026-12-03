@@ -56,7 +56,7 @@ class SearchAdapter(
                     badgeBg?.setColor(item.colorInt)
                 }
                 is SearchResultItem.LineItem -> {
-                    b.tvSrTitle.text = "${item.route.line} — ${item.route.longName}"
+                    b.tvSrTitle.text = item.route.longName.ifBlank { item.route.line }
                     b.tvSrSub.text = if (item.activeCount > 0) "${item.activeCount} aktif araç" else "Otobüs Hattı"
                     b.tvSrBadge.text = item.route.line
                     b.tvSrBadge.setTextColor(badgeTextColorFor(item.route.colorInt))

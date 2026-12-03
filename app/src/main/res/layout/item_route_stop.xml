@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="16dp">
+
+    <!-- Sol: Hat çizgisi + dairesel durak ikonu + durak kodu (fotoğraftaki gibi) -->
+    <LinearLayout
+        android:layout_width="50dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/viewLineTop"
+            android:layout_width="2.5dp"
+            android:layout_height="7dp"
+            android:layout_marginBottom="6dp" />
+
+        <FrameLayout
+            android:id="@+id/stopIconRing"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/ivStopBusIcon"
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_bus_stop" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tvStopCode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:textColor="@color/text_muted"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <View
+            android:id="@+id/viewLineBottom"
+            android:layout_width="2.5dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="3.5dp"
+            android:layout_weight="1"
+            android:minHeight="7dp" />
+    </LinearLayout>
+
+    <!-- Orta: Durak adı ve sıra bilgisi (başka hat rozetleri burada yer almaz) -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/tvStopName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/text_primary"
+            android:textSize="14.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvStopOrder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_muted"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:text="›"
+        android:textColor="@color/text_muted"
+        android:textSize="20sp" />
+</LinearLayout>

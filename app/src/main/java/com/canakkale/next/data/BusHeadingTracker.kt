@@ -1,51 +1,95 @@
 package com.canakkale.next.data
 
+import com.canakkale.next.model.LatLngPoint
 import com.canakkale.next.model.LineDirectionData
 import com.canakkale.next.model.LiveBus
 import com.canakkale.next.model.TransitSnapshot
 import com.canakkale.next.model.haversineMeters
 import com.canakkale.next.model.normalizeTr
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Haritadaki otobüs ikonlarının yön oklarını akıllı şekilde yönetir:
- * - Araç durakta veya kırmızı ışıkta durduğunda Kentkart `bearing=0` gönderse bile
- *   en son hareket ettiği yönü korur.
- * - Araç aynı noktada gereğinden uzun süre hareketsiz kalırsa (son durakta 90 sn,
- *   güzergâh ortasında 2,5 dk) yön okunu otomatik kaldırarak mola/bekleme durumunu belli eder.
- * - İlk açılışta son durakta `bearing=0` ile bekleyen araçlara sahte ok eklemez;
- *   güzergâh ortasında kırmızı ışıkta yakalanan araçlara ise güzergâh çizgisinden yön verir.
+ * Haritadaki otobüs ikonlarının yön oklarını çoklu sinyal füzyonu ile yönetir:
+ * 1. Kentkart'ın güzergâh çizgisine (hat + yön) dikey segment izdüşümü yapar;
+ *    ters kayıtlı polyline'ları (ör. Ç14 gidiş) durak sırasına göre otomatik düzeltir.
+ * 2. Gerçek GPS yer değiştirmesi (>= 8 m) ile yol eksenini çapraz doğrular;
+ *    Kentkart API'sinin durakta/yavaşken/dönüşte gönderdiği sapmalı veya yan bakan
+ *    `bearing` değerlerini reddederek okun her zaman aracın gittiği yol ve sonraki
+ *    durak yönüne bakmasını sağlar.
+ * 3. Kentkart'ın son durakta yön (`dir`) geçişini geciktirdiği anlarda karşı şerit
+ *    çizgisini kontrol ederek ters yöne dönmüş araçları da doğru açıda gösterir.
+ * 4. Uzun süre hareketsiz kalan (son durakta 90 sn, hat ortasında 2,5 dk) araçlarda
+ *    yön okunu gizler.
  */
 class BusHeadingTracker {
 
     companion object {
-        // GPS titremesini (2-10 m) yoksayıp gerçek hareketi yakalayan eşik
-        private const val MOVE_THRESHOLD_METERS = 18
+        // Mola/bekleme sayacını sıfırlamak için gerçek hareket eşiği (GPS titremesini yoksayar)
+        private const val IDLE_MOVE_THRESHOLD_METERS = 16.0
+
+        // Gerçek sürüş yönünü (GPS açısı) anlık yakalamak için hassas hareket eşiği
+        private const val HEADING_MOVE_THRESHOLD_METERS = 8.0
+        private const val MAX_VALID_GPS_JUMP_METERS = 1500.0
+        private const val FRESH_GPS_WINDOW_MS = 18_000L
 
         // Aynı noktada hareketsiz kalınca yön okunun kaldırılma süreleri
         private const val IDLE_HIDE_MID_ROUTE_MS = 150_000L  // 2,5 dk (ışık/durak > mola)
         private const val IDLE_HIDE_TERMINUS_MS = 90_000L    // 1,5 dk (ilk/son durak molası)
 
         private const val TERMINUS_RADIUS_METERS = 140
-        private const val POLYLINE_SNAP_MAX_METERS = 250
-        private const val POLYLINE_LOOKAHEAD_METERS = 25
+        private const val ON_ROUTE_STRICT_METERS = 28.0
+        private const val NEAR_ROUTE_METERS = 75.0
+        private const val POLYLINE_SNAP_MAX_METERS = 120.0
+        private const val CANDIDATE_TIE_MARGIN_METERS = 22.0
+        private const val STOP_ANCHOR_MAX_BUS_DIST_METERS = 350.0
+        private const val MIN_SEGMENT_METERS = 3.0
+        private const val SHORT_SEGMENT_LOOKAHEAD_METERS = 18.0
         private const val STALE_PRUNE_MS = 15 * 60 * 1000L
     }
 
+    private data class StopAnchor(
+        val cumMeters: Double,
+        val lat: Double,
+        val lng: Double
+    )
+
+    private data class PolylineModel(
+        val signature: Long,
+        val points: List<LatLngPoint>,
+        val cumMeters: DoubleArray,
+        val stopAnchors: Map<String, StopAnchor>
+    )
+
+    private data class RouteSnap(
+        val bearing: Float,
+        val distMeters: Double,
+        val projCumMeters: Double
+    )
+
     private data class TrackState(
         var lineKey: String,
-        var anchorLat: Double,
-        var anchorLng: Double,
+        var idleAnchorLat: Double,
+        var idleAnchorLng: Double,
+        var moveAnchorLat: Double,
+        var moveAnchorLng: Double,
         var lastMovedMs: Long,
         var lastSeenMs: Long,
         var lastHeading: Float?,
-        var lastRawBearing: Float
+        var lastRawBearing: Float,
+        var lastGpsBearing: Float?,
+        var lastGpsMoveMeters: Double,
+        var lastGpsMoveMs: Long,
+        var lastRouteCum: Double?
     )
 
     private val lock = Any()
     private val states = HashMap<String, TrackState>()
+    private val polylineCache = HashMap<String, PolylineModel>()
 
     @Volatile
     private var activeArrowByKey: Map<String, Float> = emptyMap()
@@ -72,71 +116,209 @@ class BusHeadingTracker {
 
         synchronized(lock) {
             for (bus in snapshot.allBuses) {
+                if (!bus.lat.isFinite() || !bus.lng.isFinite()) continue
                 val key = bus.stableKey
-                val lineKey = "${normalizeTr(bus.line)}_${bus.dir}"
+                val normLine = normalizeTr(bus.line)
+                val lineKey = "${normLine}_${bus.dir}"
                 val lineData = snapshot.lines["${bus.line}_${bus.dir}"] ?: lineByNormDir[lineKey]
+                val otherDir = when (bus.dir) {
+                    "0" -> "1"
+                    "1" -> "0"
+                    else -> null
+                }
+                val otherLineData = if (otherDir != null) {
+                    snapshot.lines["${bus.line}_$otherDir"] ?: lineByNormDir["${normLine}_$otherDir"]
+                } else null
+
+                val model = getOrBuildPolylineModel(lineKey, lineData)
+                val otherModel = if (otherDir != null) {
+                    getOrBuildPolylineModel("${normLine}_$otherDir", otherLineData)
+                } else null
+
                 val atTerminus = isNearTerminus(bus, lineData)
                 val idleLimitMs = if (atTerminus) IDLE_HIDE_TERMINUS_MS else IDLE_HIDE_MID_ROUTE_MS
-                val hasApiBearing = bus.bearing > 0.5f && bus.bearing <= 360.5f
+                val rawBearing = if (bus.bearing.isFinite()) bus.bearing else 0f
+                val hasApiBearing = rawBearing > 0.5f && rawBearing <= 360.5f
+                val apiBearing = if (hasApiBearing) normalizeAngle(rawBearing) else null
 
                 val existing = states[key]
                 val st = if (existing == null) {
-                    val initialHeading = when {
-                        hasApiBearing -> normalizeAngle(bus.bearing)
-                        atTerminus -> null // Son durakta zaten bearing=0 ile mola veriyor
-                        else -> inferRouteHeading(lineData, bus.lat, bus.lng)
+                    val primarySnap = snapToRoute(
+                        model = model,
+                        lat = bus.lat,
+                        lng = bus.lng,
+                        stopId = bus.stopId,
+                        gpsBearing = null,
+                        prevHeading = null,
+                        apiBearing = apiBearing,
+                        prevCum = null
+                    )
+                    val initialHeading = if (atTerminus && apiBearing == null) {
+                        null // İlk açılışta son durakta bearing=0 ile mola veriyor
+                    } else {
+                        val otherSnap = if (shouldCheckOpposite(primarySnap, null, apiBearing, null)) {
+                            snapToRoute(
+                                model = otherModel,
+                                lat = bus.lat,
+                                lng = bus.lng,
+                                stopId = null,
+                                gpsBearing = null,
+                                prevHeading = null,
+                                apiBearing = apiBearing,
+                                prevCum = null
+                            )
+                        } else null
+                        resolveHeading(
+                            primarySnap = primarySnap,
+                            otherSnap = otherSnap,
+                            apiBearing = apiBearing,
+                            freshGpsBearing = null,
+                            gpsMoveMeters = 0.0,
+                            prevHeading = null,
+                            atTerminus = atTerminus,
+                            allowRouteFallback = !atTerminus
+                        )
                     }
                     TrackState(
                         lineKey = lineKey,
-                        anchorLat = bus.lat,
-                        anchorLng = bus.lng,
+                        idleAnchorLat = bus.lat,
+                        idleAnchorLng = bus.lng,
+                        moveAnchorLat = bus.lat,
+                        moveAnchorLng = bus.lng,
                         lastMovedMs = nowMs,
                         lastSeenMs = nowMs,
                         lastHeading = initialHeading,
-                        lastRawBearing = bus.bearing
+                        lastRawBearing = rawBearing,
+                        lastGpsBearing = null,
+                        lastGpsMoveMeters = 0.0,
+                        lastGpsMoveMs = 0L,
+                        lastRouteCum = primarySnap?.projCumMeters
                     ).also { states[key] = it }
                 } else {
                     existing.lastSeenMs = nowMs
+
+                    // Hat veya gidiş/dönüş yönü değiştiyse eski yön izini temizle
                     if (existing.lineKey != lineKey) {
                         existing.lineKey = lineKey
-                        if (!hasApiBearing && atTerminus) {
-                            existing.lastHeading = null
-                        }
+                        existing.lastRouteCum = null
+                        existing.lastGpsBearing = null
+                        existing.lastGpsMoveMeters = 0.0
+                        existing.lastGpsMoveMs = 0L
+                        existing.moveAnchorLat = bus.lat
+                        existing.moveAnchorLng = bus.lng
+                        existing.lastHeading = null
                     }
 
-                    val movedMeters = haversineMeters(
-                        existing.anchorLat,
-                        existing.anchorLng,
+                    // 1) Mola/hareketsizlik sayacı için 16m eşikli kontrol
+                    val idleMovedMeters = haversineMeters(
+                        existing.idleAnchorLat,
+                        existing.idleAnchorLng,
                         bus.lat,
                         bus.lng
-                    )
+                    ).toDouble()
                     val bearingWokeUp = existing.lastRawBearing <= 0.5f && hasApiBearing
 
-                    if (movedMeters >= MOVE_THRESHOLD_METERS) {
-                        // Araç gerçekten yer değiştirdi -> yönü güncelle, bekleme sayacını sıfırla
-                        existing.lastHeading = if (hasApiBearing) {
-                            normalizeAngle(bus.bearing)
-                        } else {
-                            bearingDegrees(existing.anchorLat, existing.anchorLng, bus.lat, bus.lng)
-                        }
-                        existing.anchorLat = bus.lat
-                        existing.anchorLng = bus.lng
+                    if (idleMovedMeters >= IDLE_MOVE_THRESHOLD_METERS) {
+                        existing.idleAnchorLat = bus.lat
+                        existing.idleAnchorLng = bus.lng
                         existing.lastMovedMs = nowMs
                     } else if (bearingWokeUp) {
-                        // Duruyorken Kentkart 0'dan geçerli açıya geçti (kalkışa başladı)
-                        existing.lastHeading = normalizeAngle(bus.bearing)
                         existing.lastMovedMs = nowMs
-                    } else if (existing.lastHeading == null && hasApiBearing && (nowMs - existing.lastMovedMs) < idleLimitMs) {
-                        existing.lastHeading = normalizeAngle(bus.bearing)
                     }
 
-                    existing.lastRawBearing = bus.bearing
+                    // 2) Anlık sürüş yönü için 8m eşikli hassas GPS yer değiştirme ölçümü
+                    val stepMovedMeters = haversineMeters(
+                        existing.moveAnchorLat,
+                        existing.moveAnchorLng,
+                        bus.lat,
+                        bus.lng
+                    ).toDouble()
+                    var currentTickGpsBearing: Float? = null
+                    var currentTickMoveMeters = 0.0
+                    if (stepMovedMeters >= HEADING_MOVE_THRESHOLD_METERS) {
+                        if (stepMovedMeters <= MAX_VALID_GPS_JUMP_METERS) {
+                            val gpsBrg = bearingDegrees(
+                                existing.moveAnchorLat,
+                                existing.moveAnchorLng,
+                                bus.lat,
+                                bus.lng
+                            )
+                            currentTickGpsBearing = gpsBrg
+                            currentTickMoveMeters = stepMovedMeters
+                            existing.lastGpsBearing = gpsBrg
+                            existing.lastGpsMoveMeters = stepMovedMeters
+                            existing.lastGpsMoveMs = nowMs
+                        }
+                        existing.moveAnchorLat = bus.lat
+                        existing.moveAnchorLng = bus.lng
+                    }
+
+                    val freshGpsBearing = currentTickGpsBearing ?: if (
+                        existing.lastGpsBearing != null &&
+                        (nowMs - existing.lastGpsMoveMs) <= FRESH_GPS_WINDOW_MS
+                    ) existing.lastGpsBearing else null
+
+                    val freshGpsMoveMeters = if (currentTickGpsBearing != null) {
+                        currentTickMoveMeters
+                    } else if (freshGpsBearing != null) {
+                        existing.lastGpsMoveMeters
+                    } else 0.0
+
+                    // 3) Her güncellemede güzergâh segmenti + GPS + API füzyonu ile açıyı doğrula
+                    val keepHiddenAtTerminus = existing.lastHeading == null &&
+                        atTerminus &&
+                        apiBearing == null &&
+                        freshGpsBearing == null
+
+                    if (!keepHiddenAtTerminus) {
+                        val primarySnap = snapToRoute(
+                            model = model,
+                            lat = bus.lat,
+                            lng = bus.lng,
+                            stopId = bus.stopId,
+                            gpsBearing = freshGpsBearing,
+                            prevHeading = existing.lastHeading,
+                            apiBearing = apiBearing,
+                            prevCum = existing.lastRouteCum
+                        )
+                        val otherSnap = if (shouldCheckOpposite(primarySnap, freshGpsBearing, apiBearing, existing.lastHeading)) {
+                            snapToRoute(
+                                model = otherModel,
+                                lat = bus.lat,
+                                lng = bus.lng,
+                                stopId = null,
+                                gpsBearing = freshGpsBearing,
+                                prevHeading = existing.lastHeading,
+                                apiBearing = apiBearing,
+                                prevCum = null
+                            )
+                        } else null
+
+                        val resolved = resolveHeading(
+                            primarySnap = primarySnap,
+                            otherSnap = otherSnap,
+                            apiBearing = apiBearing,
+                            freshGpsBearing = freshGpsBearing,
+                            gpsMoveMeters = freshGpsMoveMeters,
+                            prevHeading = existing.lastHeading,
+                            atTerminus = atTerminus,
+                            allowRouteFallback = !atTerminus || freshGpsBearing != null || hasApiBearing
+                        )
+                        if (resolved != null) {
+                            existing.lastHeading = resolved
+                        }
+                        if (primarySnap != null && primarySnap.distMeters <= NEAR_ROUTE_METERS) {
+                            existing.lastRouteCum = primarySnap.projCumMeters
+                        }
+                    }
+
+                    existing.lastRawBearing = rawBearing
                     existing
                 }
 
                 val heading = st.lastHeading
-                if (heading != null && (nowMs - st.lastMovedMs) < idleLimitMs) {
-                    nextArrows[key] = heading
+                if (heading != null && heading.isFinite() && (nowMs - st.lastMovedMs) < idleLimitMs) {
+                    nextArrows[key] = normalizeAngle(heading)
                 }
             }
 
@@ -152,6 +334,367 @@ class BusHeadingTracker {
         activeArrowByKey = nextArrows
     }
 
+    private fun shouldCheckOpposite(
+        primarySnap: RouteSnap?,
+        freshGpsBearing: Float?,
+        apiBearing: Float?,
+        prevHeading: Float?
+    ): Boolean {
+        if (primarySnap == null) return true
+        if (freshGpsBearing != null && angleDiff(freshGpsBearing, primarySnap.bearing) > 45f) {
+            return true
+        }
+        if (freshGpsBearing == null && apiBearing != null && angleDiff(apiBearing, primarySnap.bearing) > 45f) {
+            return true
+        }
+        if (prevHeading != null && angleDiff(prevHeading, primarySnap.bearing) > 100f) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Çoklu sinyal füzyonu:
+     * - Araç güzergâh çizgisinin üstündeyse (<= 28m) yol ekseninden sapan/yan bakan
+     *   bozuk API açılarını reddedip yol yönüne (veya karşı şerit kanıtlandıysa karşı şeride) hizalar.
+     * - Gerçek GPS yer değiştirmesi virajlarda ve güzergâh dışı manevralarda en güvenilir referanstır.
+     */
+    private fun resolveHeading(
+        primarySnap: RouteSnap?,
+        otherSnap: RouteSnap?,
+        apiBearing: Float?,
+        freshGpsBearing: Float?,
+        gpsMoveMeters: Double,
+        prevHeading: Float?,
+        atTerminus: Boolean,
+        allowRouteFallback: Boolean
+    ): Float? {
+        val onPrimary = primarySnap != null && primarySnap.distMeters <= ON_ROUTE_STRICT_METERS
+        val onOther = otherSnap != null && otherSnap.distMeters <= ON_ROUTE_STRICT_METERS
+
+        if (onPrimary && primarySnap != null) {
+            val segB = primarySnap.bearing
+
+            if (freshGpsBearing != null) {
+                val diffPrimary = angleDiff(freshGpsBearing, segB)
+                if (diffPrimary <= 22f) {
+                    // Düz yolda GPS zikzağını sıfırlayıp tam yol çizgisine kilitle
+                    return segB
+                }
+                if (diffPrimary <= 48f) {
+                    // Gerçek viraj / şerit kavisinde GPS yönünü koru (API de doğruluyorsa ince açı al)
+                    if (apiBearing != null &&
+                        angleDiff(apiBearing, freshGpsBearing) <= 22f &&
+                        angleDiff(apiBearing, segB) <= 45f
+                    ) {
+                        return apiBearing
+                    }
+                    return freshGpsBearing
+                }
+
+                // Araç Kentkart'ın dir geçişi geciktiği için karşı şeritte gidiyor mu?
+                if (onOther && otherSnap != null && gpsMoveMeters >= 12.0) {
+                    val diffOther = angleDiff(freshGpsBearing, otherSnap.bearing)
+                    if (diffOther <= 25f) {
+                        return otherSnap.bearing
+                    }
+                    if (diffOther <= 48f) {
+                        return freshGpsBearing
+                    }
+                }
+
+                // Gerçekten yan sokağa / garaja dönüş (>= 22m net yer değiştirme)
+                if (gpsMoveMeters >= 22.0) {
+                    return freshGpsBearing
+                }
+
+                // Kısa GPS sıçraması / durağa yanaşma: mevcut yol yönünü koru
+                if (prevHeading != null && onOther && otherSnap != null &&
+                    angleDiff(prevHeading, otherSnap.bearing) <= 25f
+                ) {
+                    return otherSnap.bearing
+                }
+                return segB
+            }
+
+            // Araç durakta veya yavaş (henüz taze GPS hareketi yok):
+            // 1) Daha önce karşı şeritte gittiği gözlemlendiyse yönünü bozma
+            if (prevHeading != null && onOther && otherSnap != null &&
+                angleDiff(prevHeading, otherSnap.bearing) <= 25f &&
+                angleDiff(prevHeading, segB) > 100f
+            ) {
+                return otherSnap.bearing
+            }
+
+            // 2) API açısı kendi yönümüzle uyumluysa yol çizgisine temiz hizala
+            if (apiBearing != null && angleDiff(apiBearing, segB) <= 30f) {
+                return if (primarySnap.distMeters <= 18.0) segB else apiBearing
+            }
+
+            // 3) Kentkart'ın dir geçişi geciktiyse (ör. son durakta/karşı şeritte dönmüş araç):
+            //    API açısı tam karşı yön çizgisiyle (<= 20°) örtüşüyorsa karşı şerit yönünü kullan
+            if (apiBearing != null && onOther && otherSnap != null &&
+                angleDiff(apiBearing, otherSnap.bearing) <= 20f &&
+                angleDiff(otherSnap.bearing, segB) >= 120f
+            ) {
+                return otherSnap.bearing
+            }
+
+            // 4) API açısı 0 veya yoldan/binalara doğru sapmışsa (ör. 55. Sokak'ta kuzeye bakan ok):
+            //    KESİN OLARAK güzergâh segment yönüne (bir sonraki durağa doğru) düzelt!
+            return if (allowRouteFallback) segB else prevHeading
+        }
+
+        // Araç güzergâh çizgisinin dışındaysa (> 28m: kavşak, sapma, tali yol veya eksik çizgi)
+        if (freshGpsBearing != null) {
+            if (onOther && otherSnap != null && angleDiff(freshGpsBearing, otherSnap.bearing) <= 22f) {
+                return otherSnap.bearing
+            }
+            if (apiBearing != null && angleDiff(apiBearing, freshGpsBearing) <= 35f) {
+                return apiBearing
+            }
+            return freshGpsBearing
+        }
+
+        if (primarySnap != null && primarySnap.distMeters <= NEAR_ROUTE_METERS) {
+            if (apiBearing != null && angleDiff(apiBearing, primarySnap.bearing) <= 50f) {
+                return apiBearing
+            }
+            if (prevHeading != null && angleDiff(prevHeading, primarySnap.bearing) <= 50f) {
+                return prevHeading
+            }
+            if (!atTerminus) {
+                return primarySnap.bearing
+            }
+        }
+
+        if (prevHeading != null) return prevHeading
+        if (apiBearing != null) return apiBearing
+        return if (!atTerminus) primarySnap?.bearing else null
+    }
+
+    private fun getOrBuildPolylineModel(lineKey: String, lineData: LineDirectionData?): PolylineModel? {
+        if (lineData == null || lineData.points.size < 2) return null
+        val rawPts = lineData.points
+        val first = rawPts.first()
+        val last = rawPts.last()
+        val sig = (rawPts.size.toLong() shl 32) xor
+            (lineData.stops.size.toLong() shl 16) xor
+            first.lat.toBits() xor
+            last.lng.toBits()
+
+        val cached = polylineCache[lineKey]
+        if (cached != null && cached.signature == sig) return cached
+
+        // Bazı hatlarda (ör. Ç14 gidiş) Kentkart pointList'i sondan başa verebiliyor;
+        // durak sırasına göre artan/azalan kontrolüyle otomatik ileri yöne çevir.
+        val orientedPts = if (isPolylineReversed(rawPts, lineData)) rawPts.asReversed() else rawPts
+
+        val cum = DoubleArray(orientedPts.size)
+        var acc = 0.0
+        for (i in 0 until orientedPts.lastIndex) {
+            acc += haversineMeters(
+                orientedPts[i].lat,
+                orientedPts[i].lng,
+                orientedPts[i + 1].lat,
+                orientedPts[i + 1].lng
+            ).toDouble()
+            cum[i + 1] = acc
+        }
+
+        val stopAnchors = HashMap<String, StopAnchor>(lineData.stops.size)
+        for (s in lineData.stops) {
+            if (s.id.isBlank()) continue
+            var bestD = Double.MAX_VALUE
+            var bestCum = -1.0
+            for (i in 0 until orientedPts.lastIndex) {
+                val segLen = cum[i + 1] - cum[i]
+                if (segLen < MIN_SEGMENT_METERS) continue
+                val proj = projectPointToSegment(
+                    s.lat, s.lng,
+                    orientedPts[i].lat, orientedPts[i].lng,
+                    orientedPts[i + 1].lat, orientedPts[i + 1].lng
+                )
+                if (proj.distMeters < bestD) {
+                    bestD = proj.distMeters
+                    bestCum = cum[i] + proj.t * segLen
+                }
+            }
+            if (bestD <= POLYLINE_SNAP_MAX_METERS && bestCum >= 0.0) {
+                stopAnchors[s.id] = StopAnchor(bestCum, s.lat, s.lng)
+            }
+        }
+
+        return PolylineModel(sig, orientedPts, cum, stopAnchors).also {
+            polylineCache[lineKey] = it
+        }
+    }
+
+    private fun isPolylineReversed(pts: List<LatLngPoint>, lineData: LineDirectionData): Boolean {
+        val stops = lineData.stops
+        if (stops.size < 2 || pts.size < 2) return false
+        var prevIdx = -1
+        var inc = 0
+        var dec = 0
+        for (s in stops) {
+            var bestIdx = 0
+            var bestD = Int.MAX_VALUE
+            for (i in pts.indices) {
+                val d = haversineMeters(s.lat, s.lng, pts[i].lat, pts[i].lng)
+                if (d < bestD) {
+                    bestD = d
+                    bestIdx = i
+                }
+            }
+            if (prevIdx >= 0) {
+                if (bestIdx >= prevIdx) inc++ else dec++
+            }
+            prevIdx = bestIdx
+        }
+        return dec > inc
+    }
+
+    private data class SegProj(val distMeters: Double, val t: Double)
+
+    private fun projectPointToSegment(
+        lat: Double,
+        lng: Double,
+        aLat: Double,
+        aLng: Double,
+        bLat: Double,
+        bLng: Double
+    ): SegProj {
+        val mLat = 111_320.0
+        val mLng = 111_320.0 * cos(Math.toRadians(lat))
+        val ax = (aLng - lng) * mLng
+        val ay = (aLat - lat) * mLat
+        val bx = (bLng - lng) * mLng
+        val by = (bLat - lat) * mLat
+        val vx = bx - ax
+        val vy = by - ay
+        val len2 = vx * vx + vy * vy
+        if (len2 < 1e-6) {
+            return SegProj(hypot(ax, ay), 0.0)
+        }
+        val t = (-(ax * vx + ay * vy) / len2).coerceIn(0.0, 1.0)
+        val px = ax + t * vx
+        val py = ay + t * vy
+        return SegProj(hypot(px, py), t)
+    }
+
+    private fun segmentTangentBearing(
+        pts: List<LatLngPoint>,
+        cum: DoubleArray,
+        segIdx: Int,
+        t: Double
+    ): Float {
+        val segLen = cum[segIdx + 1] - cum[segIdx]
+        if (segLen >= 15.0) {
+            return bearingDegrees(
+                pts[segIdx].lat, pts[segIdx].lng,
+                pts[segIdx + 1].lat, pts[segIdx + 1].lng
+            )
+        }
+        val startLat = pts[segIdx].lat + t * (pts[segIdx + 1].lat - pts[segIdx].lat)
+        val startLng = pts[segIdx].lng + t * (pts[segIdx + 1].lng - pts[segIdx].lng)
+        var j = segIdx + 1
+        while (j < pts.lastIndex &&
+            haversineMeters(startLat, startLng, pts[j].lat, pts[j].lng) < SHORT_SEGMENT_LOOKAHEAD_METERS
+        ) {
+            j++
+        }
+        if (haversineMeters(startLat, startLng, pts[j].lat, pts[j].lng) >= 4) {
+            return bearingDegrees(startLat, startLng, pts[j].lat, pts[j].lng)
+        }
+        var k = segIdx
+        while (k > 0 &&
+            haversineMeters(pts[k].lat, pts[k].lng, startLat, startLng) < SHORT_SEGMENT_LOOKAHEAD_METERS
+        ) {
+            k--
+        }
+        if (haversineMeters(pts[k].lat, pts[k].lng, startLat, startLng) >= 4) {
+            return bearingDegrees(pts[k].lat, pts[k].lng, startLat, startLng)
+        }
+        return bearingDegrees(
+            pts[segIdx].lat, pts[segIdx].lng,
+            pts[segIdx + 1].lat, pts[segIdx + 1].lng
+        )
+    }
+
+    private fun snapToRoute(
+        model: PolylineModel?,
+        lat: Double,
+        lng: Double,
+        stopId: String?,
+        gpsBearing: Float?,
+        prevHeading: Float?,
+        apiBearing: Float?,
+        prevCum: Double?
+    ): RouteSnap? {
+        if (model == null) return null
+        val pts = model.points
+        val cum = model.cumMeters
+
+        var minDist = Double.MAX_VALUE
+        val candidates = ArrayList<RouteSnap>(6)
+        for (i in 0 until pts.lastIndex) {
+            val segLen = cum[i + 1] - cum[i]
+            if (segLen < MIN_SEGMENT_METERS) continue
+            val proj = projectPointToSegment(
+                lat, lng,
+                pts[i].lat, pts[i].lng,
+                pts[i + 1].lat, pts[i + 1].lng
+            )
+            if (proj.distMeters <= POLYLINE_SNAP_MAX_METERS) {
+                if (proj.distMeters < minDist) minDist = proj.distMeters
+                val brg = segmentTangentBearing(pts, cum, i, proj.t)
+                candidates.add(RouteSnap(brg, proj.distMeters, cum[i] + proj.t * segLen))
+            }
+        }
+        if (candidates.isEmpty()) return null
+
+        // Durak kodu yalnızca araç o durağa gerçekten yakınsa (<= 350m) referans alınır
+        val stopAnchor = if (!stopId.isNullOrBlank()) {
+            model.stopAnchors[stopId]?.takeIf {
+                haversineMeters(lat, lng, it.lat, it.lng) <= STOP_ANCHOR_MAX_BUS_DIST_METERS
+            }
+        } else null
+
+        val maxAcceptableDist = minDist + CANDIDATE_TIE_MARGIN_METERS
+        var best: RouteSnap? = null
+        var bestScore = Double.MAX_VALUE
+
+        for (c in candidates) {
+            if (c.distMeters > maxAcceptableDist) continue
+            var score = c.distMeters
+
+            if (prevCum != null) {
+                val delta = c.projCumMeters - prevCum
+                if (delta in -30.0..900.0) {
+                    score -= 10.0
+                } else if (abs(delta) > 1200.0) {
+                    score += 25.0
+                }
+            }
+
+            if (stopAnchor != null) {
+                score += min(abs(c.projCumMeters - stopAnchor.cumMeters), 800.0) * 0.035
+            }
+
+            when {
+                gpsBearing != null -> score += (angleDiff(c.bearing, gpsBearing) / 180.0) * 65.0
+                prevHeading != null -> score += (angleDiff(c.bearing, prevHeading) / 180.0) * 32.0
+                apiBearing != null -> score += (angleDiff(c.bearing, apiBearing) / 180.0) * 24.0
+            }
+
+            if (score < bestScore) {
+                bestScore = score
+                best = c
+            }
+        }
+        return best
+    }
+
     private fun isNearTerminus(bus: LiveBus, lineData: LineDirectionData?): Boolean {
         val stops = lineData?.stops ?: return false
         if (stops.isEmpty()) return false
@@ -163,62 +706,9 @@ class BusHeadingTracker {
         return haversineMeters(bus.lat, bus.lng, last.lat, last.lng) <= TERMINUS_RADIUS_METERS
     }
 
-    private fun inferRouteHeading(lineData: LineDirectionData?, lat: Double, lng: Double): Float? {
-        if (lineData == null) return null
-        val pts = lineData.points
-        if (pts.size >= 2) {
-            var bestIdx = -1
-            var bestDist = POLYLINE_SNAP_MAX_METERS
-            for (i in pts.indices) {
-                val d = haversineMeters(lat, lng, pts[i].lat, pts[i].lng)
-                if (d < bestDist) {
-                    bestDist = d
-                    bestIdx = i
-                }
-            }
-            if (bestIdx >= 0) {
-                var aheadIdx = bestIdx + 1
-                while (aheadIdx < pts.size &&
-                    haversineMeters(pts[bestIdx].lat, pts[bestIdx].lng, pts[aheadIdx].lat, pts[aheadIdx].lng) < POLYLINE_LOOKAHEAD_METERS
-                ) {
-                    aheadIdx++
-                }
-                if (aheadIdx < pts.size) {
-                    return bearingDegrees(pts[bestIdx].lat, pts[bestIdx].lng, pts[aheadIdx].lat, pts[aheadIdx].lng)
-                }
-                var backIdx = bestIdx - 1
-                while (backIdx >= 0 &&
-                    haversineMeters(pts[backIdx].lat, pts[backIdx].lng, pts[bestIdx].lat, pts[bestIdx].lng) < POLYLINE_LOOKAHEAD_METERS
-                ) {
-                    backIdx--
-                }
-                if (backIdx >= 0) {
-                    return bearingDegrees(pts[backIdx].lat, pts[backIdx].lng, pts[bestIdx].lat, pts[bestIdx].lng)
-                }
-            }
-        }
-
-        val stops = lineData.stops
-        if (stops.size >= 2) {
-            var bestIdx = -1
-            var bestDist = POLYLINE_SNAP_MAX_METERS
-            for (i in stops.indices) {
-                val d = haversineMeters(lat, lng, stops[i].lat, stops[i].lng)
-                if (d < bestDist) {
-                    bestDist = d
-                    bestIdx = i
-                }
-            }
-            if (bestIdx in 0 until stops.lastIndex) {
-                return bearingDegrees(
-                    stops[bestIdx].lat,
-                    stops[bestIdx].lng,
-                    stops[bestIdx + 1].lat,
-                    stops[bestIdx + 1].lng
-                )
-            }
-        }
-        return null
+    private fun angleDiff(a: Float, b: Float): Float {
+        val d = abs(normalizeAngle(a) - normalizeAngle(b))
+        return if (d > 180f) 360f - d else d
     }
 
     private fun normalizeAngle(deg: Float): Float {

@@ -22,6 +22,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -58,11 +59,14 @@ data class DisplayBusState(
 /**
  * Çanakkale Garajı (40°08'42.03"N 26°25'28.30"E) ve Kepez Belediyesi Garajı'ndaki
  * (40°05'38.47"N 26°23'21.62"E) araçları `GRJ` etiketiyle haritada ve aramada tutar:
- * - Günün her saati (05:00–04:59): Yalnızca GERÇEK GPS'i kendi garaj sahasına girip 90 sn park eden
- *   veya garaj içinde tableti kapatan araçlar (aktif güzergâhtan geçen Ç14, 11K, 11K-E hariç)
- *   son garaj konumunda `GRJ` olur. Gündüz son durak molaları asla yanlışlıkla garaja düşmez.
- * - Gece 22:00–05:00 arası: Gün içinde çalışıp en az 50 dakikadır tamamen çevrimdışı olan araçlar
- *   mesaisini bitirdiği kesinleştiği için garajda `GRJ` olarak görünür.
+ * - Günün her saati (05:00–04:59): Gerçek GPS'i kendi garaj sahasına girip park eden
+ *   (merkezde 35 sn, çeperde 90 sn) veya garaj içinde tableti kapatan araçlar `GRJ` olur.
+ * - Gündüz/akşam 05:00–22:00 arası: Gün içinde çalışıp en az 1 saat 30 dakikadır (90 dk)
+ *   tamamen çevrimdışı olan araçlar garaja çekilmiş kabul edilerek `GRJ` olur.
+ * - Gece 22:00–05:00 arası: Gün içinde çalışıp en az 50 dakikadır tamamen çevrimdışı olan
+ *   araçlar mesaisini bitirdiği için `GRJ` olarak görünür.
+ * - Çanakkale Garajı'ndaki araçlarda garaj içi son konumdan bağımsız olarak ÖHO araçları
+ *   garajın SOL (İskele / Batı) tarafına, Çanakkale Belediyesi araçları SAĞ (Doğu) tarafına dizilir.
  * - Araç tekrar herhangi bir hatta canlı sefere çıkınca `GRJ` anında kalkar; sabah 05:00'te yeni gün başlar.
  */
 object GarageRepository {
@@ -73,17 +77,21 @@ object GarageRepository {
     const val GARAGE_RADIUS_METERS = 135
 
     // Kepez Belediyesi Garajı: 40°05'38.47"N 26°23'21.62"E (yalnızca KPZ BLD araçları için)
+    // 80 m yarıçapı garaj sahasını kapsar, 95.7 m mesafedeki KEPEZ TOKİ son durağını dışarıda bırakır.
     const val KEPEZ_GARAGE_LAT = 40.0940194
     const val KEPEZ_GARAGE_LNG = 26.3893389
-    const val KEPEZ_GARAGE_RADIUS_METERS = 120
+    const val KEPEZ_GARAGE_RADIUS_METERS = 80
 
     private const val SERVICE_DAY_CUTOFF_HOURS = 5
-    private const val GARAGE_DWELL_MS = 90_000L                     // 90 sn garaj içinde hareketsiz kalınca GRJ olur
+    private const val GARAGE_CORE_RADIUS_METERS = 55                // Garaj merkez sahası (35 sn hareketsiz -> GRJ)
+    private const val GARAGE_CORE_DWELL_MS = 35_000L
+    private const val GARAGE_DWELL_MS = 90_000L                     // Dış garaj çeperi (90 sn hareketsiz -> GRJ)
     private const val GARAGE_STATIONARY_MOVE_METERS = 25
     private const val ACTIVE_ROUTE_ROAD_GUARD_METERS = 35
     private const val NIGHT_OFFLINE_START_MIN = 22 * 60             // 22:00 TRT
     private const val NIGHT_OFFLINE_END_MIN = 5 * 60                // 05:00 TRT
-    private const val NIGHT_OFFLINE_TO_GARAGE_MS = 50 * 60 * 1000L  // Gece 22:00-05:00 arası ≥ 50 dk çevrimdışı -> garajda say
+    private const val DAY_OFFLINE_TO_GARAGE_MS = 90 * 60 * 1000L    // 05:00-22:00 arası ≥ 1 sa 30 dk çevrimdışı -> GRJ
+    private const val NIGHT_OFFLINE_TO_GARAGE_MS = 50 * 60 * 1000L  // 22:00-05:00 arası ≥ 50 dk çevrimdışı -> GRJ
     private const val REMOTE_SYNC_COOLDOWN_MS = 3 * 60 * 1000L      // 3 dk
     private const val LOCAL_FILE_PREFIX = "garage_state_"
 
@@ -94,6 +102,7 @@ object GarageRepository {
         val workedLines: LinkedHashSet<String> = LinkedHashSet(),
         var lastLine: String = "",
         var rawDosya: String = "",
+        var dosyaConfirmed: Boolean = false,
         var lastSeenMs: Long = 0L,
         var lastSeenAt: String = "",
         var lastStopName: String = "",
@@ -118,6 +127,9 @@ object GarageRepository {
     @Volatile
     private var detailByKey: Map<String, GarageBusDetail> = emptyMap()
 
+    @Volatile
+    private var physicallyInGaragePlates: Set<String> = emptySet()
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -129,10 +141,21 @@ object GarageRepository {
 
     fun getDetailByKey(stableKey: String): GarageBusDetail? = detailByKey[stableKey]
 
+    fun isPhysicallyInGarage(plate: String): Boolean {
+        val norm = normalizeTr(plate)
+        return norm.isNotEmpty() && norm in physicallyInGaragePlates
+    }
+
     fun isKepezBelediyePlate(plate: String): Boolean {
         val info = FleetRepository.lookup(plate) ?: return false
         return info.badge.contains("KPZ", ignoreCase = true) ||
             info.operator.contains("Kepez", ignoreCase = true)
+    }
+
+    fun isBelediyePlate(plate: String): Boolean {
+        val info = FleetRepository.lookup(plate) ?: return false
+        return info.badge.contains("BLD", ignoreCase = true) ||
+            info.operator.contains("Belediye", ignoreCase = true)
     }
 
     private fun garageTargetFor(plate: String): Triple<Double, Double, Int> =
@@ -147,11 +170,12 @@ object GarageRepository {
 
     /**
      * Bulut toplayıcısından (`history/garage.json`, yoksa günün `history/YYYY-MM-DD.json`)
-     * gün içinde çalışmış araçları ve garaj girişlerini günün her saati indirip birleştirir.
+     * gün içinde çalışmış araçları, garaj girişlerini ve kesinleşmiş günlük dosya kilitlerini indirip birleştirir.
      */
     suspend fun syncRemoteIfNeeded(
         context: Context,
         timetableDb: TimetableDatabase?,
+        dosyaEstimator: DosyaEstimator? = null,
         force: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
@@ -171,6 +195,7 @@ object GarageRepository {
 
         val serviceDate = currentServiceDateKey(nowMs)
         var changed = false
+        val seededLocks = LinkedHashMap<Pair<String, String>, String>()
 
         // 1) Öncelik: 7/24 toplayıcının ürettiği history/garage.json
         val garageBody = httpGetText("$baseUrl/garage.json?t=$nowMs")
@@ -185,6 +210,12 @@ object GarageRepository {
                             for (i in 0 until arr.length()) {
                                 val o = arr.optJSONObject(i) ?: continue
                                 mergeRemoteVehicleLocked(o, nowMs)
+                                val p = TripHistoryRepository.cleanPlate(o.optString("plate"))
+                                val ll = o.optString("lastLine").trim()
+                                val ds = o.optString("dosya").trim()
+                                if (p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty()) {
+                                    seededLocks[p to ll] = ds
+                                }
                             }
                             saveLocalLocked(appCtx, serviceDate)
                         }
@@ -234,8 +265,15 @@ object GarageRepository {
                             rec.workedLines.add(e.line)
                             if (rec.lastLine.isBlank()) rec.lastLine = e.line
                             val solvedLabel = uniqueDosyas[e.plate to e.normalizedLine]
-                            if (rec.rawDosya.isBlank()) {
-                                rec.rawDosya = e.dosya.ifBlank { extractRawDosyaFromLabel(solvedLabel) }
+                            val solvedRaw = e.dosya.ifBlank { extractRawDosyaFromLabel(solvedLabel) }
+                            if (solvedRaw.isNotEmpty()) {
+                                seededLocks[e.plate to e.line] = solvedRaw
+                            }
+                            val matchesLastLine = rec.lastLine.isBlank() ||
+                                normalizeTr(rec.lastLine) == e.normalizedLine
+                            if (solvedRaw.isNotEmpty() && matchesLastLine && (rec.rawDosya.isBlank() || !rec.dosyaConfirmed)) {
+                                rec.rawDosya = solvedRaw
+                                rec.dosyaConfirmed = true
                             }
                             val estEndMs = estimateTripFinishEpochMs(serviceDate, e.startTime, nowMs)
                             if (estEndMs > rec.lastSeenMs) {
@@ -249,6 +287,12 @@ object GarageRepository {
                     }
                     changed = true
                 }
+            }
+        }
+
+        if (dosyaEstimator != null && seededLocks.isNotEmpty()) {
+            if (dosyaEstimator.seedRemoteDailyLocks(seededLocks)) {
+                changed = true
             }
         }
 
@@ -288,17 +332,51 @@ object GarageRepository {
                     MutableRecord(plate = cleanPlate)
                 }
                 rec.plate = cleanPlate
+                val (targetGarageLat, targetGarageLng, targetRadius) = garageTargetFor(cleanPlate)
+                val distToGarage = haversineMeters(bus.lat, bus.lng, targetGarageLat, targetGarageLng)
+                // Kentkart park hâlindeki araçlarda bearing'i sıfırlamayıp son yönü (örn. 196.8°) tutabildiği için
+                // hareket kontrolü bearing yerine gerçek GPS yer değiştirmesine (anchorMoved < 25m) dayanır.
+                // Yol korumasını yalnızca dış çeperde (> 55m) uygula; merkez garaj sahasında (<= 55m) park eden
+                // ÇT2/ÇT1 araçları (örn. 23.9m içerideki 17 FD 065) yan yoldan etkilenmeden GRJ olur.
+                val blockedOnOuterRoad = distToGarage > GARAGE_CORE_RADIUS_METERS &&
+                    isOnOwnRouteRoad(snapshot, bus)
+                val inGarageZone = distToGarage <= targetRadius && !blockedOnOuterRoad
+                val requiredDwellMs = if (distToGarage <= GARAGE_CORE_RADIUS_METERS) {
+                    GARAGE_CORE_DWELL_MS
+                } else {
+                    GARAGE_DWELL_MS
+                }
+
+                val lineChanged = bus.line.isNotBlank() &&
+                    rec.lastLine.isNotBlank() &&
+                    normalizeTr(rec.lastLine) != normalizeTr(bus.line)
                 if (bus.line.isNotBlank()) {
                     if (rec.workedLines.add(bus.line)) stateMutated = true
                     if (rec.lastLine != bus.line) {
                         rec.lastLine = bus.line
+                        if (lineChanged) {
+                            rec.dosyaConfirmed = false
+                            if (!inGarageZone) rec.rawDosya = ""
+                        }
                         stateMutated = true
                     }
                 }
-                val estDosya = dosyaEstimator.getEstimate(bus)?.dosya?.trim().orEmpty()
-                if (estDosya.isNotEmpty() && rec.rawDosya != estDosya) {
-                    rec.rawDosya = estDosya
-                    stateMutated = true
+
+                // Garaj sahasına girmiş / park etmiş araçta dosya numarasını DONDUR!
+                // Böylece sefer bitince garajda boştaki başka bir dosyaya (örn. İlave -> 1. dosya) kaymaz.
+                val est = dosyaEstimator.getEstimate(bus)
+                val estDosya = est?.dosya?.trim().orEmpty()
+                if (est != null && estDosya.isNotEmpty()) {
+                    val canUpdateDosya = if (inGarageZone || rec.inGaragePhysically) {
+                        rec.rawDosya.isBlank() && est.isConfirmed
+                    } else {
+                        est.isConfirmed || !rec.dosyaConfirmed
+                    }
+                    if (canUpdateDosya && (rec.rawDosya != estDosya || (est.isConfirmed && !rec.dosyaConfirmed))) {
+                        rec.rawDosya = estDosya
+                        if (est.isConfirmed) rec.dosyaConfirmed = true
+                        stateMutated = true
+                    }
                 }
                 if (bus.ac) rec.ac = true
                 if (bus.bike) rec.bike = true
@@ -306,10 +384,7 @@ object GarageRepository {
                 rec.lastSeenMs = nowMs
                 rec.lastSeenAt = nowClock
 
-                val (targetGarageLat, targetGarageLng, targetRadius) = garageTargetFor(cleanPlate)
-                val distToGarage = haversineMeters(bus.lat, bus.lng, targetGarageLat, targetGarageLng)
-                val passingOnOwnRoute = bus.bearing > 0.5f && isOnOwnRouteRoad(snapshot, bus)
-                if (distToGarage <= targetRadius && !passingOnOwnRoute) {
+                if (inGarageZone) {
                     // Garaj sahasında: hemen GRJ yapma — geçip giden Ç14 vb. araçları elemek için
                     // aynı yerde 90 sn hareketsiz kalmasını (veya garaj içinde tableti kapatmasını) bekle!
                     if (rec.inGaragePhysically) {
@@ -328,7 +403,7 @@ object GarageRepository {
                             rec.pendingGarageLat = bus.lat
                             rec.pendingGarageLng = bus.lng
                         }
-                        if ((nowMs - rec.pendingGarageSinceMs) >= GARAGE_DWELL_MS) {
+                        if ((nowMs - rec.pendingGarageSinceMs) >= requiredDwellMs) {
                             rec.inGaragePhysically = true
                             rec.hasExactGarageGps = true
                             rec.garageLat = bus.lat
@@ -337,7 +412,7 @@ object GarageRepository {
                             suppressedLivePlates.add(normPlate)
                             stateMutated = true
                         } else {
-                            // Henüz 90 sn dolmadı (geçiş olabilir) -> aktif hat yuvarlağını koru
+                            // Henüz hareketsiz bekleme süresi dolmadı (geçiş olabilir) -> aktif hat yuvarlağını koru
                             activeOutsidePlates.add(normPlate)
                         }
                     }
@@ -373,39 +448,52 @@ object GarageRepository {
                 }
             }
 
+            physicallyInGaragePlates = records.entries
+                .filter { it.value.inGaragePhysically && it.key !in activeOutsidePlates }
+                .map { it.key }
+                .toHashSet()
+
             if (stateMutated || (nowMs - lastDiskSaveMs) > 60_000L) {
                 saveLocalLocked(appCtx, serviceDate)
                 lastDiskSaveMs = nowMs
             }
 
-            // 2) Gündüz yalnızca gerçek GPS ile garajda park edenler; gece 22:00-05:00 arası ayrıca
-            //    en az 50 dk çevrimdışı kalan (mesaisini bitirdiği kesinleşen) araçlar GRJ olarak listelenir
+            // 2) Gerçek GPS ile garajda park edenler + 05:00-22:00 arası >= 1 sa 30 dk,
+            //    22:00-05:00 arası >= 50 dk tamamen çevrimdışı olan araçlar GRJ olarak listelenir
             val nowTrMin = currentTrMinutes(nowMs)
             val inNightOfflineWindow = nowTrMin >= NIGHT_OFFLINE_START_MIN || nowTrMin < NIGHT_OFFLINE_END_MIN
+            val offlineLimitMs = if (inNightOfflineWindow) NIGHT_OFFLINE_TO_GARAGE_MS else DAY_OFFLINE_TO_GARAGE_MS
             val eligible = ArrayList<Pair<String, MutableRecord>>()
             for ((normPlate, rec) in records) {
                 if (normPlate in activeOutsidePlates) continue
                 val isPhysical = rec.inGaragePhysically || rec.hasExactGarageGps
-                val isNightOffline = inNightOfflineWindow &&
-                    rec.lastSeenMs > 0L &&
-                    (nowMs - rec.lastSeenMs) >= NIGHT_OFFLINE_TO_GARAGE_MS
-                if (isPhysical || isNightOffline) {
+                val isOfflineLongEnough = rec.lastSeenMs > 0L && (nowMs - rec.lastSeenMs) >= offlineLimitMs
+                if (isPhysical || isOfflineLongEnough) {
                     eligible.add(normPlate to rec)
                 }
             }
             // Deterministik yerleşim için plakaya göre sırala
             eligible.sortBy { it.first }
 
-            var canakkaleSlot = 0
+            var canakkaleOhoSlot = 0
+            var canakkaleBldSlot = 0
             var kepezSlot = 0
             for ((_, rec) in eligible) {
                 val isKepez = isKepezBelediyePlate(rec.plate)
-                val (posLat, posLng) = if (rec.hasExactGarageGps) {
-                    rec.garageLat to rec.garageLng
-                } else if (isKepez) {
-                    computeGarageSlotCoords(kepezSlot++, KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG)
-                } else {
-                    computeGarageSlotCoords(canakkaleSlot++, GARAGE_LAT, GARAGE_LNG)
+                val (posLat, posLng) = when {
+                    isKepez -> if (rec.hasExactGarageGps) {
+                        rec.garageLat to rec.garageLng
+                    } else {
+                        computeGarageSlotCoords(kepezSlot++, KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG)
+                    }
+                    isBelediyePlate(rec.plate) -> {
+                        // Çanakkale Belediyesi araçları: son garaj içi konumdan bağımsız SAĞ (Doğu) bölüm
+                        computeCanakkaleSideSlotCoords(canakkaleBldSlot++, isRightBelediyeSide = true)
+                    }
+                    else -> {
+                        // ÖHO araçları: son garaj içi konumdan bağımsız SOL (İskele / Batı) bölüm
+                        computeCanakkaleSideSlotCoords(canakkaleOhoSlot++, isRightBelediyeSide = false)
+                    }
                 }
                 val dosyaLabel = TripHistoryRepository.formatDosyaLabel(rec.rawDosya)
                 val gName = garageLabelFor(rec.plate)
@@ -496,8 +584,181 @@ object GarageRepository {
         return false
     }
 
+    // Çanakkale Garajı uydu/OSM sınırlarına birebir oturmuş ÖHO (kırmızı çizgi solu, İskele yönü)
+    // ve Belediye (kırmızı çizgi sağı) poligonları — (dx Doğu+, dy Kuzey+) metre cinsinden GARAGE_LAT/LNG referanslı.
+    // Yollardan (Emek Cad., Ahi Evren Cad.) ve güneydeki garaj dışı gri kamyonet sahasından kesin ayrılmıştır.
+    private val OHO_GARAGE_POLYGON: List<Pair<Double, Double>> = listOf(
+        -66.0 to 77.0,
+        -37.0 to 54.0,
+        -41.0 to 44.0,
+        -35.0 to 31.0,
+        -31.0 to 18.0,
+        -34.0 to 6.0,
+        -41.0 to -1.0,
+        -61.0 to 13.0,
+        -88.0 to 36.0
+    )
+
+    private val BLD_GARAGE_POLYGON: List<Pair<Double, Double>> = listOf(
+        -28.0 to 50.0,
+        5.0 to 19.0,
+        2.0 to 4.0,
+        -8.0 to -12.0,
+        -24.0 to -36.0,
+        -47.0 to -37.0,
+        -34.0 to -10.0,
+        -27.0 to 5.0,
+        -24.0 to 18.0,
+        -28.0 to 32.0,
+        -34.0 to 43.0
+    )
+
+    private val canakkaleOhoSlots: List<Pair<Double, Double>> by lazy {
+        buildOrganicPolygonSlots(OHO_GARAGE_POLYGON, maxCount = 80, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
+    }
+
+    private val canakkaleBldSlots: List<Pair<Double, Double>> by lazy {
+        buildOrganicPolygonSlots(BLD_GARAGE_POLYGON, maxCount = 60, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
+    }
+
     /**
-     * Garaj GPS'i olmadan (son durakta tableti kapatıp garaja giden) araçları
+     * Çanakkale Garajı'ndaki araçları gerçek garaj şeklinin içine (yapay dikdörtgen oluşturmadan,
+     * yollara ve garaj dışı gri alana asla taşmadan) doğal dolumla (en uzak nokta örneklemesi) yerleştirir:
+     * - ÖHO araçları (`isRightBelediyeSide = false`): kırmızı ayırıcının SOLU (İskele / kuzeybatı bölümü)
+     * - Belediye araçları (`isRightBelediyeSide = true`): kırmızı ayırıcının SAĞI (güneydoğu bölümü)
+     */
+    private fun computeCanakkaleSideSlotCoords(
+        slotIndex: Int,
+        isRightBelediyeSide: Boolean
+    ): Pair<Double, Double> {
+        val slots = if (isRightBelediyeSide) canakkaleBldSlots else canakkaleOhoSlots
+        if (slots.isEmpty()) return GARAGE_LAT to GARAGE_LNG
+        return slots[slotIndex % slots.size]
+    }
+
+    private fun buildOrganicPolygonSlots(
+        polygon: List<Pair<Double, Double>>,
+        maxCount: Int,
+        edgeMarginMeters: Double,
+        gridStepMeters: Double
+    ): List<Pair<Double, Double>> {
+        var minX = Double.MAX_VALUE
+        var maxX = -Double.MAX_VALUE
+        var minY = Double.MAX_VALUE
+        var maxY = -Double.MAX_VALUE
+        for ((x, y) in polygon) {
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+        }
+
+        val candidates = ArrayList<Pair<Double, Double>>(512)
+        var idx = 0
+        var y = minY + edgeMarginMeters
+        while (y <= maxY - edgeMarginMeters) {
+            var x = minX + edgeMarginMeters
+            while (x <= maxX - edgeMarginMeters) {
+                // Katı yatay/dikey çizgi hissini kıran küçük deterministik kaydırma (±0.7m)
+                val jx = (((idx * 73) % 100) / 100.0 - 0.5) * 1.4
+                val jy = (((idx * 137) % 100) / 100.0 - 0.5) * 1.4
+                val px = x + jx
+                val py = y + jy
+                if (isPointInPolygon(px, py, polygon) &&
+                    distanceToPolygonEdges(px, py, polygon) >= edgeMarginMeters
+                ) {
+                    candidates.add(px to py)
+                }
+                idx++
+                x += gridStepMeters
+            }
+            y += gridStepMeters
+        }
+
+        if (candidates.isEmpty()) return emptyList()
+
+        // İlk nokta: sınır duvarlarından en derin iç nokta; sonraki her nokta mevcutlara en uzak iç nokta
+        var firstIdx = 0
+        var bestClearance = -1.0
+        for (i in candidates.indices) {
+            val c = distanceToPolygonEdges(candidates[i].first, candidates[i].second, polygon)
+            if (c > bestClearance) {
+                bestClearance = c
+                firstIdx = i
+            }
+        }
+
+        val chosen = ArrayList<Pair<Double, Double>>(maxCount.coerceAtMost(candidates.size))
+        val first = candidates[firstIdx]
+        chosen.add(first)
+
+        val minDistSq = DoubleArray(candidates.size) { i ->
+            val dx = candidates[i].first - first.first
+            val dy = candidates[i].second - first.second
+            dx * dx + dy * dy
+        }
+
+        while (chosen.size < maxCount && chosen.size < candidates.size) {
+            var farthestIdx = 0
+            var farthestDistSq = -1.0
+            for (i in minDistSq.indices) {
+                if (minDistSq[i] > farthestDistSq) {
+                    farthestDistSq = minDistSq[i]
+                    farthestIdx = i
+                }
+            }
+            if (farthestDistSq <= 0.0) break
+            val pt = candidates[farthestIdx]
+            chosen.add(pt)
+            for (i in candidates.indices) {
+                val dx = candidates[i].first - pt.first
+                val dy = candidates[i].second - pt.second
+                val d2 = dx * dx + dy * dy
+                if (d2 < minDistSq[i]) minDistSq[i] = d2
+            }
+        }
+
+        val lngMetersPerDeg = 111320.0 * cos(Math.toRadians(GARAGE_LAT))
+        return chosen.map { (dx, dy) ->
+            (GARAGE_LAT + dy / 111320.0) to (GARAGE_LNG + dx / lngMetersPerDeg)
+        }
+    }
+
+    private fun isPointInPolygon(x: Double, y: Double, poly: List<Pair<Double, Double>>): Boolean {
+        var inside = false
+        val n = poly.size
+        var j = n - 1
+        for (i in 0 until n) {
+            val (xi, yi) = poly[i]
+            val (xj, yj) = poly[j]
+            val intersects = ((yi > y) != (yj > y)) &&
+                (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+            if (intersects) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    private fun distanceToPolygonEdges(x: Double, y: Double, poly: List<Pair<Double, Double>>): Double {
+        var best = Double.MAX_VALUE
+        val n = poly.size
+        for (i in 0 until n) {
+            val (ax, ay) = poly[i]
+            val (bx, by) = poly[(i + 1) % n]
+            val vx = bx - ax
+            val vy = by - ay
+            val len2 = vx * vx + vy * vy
+            val t = if (len2 > 1e-9) {
+                (((x - ax) * vx + (y - ay) * vy) / len2).coerceIn(0.0, 1.0)
+            } else 0.0
+            val d = hypot(x - (ax + t * vx), y - (ay + t * vy))
+            if (d < best) best = d
+        }
+        return best
+    }
+
+    /**
+     * Garaj GPS'i olmadan (son durakta tableti kapatıp garaja giden) Kepez araçlarını
      * kendi garaj sahası içinde üst üste binmeden dizer.
      */
     private fun computeGarageSlotCoords(
@@ -589,6 +850,7 @@ object GarageRepository {
                         plate = plate,
                         lastLine = o.optString("lastLine").trim(),
                         rawDosya = o.optString("dosya").trim(),
+                        dosyaConfirmed = o.optBoolean("dosyaConfirmed", false),
                         lastSeenMs = o.optLong("lastSeenMs", 0L),
                         lastSeenAt = o.optString("lastSeenAt").trim(),
                         lastStopName = o.optString("lastStop").trim(),
@@ -633,6 +895,7 @@ object GarageRepository {
                     .put("lines", linesArr)
                     .put("lastLine", rec.lastLine)
                     .put("dosya", rec.rawDosya)
+                    .put("dosyaConfirmed", rec.dosyaConfirmed)
                     .put("lastSeenMs", rec.lastSeenMs)
                     .put("lastSeenAt", rec.lastSeenAt)
                     .put("lastStop", rec.lastStopName)
@@ -660,8 +923,16 @@ object GarageRepository {
     private fun extractRawDosyaFromLabel(label: String?): String {
         val s = label?.trim().orEmpty()
         if (s.isEmpty()) return ""
+        val norm = normalizeTr(s)
+        if (norm.startsWith("ILAVE")) return "İlave"
+        if (s.endsWith(" Seferi", ignoreCase = true)) {
+            return s.removeSuffix(" Seferi").trim()
+        }
         val cleaned = s.removeSuffix(" nolu dosya").removeSuffix(" dosya").trim()
-        return cleaned.replace("11K-E ", "11KE-").replace(" ", "-")
+        return cleaned
+            .replace("Ç11K-E ", "Ç11KE-")
+            .replace("11K-E ", "11KE-")
+            .replace(" ", "-")
     }
 
     private fun currentServiceDateKey(nowMs: Long): String {

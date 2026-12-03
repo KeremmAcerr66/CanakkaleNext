@@ -179,7 +179,8 @@ sealed class SearchResultItem {
 data class LineListRow(
     val route: RouteMeta,
     val activeBusCount: Int,
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val isFavorite: Boolean = false
 )
 
 const val GARAGE_LINE_CODE = "GRJ"
@@ -188,13 +189,94 @@ val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
 
 private val FALLBACK_COLORS = mapOf(
     "GRJ" to "#334155",
-    "11Ç" to "#0284C7",
+    "11C" to "#0284C7",
     "960" to "#4F46E5",
-    "Ç10" to "#9333EA",
-    "ÇT1" to "#64748B",
-    "ÇT2" to "#475569",
-    "ÇT3" to "#57534E"
+    "C8" to "#D99B00",
+    "C8EKS" to "#D99B00",
+    "C10" to "#9333EA",
+    "CT1" to "#64748B",
+    "CT2" to "#475569",
+    "CT3" to "#57534E"
 )
+
+private val ROUTE_COLOR_WORDS =
+    "(?:K[Iİıi]RM[Iİıi]Z[Iİıi]|MAV[Iİıi]|MOR|SAR[Iİıi]|YE[Şş][Iİıi]L|TURUNCU|S[Iİıi]YAH|PEMBE|LAC[Iİıi]VERT|BORDO|TURKUAZ|GR[Iİıi]|BEYAZ)"
+private val ROUTE_COLOR_PARENS_REGEX = Regex("\\(\\s*$ROUTE_COLOR_WORDS\\s*\\)", RegexOption.IGNORE_CASE)
+private val ROUTE_COLOR_WORD_REGEX =
+    Regex("(^|[\\s\\-/])$ROUTE_COLOR_WORDS(?=$|[\\s\\-/])[\\s\\-/]*", RegexOption.IGNORE_CASE)
+private val ROUTE_CODE_PREFIX_REGEX = Regex(
+    "^(?:BLD[\\s\\-]+)?(?:(?:[ÇCçc][Tt]?|OGR)[\\s\\-]*\\d+(?:[\\s\\-/]*(?:EKS(?!PRES)|[A-ZÇĞİÖŞÜa-zçğıöşü](?=[\\s\\-])))?|\\d+[\\s\\-/]*(?:[ÇCçcGKgk]|K[\\s\\-]*E))(?=[\\s\\-]+)(?:[\\s\\-]+EKS(?!PRES)(?=[\\s\\-]+))?[\\s\\-]+",
+    RegexOption.IGNORE_CASE
+)
+private val MULTI_DASH_REGEX = Regex("\\s*-\\s*-+\\s*")
+private val SPACE_DASH_REGEX = Regex("\\s+-\\s+")
+private val MULTI_SPACE_REGEX = Regex("\\s{2,}")
+
+/**
+ * Hat uzun adlarındaki tekrar eden baş hat kodlarını (Ç-1, Ç11/K, ÇT-1, BLD-OGR1 vb.)
+ * ve KIRMIZI, MAVİ, MOR, SARI, YEŞİL vb. renk etiketlerini temizler;
+ * SARICAELİ veya YEŞİLYURT gibi yer adlarına dokunmaz.
+ */
+fun cleanRouteLongName(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    var out = ROUTE_CODE_PREFIX_REGEX.replace(raw.trim(), "")
+    out = ROUTE_COLOR_PARENS_REGEX.replace(out, " ")
+    out = ROUTE_COLOR_WORD_REGEX.replace(out) { m -> m.groupValues[1] }
+    out = MULTI_DASH_REGEX.replace(out, "-")
+    out = SPACE_DASH_REGEX.replace(out, "-")
+    out = MULTI_SPACE_REGEX.replace(out, " ")
+    val cleaned = out.trim(' ', '-')
+    return cleaned.ifEmpty { raw.trim() }
+}
+
+/**
+ * Bir hat kodunun aramada eşleşeceği baş-Ç'li ve baş-Ç'siz tüm doğal varyantları üretir:
+ * - "960" -> ["960", "C960"]
+ * - "11K" -> ["11K", "C11K"]
+ * - "11K-E" -> ["11KE", "C11KE", "11KEKS", "C11KEKS"]
+ * - "11G" -> ["11G", "C11G"]
+ * - "11Ç" -> ["11C", "C11C"]
+ * - "Ç10" -> ["C10", "10"]
+ * - "Ç8EKS" -> ["C8EKS", "8EKS", "C8E", "8E"]
+ * - "ÇT1" -> ["CT1", "T1"]
+ */
+fun routeSearchAliases(routeCode: String?): List<String> {
+    val norm = normalizeTr(routeCode)
+    if (norm.isEmpty()) return emptyList()
+    val out = ArrayList<String>(4)
+    out.add(norm)
+    when {
+        norm[0].isDigit() -> {
+            out.add("C$norm")
+            if (norm.endsWith("KE")) {
+                out.add("${norm}KS")
+                out.add("C${norm}KS")
+            }
+        }
+        norm.startsWith("C") && norm.length >= 2 && norm[1].isDigit() -> {
+            out.add(norm.substring(1))
+        }
+        norm.startsWith("CT") && norm.length >= 3 && norm[2].isDigit() -> {
+            out.add(norm.substring(1))
+        }
+        norm.startsWith("OGR") -> {
+            out.add("BLD$norm")
+        }
+    }
+    if (norm.endsWith("EKS") && norm.length > 3) {
+        val shortForm = norm.dropLast(2)
+        out.add(shortForm)
+        if (shortForm.startsWith("C") && shortForm.length >= 2 && shortForm[1].isDigit()) {
+            out.add(shortForm.substring(1))
+        }
+    }
+    return out
+}
+
+fun matchesRouteCodeQuery(routeCode: String?, normQuery: String): Boolean {
+    if (normQuery.isEmpty()) return true
+    return routeSearchAliases(routeCode).any { it.contains(normQuery) }
+}
 
 fun normalizeTr(input: String?): String {
     if (input.isNullOrBlank()) return ""
@@ -215,7 +297,10 @@ fun normalizeTr(input: String?): String {
 }
 
 fun fixRouteColor(hex: String?, lineCode: String = ""): Int {
-    FALLBACK_COLORS[lineCode]?.let { return Color.parseColor(it) }
+    val normCode = normalizeTr(lineCode)
+    if (normCode.isNotEmpty()) {
+        FALLBACK_COLORS[normCode]?.let { return Color.parseColor(it) }
+    }
     val clean = (hex ?: "").trim().removePrefix("#").uppercase(Locale.US)
     if (clean.length != 6 || clean in setOf("FFFFFF", "000000", "060606", "D2D2D2")) {
         return Color.parseColor("#2563EB")
@@ -244,7 +329,7 @@ fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Int
     return (r * 2 * atan2(sqrt(a), sqrt(1 - a))).toInt()
 }
 
-fun findApproachingBuses(snapshot: TransitSnapshot, stop: BusStop): List<ApproachingBus> {
+fun findApproachingBuses(snapshot: TransitSnapshot, stop: BusStop, limit: Int = 6): List<ApproachingBus> {
     val out = mutableListOf<ApproachingBus>()
     for (lineData in snapshot.lines.values) {
         if (lineData.stops.isEmpty() || lineData.buses.isEmpty()) continue
@@ -265,5 +350,5 @@ fun findApproachingBuses(snapshot: TransitSnapshot, stop: BusStop): List<Approac
             }
         }
     }
-    return out.sortedWith(compareBy<ApproachingBus> { it.stopsAway }.thenBy { it.distanceMeters }).take(6)
+    return out.sortedWith(compareBy<ApproachingBus> { it.stopsAway }.thenBy { it.distanceMeters }).take(limit)
 }
