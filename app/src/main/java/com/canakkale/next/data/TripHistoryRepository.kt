@@ -41,6 +41,9 @@ import kotlin.math.roundToInt
  */
 object TripHistoryRepository {
 
+    /** Geçmiş sefer kaydının başladığı ilk tarih; bundan öncesi seçilemez. */
+    const val MIN_HISTORY_DATE = "2026-12-02"
+
     private const val INDEX_CACHE_FILE = "trip_history_index_cache.json"
     private const val REMOTE_PLATES_CACHE_FILE = "trip_history_remote_plates.json"
     private const val LOCAL_KNOWN_PLATES_FILE = "trip_history_known_plates.json"
@@ -52,6 +55,23 @@ object TripHistoryRepository {
 
     private val trLocale = TR_LOCALE
     private val trTimeZone = TimeZone.getTimeZone("Europe/Istanbul")
+
+    private val stopAliases: Map<String, Set<String>> = mapOf(
+        "ELBI" to setOf("ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"),
+        "SSK" to setOf("SSK", "ESKISSK"),
+        "GAZIMECLISI" to setOf("GAZI", "MECLISI", "ESENLER"),
+        "NUSRAT" to setOf("NUSRAT", "YURDU", "BURSA"),
+        "PARK17" to setOf("PARK", "PARK17", "960", "TOKI"),
+        "DARDANOS" to setOf("DARDANOS", "YERLESKE"),
+        "TOKI" to setOf("TOKI", "144", "KEPEZ"),
+        "GUZELYALI" to setOf("GUZELYALI", "HALKPLAJ", "PLAJ"),
+        "OTOGAR" to setOf("OTOGAR"),
+        "DEVLET" to setOf("DEVLET", "MAE", "DHASTANESI"),
+        "ESKIHASTANE" to setOf("ESKIHASTANE", "ESKIHST", "EHST", "HALKBAHCE", "HALKBAHCESI"),
+        "BAHRIYE" to setOf("BAHRIYE", "UCOK", "BUCOK", "BADEMLI"),
+        "GAZIOKULU" to setOf("GAZIOKULU"),
+        "KALECENTER" to setOf("KALECENTER")
+    )
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -91,7 +111,28 @@ object TripHistoryRepository {
 
     fun yesterdayDateKey(): String = shiftDateKey(todayDateKey(), -1)
 
+    fun defaultSelectedDate(): String {
+        val y = yesterdayDateKey()
+        return if (y < MIN_HISTORY_DATE) MIN_HISTORY_DATE else y
+    }
+
     fun isPastDate(dateKey: String): Boolean = dateKey.length == 10 && dateKey < todayDateKey()
+
+    fun isSelectableHistoryDate(dateKey: String): Boolean =
+        dateKey.length == 10 && dateKey >= MIN_HISTORY_DATE && dateKey < todayDateKey()
+
+    fun minHistoryStartMillis(): Long {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
+        val parsed = runCatching { sdf.parse(MIN_HISTORY_DATE) }.getOrNull() ?: Date()
+        val cal = Calendar.getInstance(trTimeZone).apply {
+            time = parsed
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
+    }
 
     fun yesterdayEndMillis(): Long {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
@@ -147,75 +188,309 @@ object TripHistoryRepository {
     }
 
     /**
-     * Bir aracın belirli bir geçmiş günde belirli bir hatta yaptığı tüm sefer saatlerini
-     * o günün (Hafta İçi / Cuma / Hafta Sonu) tarifesiyle karşılaştırarak çalıştığı dosya
-     * numarasını belirler; tarife eşleşmezse JSON'daki kayıtlı dosya değerine düşer.
+     * Seçili günün TÜM seferlerini hat bazında toplu değerlendirerek her araca
+     * benzersiz (bire-bir tekil) dosya numarası atar:
+     * - Yön bazlı tarife eşleştirmesi (`fromStop` varsa doğrudan, yoksa 0/1 yön eşlemesini
+     *   hattın tamamı için en düşük toplam maliyetle otomatik seçer)
+     * - BLD / ÖHO filo uyumu (`FleetRepository`)
+     * - Kuhn-Munkres (Macar) algoritması ile farklı araçlara asla aynı dosya no verilmez.
+     *
+     * Dönüş: `(plate to normLine) -> formatlı dosya etiketi ("3 nolu dosya" vb.)`
      */
-    fun resolveDosyaForGroup(
+    fun resolveUniqueDosyasForDay(
         dateKey: String,
-        line: String,
-        entries: List<TripHistoryEntry>,
+        allTrips: List<TripHistoryEntry>,
         timetableDb: TimetableDatabase?
-    ): String {
-        val normLine = normalizeTr(line)
-        val startMins = entries.mapNotNull { it.startMinutes.takeIf { m -> m >= 0 } }
+    ): Map<Pair<String, String>, String> {
+        if (allTrips.isEmpty()) return emptyMap()
+        val out = HashMap<Pair<String, String>, String>()
 
-        if (timetableDb != null && startMins.isNotEmpty()) {
-            val route = findRouteForDate(dateKey, normLine, timetableDb)
+        val byLine = LinkedHashMap<String, LinkedHashMap<String, MutableList<TripHistoryEntry>>>()
+        for (t in allTrips) {
+            if (t.normalizedLine.isEmpty() || t.plate.isEmpty()) continue
+            byLine
+                .getOrPut(t.normalizedLine) { LinkedHashMap() }
+                .getOrPut(t.plate) { ArrayList() }
+                .add(t)
+        }
+
+        for ((normLine, tripsByPlate) in byLine) {
+            val route = if (timetableDb != null) findRouteForDate(dateKey, normLine, timetableDb) else null
             if (route != null) {
-                val timesByDosya = LinkedHashMap<String, MutableList<Int>>()
-                for (dir in route.directions) {
-                    for (trip in dir.trips) {
-                        val d = trip.dosya.trim()
-                        if (d.isEmpty()) continue
-                        val firstMin = trip.firstClockMinutes() ?: continue
-                        timesByDosya.getOrPut(d) { ArrayList() }.add(firstMin)
+                val solved = solveUniqueDosyasForLine(route, tripsByPlate)
+                for ((plate, rawDosya) in solved) {
+                    val label = formatDosyaLabel(rawDosya)
+                    if (label.isNotEmpty()) out[plate to normLine] = label
+                }
+            } else {
+                // Tarife bulunamadıysa JSON'daki kayıtlı dosyaları tekillik koruyarak kullan
+                val usedDosyas = HashSet<String>()
+                for ((plate, entries) in tripsByPlate) {
+                    val stored = entries
+                        .map { it.dosya.trim() }
+                        .filter { it.isNotEmpty() && it !in usedDosyas }
+                        .groupingBy { it }
+                        .eachCount()
+                        .maxByOrNull { it.value }
+                        ?.key
+                    if (stored != null) {
+                        usedDosyas.add(stored)
+                        val label = formatDosyaLabel(stored)
+                        if (label.isNotEmpty()) out[plate to normLine] = label
                     }
                 }
-                var bestDosya = ""
-                var bestMatched = 0
-                var bestAvgErr = Double.MAX_VALUE
+            }
+        }
+        return out
+    }
 
-                for ((dosya, schedMins) in timesByDosya) {
-                    if (schedMins.isEmpty()) continue
+    private fun expandStopTokens(raw: String): Set<String> {
+        val u = normalizeTr(raw)
+        if (u.isEmpty()) return emptySet()
+        val toks = HashSet<String>()
+        toks.add(u)
+        for ((key, aliases) in stopAliases) {
+            if (u.contains(key) || aliases.any { u.contains(it) }) {
+                toks.addAll(aliases)
+            }
+        }
+        return toks
+    }
+
+    private fun matchDirectionIndex(route: TimetableRoute, startStop: String): Int? {
+        val dirs = route.directions
+        if (dirs.size <= 1) return 0
+        val sTok = expandStopTokens(startStop)
+        if (sTok.isEmpty()) return null
+
+        val scores = IntArray(dirs.size)
+        for (idx in dirs.indices) {
+            val d = dirs[idx]
+            val colFirst = d.columns.firstOrNull().orEmpty()
+            val colLast = d.columns.lastOrNull().orEmpty()
+            val titleHead = d.title.substringBefore("→", colFirst)
+            val titleTail = d.title.substringAfter("→", colLast)
+
+            val cStart = expandStopTokens("$colFirst $titleHead")
+            val cEnd = expandStopTokens("$colLast $titleTail")
+
+            val matchStart = sTok.count { it in cStart }
+            val wrongStart = sTok.count { it in cEnd }
+            scores[idx] = matchStart * 3 - wrongStart * 2
+        }
+
+        var bestIdx = 0
+        var bestScore = Int.MIN_VALUE
+        var bestCount = 0
+        for (i in scores.indices) {
+            if (scores[i] > bestScore) {
+                bestScore = scores[i]
+                bestIdx = i
+                bestCount = 1
+            } else if (scores[i] == bestScore) {
+                bestCount++
+            }
+        }
+        return if (bestScore > 0 && bestCount == 1) bestIdx else null
+    }
+
+    private fun solveUniqueDosyasForLine(
+        route: TimetableRoute,
+        tripsByPlate: Map<String, List<TripHistoryEntry>>
+    ): Map<String, String> {
+        val dirs = route.directions
+        if (dirs.isEmpty() || tripsByPlate.isEmpty()) return emptyMap()
+
+        val dosyaSched = LinkedHashMap<String, HashMap<Int, MutableList<Int>>>()
+        val dosyaBldCount = HashMap<String, IntArray>() // [bldYes, total]
+
+        for (dIdx in dirs.indices) {
+            for (trip in dirs[dIdx].trips) {
+                val dosya = trip.dosya.trim()
+                if (dosya.isEmpty()) continue
+                val firstMin = trip.firstClockMinutes() ?: continue
+                dosyaSched
+                    .getOrPut(dosya) { HashMap() }
+                    .getOrPut(dIdx) { ArrayList() }
+                    .add(firstMin)
+                val cnt = dosyaBldCount.getOrPut(dosya) { intArrayOf(0, 0) }
+                cnt[1]++
+                if (trip.bld.isNotBlank()) cnt[0]++
+            }
+        }
+        if (dosyaSched.isEmpty()) return emptyMap()
+
+        val dosyaList = dosyaSched.keys.sorted()
+        val dosyaIsBld = HashMap<String, Boolean>(dosyaList.size)
+        for (d in dosyaList) {
+            val cnt = dosyaBldCount[d] ?: intArrayOf(0, 1)
+            dosyaIsBld[d] = cnt[0] * 2 >= cnt[1]
+        }
+        val hasMixedBld = dosyaIsBld.values.any { it } && dosyaIsBld.values.any { !it }
+
+        val plates = tripsByPlate.keys.sorted()
+        val nDirs = dirs.size
+        val orientations = if (nDirs == 2) listOf(false, true) else listOf(false)
+        val unassignedCost = 17.5
+
+        var bestMapping: Map<String, String> = emptyMap()
+        var bestMatched = -1
+        var bestTotalCost = Double.POSITIVE_INFINITY
+
+        for (flipDir in orientations) {
+            val costMatrix = Array(plates.size) { DoubleArray(dosyaList.size) { 1e6 } }
+
+            for (pi in plates.indices) {
+                val plate = plates[pi]
+                val pTrips = tripsByPlate[plate].orEmpty()
+                val pIsBld = FleetRepository.lookup(plate) != null
+
+                val resolved = ArrayList<Pair<Int, Int?>>(pTrips.size)
+                for (t in pTrips) {
+                    val sm = t.startMinutes
+                    if (sm < 0) continue
+                    var dIdx = matchDirectionIndex(route, t.fromStop)
+                    if (dIdx == null && nDirs == 2) {
+                        dIdx = when (t.dir.trim()) {
+                            "0" -> if (flipDir) 1 else 0
+                            "1" -> if (flipDir) 0 else 1
+                            else -> null
+                        }
+                    } else if (dIdx == null && nDirs == 1) {
+                        dIdx = 0
+                    }
+                    resolved.add(sm to dIdx)
+                }
+                if (resolved.isEmpty()) continue
+
+                for (di in dosyaList.indices) {
+                    val dosya = dosyaList[di]
+                    val schedByDir = dosyaSched[dosya] ?: continue
                     var matched = 0
                     var errSum = 0.0
-                    for (sm in startMins) {
+
+                    for ((sm, dIdx) in resolved) {
+                        val cands: List<Int> = if (dIdx != null) {
+                            schedByDir[dIdx].orEmpty()
+                        } else {
+                            schedByDir.values.flatten()
+                        }
+                        if (cands.isEmpty()) continue
                         var minDiff = Int.MAX_VALUE
-                        for (t in schedMins) {
-                            val diff = circularMinDiff(sm, t)
+                        for (c in cands) {
+                            val diff = circularMinDiff(sm, c)
                             if (diff < minDiff) minDiff = diff
                         }
-                        if (minDiff <= 8) {
+                        if (minDiff <= 10) {
                             matched++
                             errSum += minDiff
                         }
                     }
-                    if (matched > 0) {
-                        val avgErr = errSum / matched
-                        if (matched > bestMatched || (matched == bestMatched && avgErr < bestAvgErr)) {
-                            bestMatched = matched
-                            bestAvgErr = avgErr
-                            bestDosya = dosya
-                        }
+                    if (matched == 0) continue
+
+                    val avgErr = errSum / matched
+                    val unmatched = resolved.size - matched
+                    var cost = avgErr + unmatched * 8.5 - minOf(matched, 5) * 0.9
+                    if (hasMixedBld && pIsBld != (dosyaIsBld[dosya] == true)) {
+                        cost += 12.0
+                    }
+                    if (avgErr <= 9.5 && cost < unassignedCost) {
+                        costMatrix[pi][di] = cost.coerceAtLeast(0.0)
                     }
                 }
-                if (bestDosya.isNotEmpty()) {
-                    return formatDosyaLabel(bestDosya)
+            }
+
+            val assigned = hungarianMinAssignment(costMatrix, unassignedCost)
+            var matchedCount = 0
+            var totalCost = 0.0
+            val mapping = HashMap<String, String>()
+            for (i in assigned.indices) {
+                val col = assigned[i]
+                if (col >= 0) {
+                    matchedCount++
+                    totalCost += costMatrix[i][col]
+                    mapping[plates[i]] = dosyaList[col]
                 }
+            }
+            if (matchedCount > bestMatched || (matchedCount == bestMatched && totalCost < bestTotalCost)) {
+                bestMatched = matchedCount
+                bestTotalCost = totalCost
+                bestMapping = mapping
+            }
+        }
+        return bestMapping
+    }
+
+    private fun hungarianMinAssignment(
+        costMatrix: Array<DoubleArray>,
+        unassignedCost: Double
+    ): IntArray {
+        val nRows = costMatrix.size
+        if (nRows == 0) return IntArray(0)
+        val nCols = costMatrix[0].size
+        val totalCols = nCols + nRows
+        val inf = 1e9
+
+        val u = DoubleArray(nRows + 1)
+        val v = DoubleArray(totalCols + 1)
+        val p = IntArray(totalCols + 1)
+        val way = IntArray(totalCols + 1)
+
+        for (i in 1..nRows) {
+            p[0] = i
+            var j0 = 0
+            val minv = DoubleArray(totalCols + 1) { inf }
+            val used = BooleanArray(totalCols + 1)
+            while (true) {
+                used[j0] = true
+                val i0 = p[j0]
+                var delta = inf
+                var j1 = 0
+                val rowCosts = costMatrix[i0 - 1]
+                for (j in 1..totalCols) {
+                    if (used[j]) continue
+                    val cij = if (j <= nCols) {
+                        rowCosts[j - 1]
+                    } else {
+                        if (j - nCols == i0) unassignedCost else unassignedCost + 0.01
+                    }
+                    val cur = cij - u[i0] - v[j]
+                    if (cur < minv[j]) {
+                        minv[j] = cur
+                        way[j] = j0
+                    }
+                    if (minv[j] < delta) {
+                        delta = minv[j]
+                        j1 = j
+                    }
+                }
+                for (j in 0..totalCols) {
+                    if (used[j]) {
+                        u[p[j]] += delta
+                        v[j] -= delta
+                    } else {
+                        minv[j] -= delta
+                    }
+                }
+                j0 = j1
+                if (p[j0] == 0) break
+            }
+            while (true) {
+                val j1 = way[j0]
+                p[j0] = p[j1]
+                j0 = j1
+                if (j0 == 0) break
             }
         }
 
-        // Tarife eşleşmediyse JSON'da kayıtlı en sık dosya numarasını kullan
-        val stored = entries
-            .map { it.dosya.trim() }
-            .filter { it.isNotEmpty() }
-            .groupingBy { it }
-            .eachCount()
-            .maxByOrNull { it.value }
-            ?.key
-            .orEmpty()
-        return formatDosyaLabel(stored)
+        val assigned = IntArray(nRows) { -1 }
+        for (j in 1..nCols) {
+            val row = p[j]
+            if (row > 0 && costMatrix[row - 1][j - 1] < unassignedCost) {
+                assigned[row - 1] = j - 1
+            }
+        }
+        return assigned
     }
 
     private fun findRouteForDate(
@@ -230,11 +505,24 @@ object TripHistoryRepository {
         val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
         val isFriday = dow == Calendar.FRIDAY
 
+        fun findIn(routes: List<TimetableRoute>): TimetableRoute? {
+            routes.firstOrNull { normalizeTr(it.code) == normLine }?.let { return it }
+            if (normLine.startsWith("C") && normLine.length >= 3 && normLine[1].isDigit()) {
+                val alt = normLine.substring(1)
+                routes.firstOrNull { normalizeTr(it.code) == alt }?.let { return it }
+            }
+            if (normLine.isNotEmpty() && normLine[0].isDigit()) {
+                val alt = "C$normLine"
+                routes.firstOrNull { normalizeTr(it.code) == alt }?.let { return it }
+            }
+            return null
+        }
+
         if (isFriday) {
-            db.friday.routes.firstOrNull { normalizeTr(it.code) == normLine }?.let { return it }
+            findIn(db.friday.routes)?.let { return it }
         }
         val primary = if (isWeekend) db.weekend else db.weekday
-        return primary.routes.firstOrNull { normalizeTr(it.code) == normLine }
+        return findIn(primary.routes)
     }
 
     /**
@@ -344,12 +632,14 @@ object TripHistoryRepository {
                     val dayList = getOrLoadLocalDayLocked(appCtx, tripDate)
                     if (!isDuplicate(dayList, plate, normLine, bus.dir, finalStartMin)) {
                         val dosyaVal = dosyaProvider?.invoke(bus)?.trim().orEmpty()
+                        val startStopName = firstStop?.name.orEmpty()
                         dayList.add(
                             TripHistoryEntry(
                                 plate = plate,
                                 line = bus.line,
                                 startTime = formatClockMin(finalStartMin),
                                 dir = bus.dir,
+                                fromStop = startStopName,
                                 dosya = dosyaVal,
                                 isLocalLive = true
                             )
@@ -538,8 +828,8 @@ object TripHistoryRepository {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
                         val d = obj.optString("date").trim()
-                        // Aynı gün (bugün) ve gelecek günler kesinlikle hariç!
-                        if (d.length != 10 || d >= today) continue
+                        // 02.12.2026 öncesi, aynı gün (bugün) ve gelecek günler hariç!
+                        if (d.length != 10 || d < MIN_HISTORY_DATE || d >= today) continue
                         dateMap[d] = TripHistoryDateMeta(
                             date = d,
                             count = obj.optInt("count", 0),
@@ -556,7 +846,7 @@ object TripHistoryRepository {
                 }.orEmpty()
                 for (f in localFiles) {
                     val d = f.name.removePrefix(LOCAL_DAY_PREFIX).removeSuffix(".json")
-                    if (d.length != 10 || d >= today) continue
+                    if (d.length != 10 || d < MIN_HISTORY_DATE || d >= today) continue
                     val localCount = getOrLoadLocalDayLocked(appCtx, d).size
                     if (localCount <= 0) continue
                     val existing = dateMap[d]
@@ -571,7 +861,7 @@ object TripHistoryRepository {
             }
 
             val yesterday = yesterdayDateKey()
-            if (yesterday !in dateMap) {
+            if (yesterday >= MIN_HISTORY_DATE && yesterday !in dateMap) {
                 dateMap[yesterday] = TripHistoryDateMeta(
                     date = yesterday,
                     count = 0,
@@ -592,7 +882,7 @@ object TripHistoryRepository {
         dateKey: String,
         forceRefresh: Boolean = false
     ): TripHistoryDayData = withContext(Dispatchers.IO) {
-        if (!isPastDate(dateKey)) {
+        if (!isSelectableHistoryDate(dateKey)) {
             return@withContext TripHistoryDayData(
                 date = dateKey,
                 updatedAt = "",
@@ -643,6 +933,7 @@ object TripHistoryRepository {
                     val line = o.optString("line").trim()
                     val st = o.optString("startTime").trim()
                     val dir = o.optString("dir").trim()
+                    val fromStop = o.optString("from").trim()
                     val dosya = o.optString("dosya").trim()
                     if (plate.isNotEmpty() && line.isNotEmpty() && parseClockMinutes(st) != null) {
                         remoteTrips.add(
@@ -651,6 +942,7 @@ object TripHistoryRepository {
                                 line = line,
                                 startTime = st,
                                 dir = dir,
+                                fromStop = fromStop,
                                 dosya = dosya,
                                 isLocalLive = false
                             )
@@ -715,6 +1007,7 @@ object TripHistoryRepository {
                         val line = o.optString("line").trim()
                         val st = o.optString("startTime").trim()
                         val dir = o.optString("dir").trim()
+                        val fromStop = o.optString("from").trim()
                         val dosya = o.optString("dosya").trim()
                         if (plate.isNotEmpty() && line.isNotEmpty() && parseClockMinutes(st) != null) {
                             list.add(
@@ -723,6 +1016,7 @@ object TripHistoryRepository {
                                     line = line,
                                     startTime = st,
                                     dir = dir,
+                                    fromStop = fromStop,
                                     dosya = dosya,
                                     isLocalLive = true
                                 )
@@ -747,6 +1041,7 @@ object TripHistoryRepository {
                     .put("line", t.line)
                     .put("startTime", t.startTime)
                     .put("dir", t.dir)
+                if (t.fromStop.isNotEmpty()) obj.put("from", t.fromStop)
                 if (t.dosya.isNotEmpty()) obj.put("dosya", t.dosya)
                 arr.put(obj)
             }

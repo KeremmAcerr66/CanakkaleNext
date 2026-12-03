@@ -2,14 +2,14 @@ name: Geçmiş Seferleri Otomatik Kaydet
 
 on:
   schedule:
-    # 7/24 (sabah 05:00'ten gece 02:00+ ve Ç9 gece seferleri dahil) her 30 dk (:07 ve :37)
-    - cron: "7,37 * * * *"
+    # 7/24 (sabah 05:00 -> gece 04:59, Ç9 gece dahil) her 30 dk (:13 ve :43 geçe)
+    - cron: "13,43 * * * *"
   workflow_dispatch:
     inputs:
       duration:
-        description: "Tarama süresi (saniye, 0 = tek seferlik anlık tarama)"
+        description: "Tarama süresi (saniye, varsayılan 1500 = 25 dk; 0 = tek anlık tarama)"
         required: false
-        default: "0"
+        default: "1500"
 
 permissions:
   contents: write
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 32
 
     steps:
-      - name: Ana daldan toplayıcı script ve tarifeyi indir
+      - name: Ana daldan toplayıcı script, tarife ve filo verisini indir
         uses: actions/checkout@v4
 
       - name: Python kur
@@ -49,13 +49,14 @@ jobs:
       - name: Canlı Kentkart seferlerini topla
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            DURATION="${{ github.event.inputs.duration || '0' }}"
+            DURATION="${{ github.event.inputs.duration || '1500' }}"
           else
             DURATION="1500"
           fi
           python scripts/collect_trips.py \
             --out-dir /tmp/history-repo/history \
             --timetables data/timetables.json \
+            --fleet data/fleet.json \
             --duration "$DURATION" \
             --interval 75 \
             --workers 8

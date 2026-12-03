@@ -57,8 +57,8 @@ class TripHistoryActivity : AppCompatActivity() {
 
     private var availableDates: List<TripHistoryDateMeta> = emptyList()
     private var knownPlates: List<String> = emptyList()
-    // Aynı günün geçmiş seferleri gösterilemez — varsayılan olarak Dün açılır
-    private var selectedDate: String = TripHistoryRepository.yesterdayDateKey()
+    // Aynı gün gösterilmez, 02.12.2026 öncesi seçilemez
+    private var selectedDate: String = TripHistoryRepository.defaultSelectedDate()
     private var currentDayData: TripHistoryDayData? = null
 
     private var selectedLineNorm: String? = null
@@ -109,9 +109,11 @@ class TripHistoryActivity : AppCompatActivity() {
         }
 
         binding.btnPrevDate.setOnClickListener {
-            selectedDate = TripHistoryRepository.shiftDateKey(selectedDate, -1)
-            updateDateBar()
-            lifecycleScope.launch { loadSelectedDay(forceRefresh = false) }
+            if (selectedDate > TripHistoryRepository.MIN_HISTORY_DATE) {
+                selectedDate = TripHistoryRepository.shiftDateKey(selectedDate, -1)
+                updateDateBar()
+                lifecycleScope.launch { loadSelectedDay(forceRefresh = false) }
+            }
         }
 
         binding.btnNextDate.setOnClickListener {
@@ -197,9 +199,8 @@ class TripHistoryActivity : AppCompatActivity() {
         availableDates = idx.dates
         knownPlates = TripHistoryRepository.fetchKnownPlates(applicationContext, forceRefresh)
 
-        val yesterday = TripHistoryRepository.yesterdayDateKey()
-        if (!TripHistoryRepository.isPastDate(selectedDate)) {
-            selectedDate = yesterday
+        if (!TripHistoryRepository.isSelectableHistoryDate(selectedDate)) {
+            selectedDate = TripHistoryRepository.defaultSelectedDate()
         }
         val firstWithData = availableDates.firstOrNull { it.count > 0 }
         if (firstWithData != null && availableDates.none { it.date == selectedDate && it.count > 0 }) {
@@ -236,6 +237,10 @@ class TripHistoryActivity : AppCompatActivity() {
         val (primary, secondary) = formatDateParts(selectedDate)
         binding.tvDatePrimary.text = primary
         binding.tvDateSecondary.text = secondary
+
+        val canGoPrev = selectedDate > TripHistoryRepository.MIN_HISTORY_DATE
+        binding.btnPrevDate.isEnabled = canGoPrev
+        binding.btnPrevDate.alpha = if (canGoPrev) 1.0f else 0.28f
 
         val canGoNext = selectedDate < maxPast
         binding.btnNextDate.isEnabled = canGoNext
@@ -332,7 +337,7 @@ class TripHistoryActivity : AppCompatActivity() {
             onClear = null,
             onFooterAction = { openCalendarDialog() }
         ) { chosen ->
-            if (chosen.key != selectedDate && TripHistoryRepository.isPastDate(chosen.key)) {
+            if (chosen.key != selectedDate && TripHistoryRepository.isSelectableHistoryDate(chosen.key)) {
                 selectedDate = chosen.key
                 updateDateBar()
                 lifecycleScope.launch { loadSelectedDay(forceRefresh = false) }
@@ -585,6 +590,16 @@ class TripHistoryActivity : AppCompatActivity() {
     }
 
     private fun openCalendarDialog() {
+        val maxPast = TripHistoryRepository.yesterdayDateKey()
+        if (maxPast < TripHistoryRepository.MIN_HISTORY_DATE) {
+            Toast.makeText(
+                this,
+                "İlk geçmiş seferler yarın sabah 05:00'ten itibaren seçilebilir",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
         val parts = selectedDate.split("-")
         val cal = Calendar.getInstance(trTimeZone).apply { add(Calendar.DAY_OF_YEAR, -1) }
         val initY = parts.getOrNull(0)?.toIntOrNull() ?: cal.get(Calendar.YEAR)
@@ -595,12 +610,13 @@ class TripHistoryActivity : AppCompatActivity() {
             this,
             { _, year, month, dayOfMonth ->
                 val key = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
-                if (!TripHistoryRepository.isPastDate(key)) {
-                    Toast.makeText(
-                        this,
-                        "Bugünün seferleri gün sonunda geçmişe eklenir",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                if (!TripHistoryRepository.isSelectableHistoryDate(key)) {
+                    val msg = if (key < TripHistoryRepository.MIN_HISTORY_DATE) {
+                        "02.12.2026 tarihinden önceki seferler kayıtlı değil"
+                    } else {
+                        "Bugünün seferleri gün sonunda geçmişe eklenir"
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                     return@DatePickerDialog
                 }
                 if (key != selectedDate) {
@@ -613,8 +629,13 @@ class TripHistoryActivity : AppCompatActivity() {
             initM,
             initD
         )
-        // Takvimde bugün seçilemez — en son Dün seçilebilir
-        dlg.datePicker.maxDate = TripHistoryRepository.yesterdayEndMillis()
+        // Takvimde 02.12.2026 öncesi ve bugün seçilemez
+        val minMs = TripHistoryRepository.minHistoryStartMillis()
+        val maxMs = TripHistoryRepository.yesterdayEndMillis()
+        if (minMs <= maxMs) {
+            dlg.datePicker.minDate = minMs
+            dlg.datePicker.maxDate = maxMs
+        }
         dlg.show()
     }
 
@@ -702,12 +723,20 @@ class TripHistoryActivity : AppCompatActivity() {
 
         if (isLoading) return
 
-        // Güvenlik: aynı gün kesinlikle hiçbir şey gösterilmez
-        if (!TripHistoryRepository.isPastDate(selectedDate)) {
-            showEmptyState(
-                title = "Aynı günün geçmiş seferleri gösterilemez",
-                subtitle = "Geçmiş seferler yalnızca tamamlanmış önceki günler için görüntülenir."
-            )
+        // Güvenlik: 02.12.2026 öncesi ve aynı gün kesinlikle gösterilmez
+        if (!TripHistoryRepository.isSelectableHistoryDate(selectedDate)) {
+            binding.resultHeaderBar.visibility = View.GONE
+            if (TripHistoryRepository.yesterdayDateKey() < TripHistoryRepository.MIN_HISTORY_DATE) {
+                showEmptyState(
+                    title = "İlk geçmiş seferler yarın sabah hazır olacak",
+                    subtitle = "2 Aralık 2026 seferleri şu an otomatik olarak kaydediliyor. İşletme günü tamamlandığında (yarın sabah 05:00'ten itibaren) burada görüntülenecek."
+                )
+            } else {
+                showEmptyState(
+                    title = "Aynı günün geçmiş seferleri gösterilemez",
+                    subtitle = "Geçmiş seferler yalnızca 02.12.2026 sonrası tamamlanmış günler için görüntülenir."
+                )
+            }
             return
         }
 
@@ -735,6 +764,12 @@ class TripHistoryActivity : AppCompatActivity() {
         binding.resultHeaderBar.visibility = View.VISIBLE
         binding.btnResetFilters.visibility = View.VISIBLE
 
+        val uniqueDosyas = TripHistoryRepository.resolveUniqueDosyasForDay(
+            dateKey = selectedDate,
+            allTrips = allTrips,
+            timetableDb = timetableDb
+        )
+
         if (activeLine != null && activePlate == null) {
             // MOD 1: Sadece HAT seçildi -> o gün o hatta çalışmış tüm araçlar (açılır-kapanır)
             val lineTrips = allTrips.filter { it.normalizedLine == activeLine }
@@ -743,8 +778,7 @@ class TripHistoryActivity : AppCompatActivity() {
                 binding.tvStatsSummary.text = "$disp • 0 araç"
                 showEmptyState(
                     title = "$disp hattı bu tarihte çalışmamış",
-                    subtitle = "$prettyDate tarihinde $disp hattına ait herhangi bir sefer kaydı bulunmuyor.",
-                    errorBadge = "Sefer Kaydı Yok"
+                    subtitle = "$prettyDate tarihinde $disp hattına ait herhangi bir sefer kaydı bulunmuyor."
                 )
                 return
             }
@@ -760,12 +794,7 @@ class TripHistoryActivity : AppCompatActivity() {
                     .sortedBy { it.serviceSortMinutes }
                     .map { it.startTime }
                     .distinct()
-                val dosyaLabel = TripHistoryRepository.resolveDosyaForGroup(
-                    dateKey = selectedDate,
-                    line = lineDisplay,
-                    entries = entries,
-                    timetableDb = timetableDb
-                )
+                val dosyaLabel = uniqueDosyas[plate to activeLine].orEmpty()
                 val model = FleetRepository.lookup(plate)?.fullModelName.orEmpty()
                 TripHistoryGroupItem(
                     id = "$plate|$activeLine",
@@ -808,8 +837,7 @@ class TripHistoryActivity : AppCompatActivity() {
                 } else {
                     showEmptyState(
                         title = "$targetPlate bu tarihte çalışmamış",
-                        subtitle = "$prettyDate tarihinde bu araca ait herhangi bir sefer kaydı bulunmuyor.",
-                        errorBadge = "O Gün Çalışmadı"
+                        subtitle = "$prettyDate tarihinde bu araca ait herhangi bir sefer kaydı bulunmuyor."
                     )
                 }
                 return
@@ -826,12 +854,8 @@ class TripHistoryActivity : AppCompatActivity() {
                     .sortedBy { it.serviceSortMinutes }
                     .map { it.startTime }
                     .distinct()
-                val dosyaLabel = TripHistoryRepository.resolveDosyaForGroup(
-                    dateKey = selectedDate,
-                    line = lineDisplay,
-                    entries = entries,
-                    timetableDb = timetableDb
-                )
+                val actualPlate = entries.first().plate
+                val dosyaLabel = uniqueDosyas[actualPlate to normLine].orEmpty()
                 val model = FleetRepository.lookup(targetPlate)?.fullModelName.orEmpty()
                 TripHistoryGroupItem(
                     id = "$targetPlate|$normLine",

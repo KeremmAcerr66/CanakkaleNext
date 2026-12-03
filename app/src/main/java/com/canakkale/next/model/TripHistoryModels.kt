@@ -5,6 +5,7 @@ data class TripHistoryEntry(
     val line: String,
     val startTime: String,
     val dir: String = "",
+    val fromStop: String = "",
     val dosya: String = "",
     val isLocalLive: Boolean = false
 ) {
