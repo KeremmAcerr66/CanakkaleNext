@@ -331,7 +331,7 @@ object TripHistoryRepository {
         val plates = tripsByPlate.keys.sorted()
         val nDirs = dirs.size
         val orientations = if (nDirs == 2) listOf(false, true) else listOf(false)
-        val unassignedCost = 17.5
+        val unassignedCost = 22.0
 
         var bestMapping: Map<String, String> = emptyMap()
         var bestMatched = -1
@@ -381,7 +381,7 @@ object TripHistoryRepository {
                             val diff = circularMinDiff(sm, c)
                             if (diff < minDiff) minDiff = diff
                         }
-                        if (minDiff <= 10) {
+                        if (minDiff <= 18) {
                             matched++
                             errSum += minDiff
                         }
@@ -390,11 +390,11 @@ object TripHistoryRepository {
 
                     val avgErr = errSum / matched
                     val unmatched = resolved.size - matched
-                    var cost = avgErr + unmatched * 8.5 - minOf(matched, 5) * 0.9
+                    var cost = avgErr + unmatched * 9.0 - minOf(matched, 5) * 0.9
                     if (hasMixedBld && pIsBld != (dosyaIsBld[dosya] == true)) {
                         cost += 12.0
                     }
-                    if (avgErr <= 9.5 && cost < unassignedCost) {
+                    if (avgErr <= 16.5 && cost < unassignedCost) {
                         costMatrix[pi][di] = cost.coerceAtLeast(0.0)
                     }
                 }
@@ -1091,10 +1091,7 @@ object TripHistoryRepository {
     private fun resolveStopIndex(bus: LiveBus, lineData: LineDirectionData): Int {
         val stops = lineData.stops
         if (stops.isEmpty()) return 1
-        if (bus.stopId.isNotEmpty()) {
-            val byId = stops.indexOfFirst { it.id == bus.stopId }
-            if (byId >= 0) return byId
-        }
+        val byId = if (bus.stopId.isNotEmpty()) stops.indexOfFirst { it.id == bus.stopId } else -1
         var bestIdx = 0
         var bestDist = Int.MAX_VALUE
         for (i in stops.indices) {
@@ -1104,7 +1101,14 @@ object TripHistoryRepository {
                 bestIdx = i
             }
         }
-        return if (bestDist <= 450) bestIdx else 1
+        if (byId >= 0) {
+            val sidDist = haversineMeters(bus.lat, bus.lng, stops[byId].lat, stops[byId].lng)
+            if (sidDist > 400 && bestDist + 220 < sidDist) {
+                return bestIdx
+            }
+            return byId
+        }
+        return if (bestDist <= 1500) bestIdx else 1
     }
 
     private fun resolveOffsetSec(
@@ -1113,14 +1117,14 @@ object TripHistoryRepository {
         stopIdx: Int,
         stopCount: Int
     ): Int {
-        lineData.stopOffsetsSec[bus.stopId]?.let { off ->
-            if (stopIdx == 0 || off > 0) return off.coerceAtLeast(0)
-        }
         if (stopIdx in 0 until stopCount) {
             val sid = lineData.stops[stopIdx].id
             lineData.stopOffsetsSec[sid]?.let { off ->
                 if (stopIdx == 0 || off > 0) return off.coerceAtLeast(0)
             }
+        }
+        lineData.stopOffsetsSec[bus.stopId]?.let { off ->
+            if (stopIdx == 0 || off > 0) return off.coerceAtLeast(0)
         }
         if (stopIdx <= 0) return 0
         if (stopCount > 1) {

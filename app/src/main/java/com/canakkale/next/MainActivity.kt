@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.canakkale.next.data.BusHeadingTracker
 import com.canakkale.next.data.DosyaEstimator
 import com.canakkale.next.data.FleetRepository
 import com.canakkale.next.data.KentkartRepository
@@ -134,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var repository: KentkartRepository
     private lateinit var dosyaEstimator: DosyaEstimator
+    private val headingTracker = BusHeadingTracker()
     private lateinit var markerFactory: MarkerFactory
     private lateinit var searchAdapter: SearchAdapter
     private var timetableDb: TimetableDatabase? = null
@@ -350,13 +352,14 @@ class MainActivity : AppCompatActivity() {
                 )
         )
 
-        // 4. Tekil Otobüs Yön Okları (Sadece hareket yönü bilinen ve kümelenmemiş araçlar)
+        // 4. Tekil Otobüs Yön Okları (Hareket halindeki veya kısa duraklamadaki kümelenmemiş araçlar;
+        //    uzun süre bekleyen/mola veren araçlarda gizlenir)
         style.addLayer(
             SymbolLayer(LYR_BUS_ARROWS, SRC_BUSES)
                 .withFilter(
                     Expression.all(
                         Expression.not(Expression.has("point_count")),
-                        Expression.gt(Expression.get("bearing"), Expression.literal(0.5))
+                        Expression.gt(Expression.get("showArrow"), Expression.literal(0.5))
                     )
                 )
                 .withProperties(
@@ -437,7 +440,7 @@ class MainActivity : AppCompatActivity() {
         // 7. Aranan / Takip Edilen Vurgulu Otobüs (Asla küme içinde kaybolmaz, en üstte durur)
         style.addLayer(
             SymbolLayer(LYR_HL_ARROW, SRC_HIGHLIGHT_BUS)
-                .withFilter(Expression.gt(Expression.get("bearing"), Expression.literal(0.5)))
+                .withFilter(Expression.gt(Expression.get("showArrow"), Expression.literal(0.5)))
                 .withProperties(
                     PropertyFactory.iconImage(ICON_ARROW),
                     PropertyFactory.iconRotate(Expression.get("bearing")),
@@ -702,8 +705,10 @@ class MainActivity : AppCompatActivity() {
                     if (isFollowed) followed = bus
 
                     val f = Feature.fromGeometry(Point.fromLngLat(bus.lng, bus.lat))
+                    val arrowBearing = headingTracker.getArrowBearing(bus)
                     f.addStringProperty("busKey", bus.stableKey)
-                    f.addNumberProperty("bearing", bus.bearing.toDouble())
+                    f.addNumberProperty("showArrow", if (arrowBearing != null) 1.0 else 0.0)
+                    f.addNumberProperty("bearing", (arrowBearing ?: 0f).toDouble())
                     f.addStringProperty("iconId", if (isHighlighted) "hl_$normLine" else "route_$normLine")
 
                     if (isHighlighted) hlFeatures.add(f) else normalFeatures.add(f)
@@ -751,6 +756,7 @@ class MainActivity : AppCompatActivity() {
                 forceFullGeo = forceFullGeo,
                 forceAllRoutes = forceAllRoutes,
                 onProgress = { done, total, partial ->
+                    headingTracker.update(partial)
                     dosyaEstimator.update(partial, timetableDb, recordObservations = false)
                     runOnUiThread {
                         snapshot = partial
@@ -762,6 +768,7 @@ class MainActivity : AppCompatActivity() {
             )
             snapshot = newSnap
             withContext(Dispatchers.Default) {
+                headingTracker.update(newSnap)
                 dosyaEstimator.update(newSnap, timetableDb)
             }
             lifecycleScope.launch(Dispatchers.IO) {

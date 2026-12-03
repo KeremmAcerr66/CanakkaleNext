@@ -9,9 +9,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: timetable-updater
+  cancel-in-progress: false
+
 jobs:
   update-timetables:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Depoyu indir
@@ -33,11 +38,12 @@ jobs:
       - name: Değişiklik varsa kaydet ve yayınla
         run: |
           if git diff --quiet data/timetables.json app/src/main/assets/timetables.json; then
-            echo "Yeni PDF değişikliği yok."
+            echo "Yeni PDF veya duyuru değişikliği yok."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/timetables.json app/src/main/assets/timetables.json
-          git commit -m "chore(timetables): belediye PDF sefer saatleri güncellendi"
+          git commit -m "chore(timetables): belediye sefer saatleri ve duyurular güncellendi"
+          git pull --rebase origin main
           git push

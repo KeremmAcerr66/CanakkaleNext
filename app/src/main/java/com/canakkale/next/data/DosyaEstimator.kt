@@ -10,14 +10,13 @@ import com.canakkale.next.model.TimetableTrip
 import com.canakkale.next.model.TransitSnapshot
 import com.canakkale.next.model.currentNowMinutes
 import com.canakkale.next.model.haversineMeters
-import com.canakkale.next.model.isFridayToday
-import com.canakkale.next.model.isWeekdayToday
 import com.canakkale.next.model.normalizeTr
 import com.canakkale.next.model.parseClockMinutes
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 
 data class DosyaEstimate(
@@ -43,21 +42,39 @@ data class DosyaEstimate(
     }
 
     fun formatDetailLine(): String {
-        val prefix = if (isConfirmed || errorMinutes <= 6.5) "Çalıştığı Dosya" else "Tahmini Dosya"
+        val prefix = if (isConfirmed || errorMinutes <= 7.0) "Çalıştığı Dosya" else "Tahmini Dosya"
         val label = formattedDosyaLabel()
         return "$prefix: $label"
     }
 }
 
+/**
+ * Canlı haritadaki tüm araçlar için yüksek doğruluklu, hat-genelinde çakışmasız (bire-bir tekil)
+ * dosya numarası tahmin ve kilit motoru:
+ * - İki yönü birlikte (hat bazında) Macar (Hungarian) algoritmasıyla çözer -> aynı hatta iki araç
+ *   asla aynı dosya numarasını almaz.
+ * - İlk durakta kalkış bekleyen ve son durakta seferini tamamlayıp dinlenen araçları (17 HO 1030 vb.)
+ *   doğru şekilde eşleştirir.
+ * - `arrival_offset=0` dönen hatlarda (`11K`, `Ç4`, `Ç3EKS`, `Ç10`, `ÇT3E`) kalkış + varış zamanı
+ *   ağırlıklı tahmin kullanır.
+ * - `Ç10` gibi sabah/öğlen ayrı yön tablosu olan hatlarda aktif saat penceresine göre yön ayırır.
+ */
 class DosyaEstimator(private val context: Context) {
 
     companion object {
         private const val PREFS_NAME = "dosya_daily_locks_prefs"
         private const val KEY_DATE = "lock_date"
         private const val KEY_LOCKS_JSON = "locks_json"
-        private const val MAX_MATCH_ERROR_MIN = 20.0
-        private const val UNASSIGNED_COST = 21.0
-        private const val MAX_ROUTE_SNAP_METERS = 420
+        private const val MAX_MATCH_ERROR_MIN = 28.0
+        private const val UNASSIGNED_COST = 30.0
+        private const val FALLBACK_MAX_ERR_MIN = 45.0
+        private const val MAX_ROUTE_SNAP_METERS = 1500
+        private const val STALE_STOP_ID_DIST_METERS = 400
+        private const val STALE_STOP_ID_GAIN_METERS = 220
+        private const val SERVICE_DAY_CUTOFF_HOURS = 5
+        private const val SERVICE_DAY_CUTOFF_MIN = SERVICE_DAY_CUTOFF_HOURS * 60
+
+        private val TR_TIME_ZONE = TimeZone.getTimeZone("Europe/Istanbul")
 
         private val STOP_ALIASES: Map<String, Set<String>> = mapOf(
             "ELBI" to setOf("ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"),
@@ -70,7 +87,7 @@ class DosyaEstimator(private val context: Context) {
             "GUZELYALI" to setOf("GUZELYALI", "HALKPLAJ", "PLAJ"),
             "OTOGAR" to setOf("OTOGAR"),
             "DEVLET" to setOf("DEVLET", "MAE", "DHASTANESI"),
-            "ESKIHASTANE" to setOf("ESKIHASTANE", "ESKIHST", "EHST", "HALKBAHCE"),
+            "ESKIHASTANE" to setOf("ESKIHASTANE", "ESKIHST", "EHST", "HALKBAHCE", "HALKBAHCESI"),
             "BAHRIYE" to setOf("BAHRIYE", "UCOK", "BUCOK", "BADEMLI"),
             "GAZIOKULU" to setOf("GAZIOKULU"),
             "KALECENTER" to setOf("KALECENTER")
@@ -93,6 +110,7 @@ class DosyaEstimator(private val context: Context) {
         val depText: String,
         val startEffMin: Int,
         val endEffMin: Int,
+        val hasExplicitEnd: Boolean,
         val startColIdx: Int
     ) {
         val durationMins: Int
@@ -101,12 +119,17 @@ class DosyaEstimator(private val context: Context) {
 
     private data class BusFeature(
         val bus: LiveBus,
+        val dirIdx: Int,
         val stopIdx: Int,
+        val stopCount: Int,
         val progress: Double,
         val offsetElapsedMins: Double?,
-        val isParkedAtTerminus: Boolean,
+        val isParkedAtStart: Boolean,
+        val isAtTripEnd: Boolean,
         val isBld: Boolean,
-        val lockedDosya: String?
+        val lockedDosya: String?,
+        val candidates: List<CandidateTrip>,
+        val hasMixedBld: Boolean
     )
 
     private data class CachedLineGeom(
@@ -132,8 +155,8 @@ class DosyaEstimator(private val context: Context) {
     fun getEstimate(bus: LiveBus): DosyaEstimate? = estimatesByKey[bus.stableKey]
 
     /**
-     * Önbellekte varsa anında döner; ilk açılışta kısmi yükleme sırasında tıklandıysa
-     * yalnızca ilgili hattı milisaniyeler içinde anlık hesaplayıp sonucu hemen döner.
+     * Önbellekte varsa anında döner; ilk açılışta veya henüz hesaplanmadıysa
+     * yalnızca ilgili hattın tüm yönlerini milisaniyeler içinde hesaplayıp döner.
      */
     fun getOrComputeEstimate(
         bus: LiveBus,
@@ -143,19 +166,19 @@ class DosyaEstimator(private val context: Context) {
         estimatesByKey[bus.stableKey]?.let { return it }
         if (timetableDb == null) return null
 
-        val lineData = snapshot.lines["${bus.line}_${bus.dir}"]
-            ?: snapshot.lines.values.firstOrNull {
-                normalizeTr(it.line) == normalizeTr(bus.line) && it.dir == bus.dir
-            }
-            ?: return null
+        val normLine = normalizeTr(bus.line)
+        val routeDirs = snapshot.lines.values.filter {
+            normalizeTr(it.line) == normLine && it.buses.isNotEmpty() && it.stops.size >= 2
+        }
+        if (routeDirs.isEmpty()) return null
 
         val nowRaw = currentNowMinutes()
-        val nowEff = if (nowRaw < 240) nowRaw + 1440 else nowRaw
+        val nowEff = if (nowRaw < SERVICE_DAY_CUTOFF_MIN) nowRaw + 1440 else nowRaw
         val routeLookup = buildTodayRouteMap(timetableDb)
-        val ttRoute = resolveTimetableRoute(routeLookup, lineData.line) ?: return null
+        val ttRoute = resolveTimetableRoute(routeLookup, bus.line) ?: return null
 
-        val out = HashMap<String, DosyaEstimate>(lineData.buses.size)
-        computeLineDirection(lineData, ttRoute, nowEff, out, recordObservation = false)
+        val out = HashMap<String, DosyaEstimate>()
+        computeWholeRoute(normLine, routeDirs, ttRoute, nowEff, out, recordObservation = false)
         if (out.isNotEmpty()) {
             val merged = HashMap(estimatesByKey)
             merged.putAll(out)
@@ -172,17 +195,22 @@ class DosyaEstimator(private val context: Context) {
         }
 
         val nowRaw = currentNowMinutes()
-        val nowEff = if (nowRaw < 240) nowRaw + 1440 else nowRaw
+        val nowEff = if (nowRaw < SERVICE_DAY_CUTOFF_MIN) nowRaw + 1440 else nowRaw
         val routeLookup = buildTodayRouteMap(timetableDb)
         if (routeLookup.isEmpty()) return
+
+        val dirsByNormLine = LinkedHashMap<String, MutableList<LineDirectionData>>()
+        for (lineData in snapshot.lines.values) {
+            if (lineData.buses.isEmpty() || lineData.stops.size < 2) continue
+            dirsByNormLine.getOrPut(normalizeTr(lineData.line)) { ArrayList() }.add(lineData)
+        }
 
         val nextEstimates = HashMap<String, DosyaEstimate>(snapshot.allBuses.size)
         var locksDirty = false
 
-        for (lineData in snapshot.lines.values) {
-            if (lineData.buses.isEmpty() || lineData.stops.size < 2) continue
-            val ttRoute = resolveTimetableRoute(routeLookup, lineData.line) ?: continue
-            if (computeLineDirection(lineData, ttRoute, nowEff, nextEstimates, recordObservations)) {
+        for ((normLine, routeDirs) in dirsByNormLine) {
+            val ttRoute = resolveTimetableRoute(routeLookup, routeDirs.first().line) ?: continue
+            if (computeWholeRoute(normLine, routeDirs, ttRoute, nowEff, nextEstimates, recordObservations)) {
                 locksDirty = true
             }
         }
@@ -213,179 +241,349 @@ class DosyaEstimator(private val context: Context) {
         return built
     }
 
-    private fun computeLineDirection(
-        lineData: LineDirectionData,
+    /**
+     * Bir hattın TÜM yönlerindeki canlı araçları aynı anda tek bir bire-bir Macar (Hungarian)
+     * matrisinde çözer. Böylece hem ters yönler hem aynı yön içinde hiçbir araç aynı dosya
+     * numarasını paylaşmaz ve son durakta bekleyen araçlar da eksiksiz eşleşir.
+     */
+    private fun computeWholeRoute(
+        normLine: String,
+        routeDirs: List<LineDirectionData>,
         ttRoute: TimetableRoute,
         nowEff: Int,
         outEstimates: MutableMap<String, DosyaEstimate>,
         recordObservation: Boolean
     ): Boolean {
-        if (lineData.buses.isEmpty() || lineData.stops.size < 2 || ttRoute.directions.isEmpty()) return false
-        val dirIdx = matchTimetableDirection(ttRoute, lineData)
-        val ttDir = ttRoute.directions[dirIdx]
-        if (!ttDir.hasDosyaColumn || ttDir.trips.isEmpty()) return false
+        if (ttRoute.directions.isEmpty()) return false
 
-        val candidates = extractCandidateTrips(ttDir, nowEff)
-        val hasMixedBld = ttDir.trips.any { it.bld.isNotBlank() } && ttDir.trips.any { it.bld.isBlank() }
-        val normLine = normalizeTr(lineData.line)
-        val geom = getOrBuildGeom(lineData)
-        val lastOffsetSec = lineData.stops.lastOrNull()?.let { lineData.stopOffsetsSec[it.id] } ?: 0
-        val hasOffsets = lastOffsetSec > 120
+        val features = ArrayList<BusFeature>()
+        val allRouteDosyas = LinkedHashSet<String>()
         var locksDirty = false
 
-        val features = ArrayList<BusFeature>(lineData.buses.size)
-        for (bus in lineData.buses) {
-            var sidx = if (bus.stopId.isNotBlank()) geom.stopIdToIdx[bus.stopId] ?: -1 else -1
-            if (sidx < 0) {
-                sidx = findNearestStopIdx(lineData, bus.lat, bus.lng)
+        for (d in ttRoute.directions) {
+            for (t in d.trips) {
+                val ds = t.dosya.trim()
+                if (ds.isNotEmpty()) allRouteDosyas.add(ds)
             }
-            if (sidx < 0) continue
+        }
+        if (allRouteDosyas.isEmpty()) return false
 
-            val offsetElapsed = if (hasOffsets) {
-                val sid = lineData.stops[sidx].id
-                val off = lineData.stopOffsetsSec[sid]
-                if (off != null && (off > 0 || sidx == 0)) off / 60.0 else null
-            } else null
+        // Aynı plaka iki yönde birden gelirse ilerlemiş olanı al
+        val seenPlates = HashMap<String, BusFeature>()
 
-            val progress = if (offsetElapsed != null) {
-                (offsetElapsed / (lastOffsetSec / 60.0)).coerceIn(0.0, 1.0)
-            } else {
-                (geom.cumDist[sidx] / geom.totalDist).coerceIn(0.0, 1.0)
-            }
+        for (lineData in routeDirs) {
+            val dirIdx = matchTimetableDirection(ttRoute, lineData, nowEff)
+            val ttDir = ttRoute.directions[dirIdx]
+            if (!ttDir.hasDosyaColumn || ttDir.trips.isEmpty()) continue
 
-            val isParked = sidx <= 1
-            val isBld = FleetRepository.lookup(bus.plate) != null
-            val normPlate = normalizeTr(bus.plate)
-            val lockKey = if (normPlate.isNotEmpty()) "$normPlate|$normLine" else ""
+            val candidates = extractCandidateTrips(ttDir, nowEff)
+            val hasMixedBld = ttDir.trips.any { it.bld.isNotBlank() } && ttDir.trips.any { it.bld.isBlank() }
+            val geom = getOrBuildGeom(lineData)
+            val lastOffsetSec = lineData.stops.lastOrNull()?.let { lineData.stopOffsetsSec[it.id] } ?: 0
+            val hasOffsets = lastOffsetSec > 120
 
-            if (recordObservation && lockKey.isNotEmpty()) {
-                synchronized(lock) {
-                    val prev = prevPositions[normPlate]
-                    if (prev != null &&
-                        prev.normLine == normLine &&
-                        prev.dir == lineData.dir &&
-                        prev.stopIdx in 0..1 &&
-                        sidx in 2..5 &&
-                        candidates.isNotEmpty()
+            for (bus in lineData.buses) {
+                var sidx = if (bus.stopId.isNotBlank()) geom.stopIdToIdx[bus.stopId] ?: -1 else -1
+                val gpsSnap = findNearestStopWithDist(lineData, bus.lat, bus.lng)
+                if (sidx < 0) {
+                    sidx = gpsSnap.first
+                } else if (gpsSnap.first >= 0) {
+                    val sidStop = lineData.stops[sidx]
+                    val sidDist = haversineMeters(bus.lat, bus.lng, sidStop.lat, sidStop.lng)
+                    // Kentkart stopId bayatladığında (örn. Dardanos'taki araçta 3 km gerideki Kepez TOKİ stopId kalması)
+                    // gerçek GPS konumuna en yakın durağa geçiş yap
+                    if (sidDist > STALE_STOP_ID_DIST_METERS &&
+                        gpsSnap.second + STALE_STOP_ID_GAIN_METERS < sidDist
                     ) {
-                        val depTrip = findClosestDepartureTrip(candidates, nowEff, isBld, hasMixedBld)
-                        if (depTrip != null && depTrip.trip.dosya.isNotBlank()) {
-                            dailyLocks[lockKey] = DailyLock(depTrip.trip.dosya, depTrip.depText)
-                            locksDirty = true
-                        }
+                        sidx = gpsSnap.first
                     }
-                    prevPositions[normPlate] = PrevBusPos(normLine, lineData.dir, sidx)
                 }
-            }
+                if (sidx < 0) continue
 
-            val locked = if (lockKey.isNotEmpty()) {
-                synchronized(lock) { dailyLocks[lockKey]?.dosya }
-            } else null
+                val offsetElapsed = if (hasOffsets) {
+                    val sid = lineData.stops[sidx].id
+                    val off = lineData.stopOffsetsSec[sid]
+                    if (off != null && (off > 0 || sidx == 0)) off / 60.0 else null
+                } else null
 
-            features.add(
-                BusFeature(
+                val progress = if (offsetElapsed != null) {
+                    (offsetElapsed / (lastOffsetSec / 60.0)).coerceIn(0.0, 1.0)
+                } else {
+                    (geom.cumDist[sidx] / geom.totalDist).coerceIn(0.0, 1.0)
+                }
+
+                val stopCount = lineData.stops.size
+                val isParkedStart = sidx <= 1
+                val isAtEnd = sidx >= (stopCount - 4).coerceAtLeast(2) || progress >= 0.88
+                val fleetInfo = FleetRepository.lookup(bus.plate)
+                val isBld = fleetInfo != null && (
+                    fleetInfo.badge.contains("BLD", ignoreCase = true) ||
+                        fleetInfo.operator.contains("Belediye", ignoreCase = true)
+                    )
+                val normPlate = normalizeTr(bus.plate)
+                val lockKey = if (normPlate.isNotEmpty()) "$normPlate|$normLine" else ""
+
+                // İlk duraktan canlı kalkış gözlemi -> gün boyu kilitle
+                if (recordObservation && lockKey.isNotEmpty()) {
+                    synchronized(lock) {
+                        val prev = prevPositions[normPlate]
+                        if (prev != null &&
+                            prev.normLine == normLine &&
+                            prev.dir == lineData.dir &&
+                            prev.stopIdx in 0..1 &&
+                            sidx in 2..5 &&
+                            candidates.isNotEmpty()
+                        ) {
+                            val depTrip = findClosestDepartureTrip(candidates, nowEff, isBld, hasMixedBld)
+                            if (depTrip != null && depTrip.trip.dosya.isNotBlank()) {
+                                dailyLocks[lockKey] = DailyLock(depTrip.trip.dosya, depTrip.depText)
+                                locksDirty = true
+                            }
+                        }
+                        prevPositions[normPlate] = PrevBusPos(normLine, lineData.dir, sidx)
+                    }
+                }
+
+                val locked = if (lockKey.isNotEmpty()) {
+                    synchronized(lock) { dailyLocks[lockKey]?.dosya }
+                } else null
+
+                val feat = BusFeature(
                     bus = bus,
+                    dirIdx = dirIdx,
                     stopIdx = sidx,
+                    stopCount = stopCount,
                     progress = progress,
                     offsetElapsedMins = offsetElapsed,
-                    isParkedAtTerminus = isParked,
+                    isParkedAtStart = isParkedStart,
+                    isAtTripEnd = isAtEnd,
                     isBld = isBld,
-                    lockedDosya = locked
+                    lockedDosya = locked,
+                    candidates = candidates,
+                    hasMixedBld = hasMixedBld
                 )
-            )
+
+                val dedupKey = bus.stableKey
+                val prevFeat = seenPlates[dedupKey]
+                if (prevFeat == null || feat.stopIdx > prevFeat.stopIdx) {
+                    seenPlates[dedupKey] = feat
+                }
+            }
         }
 
+        features.addAll(seenPlates.values)
         if (features.isEmpty()) return locksDirty
+        features.sortBy { it.bus.stableKey }
 
-        val validCandidates = candidates.filter { it.trip.dosya.isNotBlank() }
-        if (validCandidates.isNotEmpty()) {
-            val nB = features.size
-            val nC = validCandidates.size
-            val costMatrix = Array(nB) { DoubleArray(nC) { Double.POSITIVE_INFINITY } }
-            val rawErrMatrix = Array(nB) { DoubleArray(nC) { Double.POSITIVE_INFINITY } }
+        // Hattın aktif dosya sütun listesini oluştur
+        val dosyaList = allRouteDosyas.toList()
+        val nB = features.size
+        val nD = dosyaList.size
 
-            for (bi in 0 until nB) {
-                val bf = features[bi]
-                for (ci in 0 until nC) {
-                    val cand = validCandidates[ci]
-                    val effProgress = if (cand.startColIdx > 0 && bf.progress > 0.0) {
-                        ((bf.progress - 0.08) / 0.92).coerceIn(0.0, 1.0)
-                    } else {
-                        bf.progress
+        val costMatrix = Array(nB) { DoubleArray(nD) { 1e6 } }
+        val rawErrMatrix = Array(nB) { DoubleArray(nD) { Double.POSITIVE_INFINITY } }
+        val chosenTripMatrix = Array(nB) { arrayOfNulls<CandidateTrip>(nD) }
+
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            val candsByDosya = HashMap<String, MutableList<CandidateTrip>>()
+            for (c in bf.candidates) {
+                val d = c.trip.dosya.trim()
+                if (d.isNotEmpty()) candsByDosya.getOrPut(d) { ArrayList() }.add(c)
+            }
+
+            for (di in 0 until nD) {
+                val dosya = dosyaList[di]
+                val dCands = candsByDosya[dosya] ?: continue
+
+                var bestCost = 1e6
+                var bestErr = Double.POSITIVE_INFINITY
+                var bestCand: CandidateTrip? = null
+
+                for (cand in dCands) {
+                    val timeErr = computeBusCandidateError(bf, cand, nowEff)
+                    if (timeErr > MAX_MATCH_ERROR_MIN + 4.0) continue
+
+                    var cost = timeErr
+                    if (bf.hasMixedBld && bf.isBld != cand.trip.bld.isNotBlank()) {
+                        cost += 9.5
                     }
-                    val elapsed = if (cand.startColIdx == 0 && bf.offsetElapsedMins != null) {
-                        bf.offsetElapsedMins
-                    } else {
-                        effProgress * cand.durationMins
+                    if (bf.lockedDosya != null && bf.lockedDosya == dosya) {
+                        cost = (cost - 5.0).coerceAtLeast(0.0)
                     }
+                    if (cost < bestCost) {
+                        bestCost = cost
+                        bestErr = timeErr
+                        bestCand = cand
+                    }
+                }
 
-                    val estDep = nowEff - elapsed
-                    var timeErr = abs(estDep - cand.startEffMin)
+                if (bestCand != null && bestErr <= MAX_MATCH_ERROR_MIN) {
+                    costMatrix[bi][di] = bestCost
+                    rawErrMatrix[bi][di] = bestErr
+                    chosenTripMatrix[bi][di] = bestCand
+                }
+            }
+        }
 
-                    // İlk durakta (veya 144 TOKİ gibi ara kalkış noktasında) kalkış bekleyen araç
-                    val atTripStart = bf.isParkedAtTerminus || (cand.startColIdx > 0 && bf.stopIdx <= 5)
-                    if (atTripStart && cand.startEffMin in (nowEff - 6)..(nowEff + 32)) {
-                        val waitDiff = abs(cand.startEffMin - nowEff).toDouble() * 0.55
-                        if (waitDiff < timeErr) {
-                            timeErr = waitDiff
+        // Bire-bir tekil Macar ataması (iki araç asla aynı dosyayı almaz)
+        val assigned = hungarianMinAssignment(costMatrix, UNASSIGNED_COST)
+        val usedDosyas = HashSet<String>()
+
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            val di = assigned[bi]
+            if (di >= 0) {
+                val dosya = dosyaList[di]
+                val cand = chosenTripMatrix[bi][di]
+                val err = rawErrMatrix[bi][di]
+                if (cand != null && err <= MAX_MATCH_ERROR_MIN) {
+                    usedDosyas.add(dosya)
+                    val isLockedMatch = bf.lockedDosya != null && bf.lockedDosya == dosya
+                    val isExactDep = bf.isParkedAtStart && abs(cand.startEffMin - nowEff) <= 3
+                    val confirmed = isLockedMatch || isExactDep || err <= 5.5
+
+                    // Hareket halinde yüksek güvenli eşleşme -> günlük kilide kaydet (son durakta beklerken de korunsun!)
+                    if (recordObservation && !bf.isParkedAtStart && !bf.isAtTripEnd && err <= 4.5) {
+                        val normPlate = normalizeTr(bf.bus.plate)
+                        if (normPlate.isNotEmpty()) {
+                            val lockKey = "$normPlate|$normLine"
+                            synchronized(lock) {
+                                if (lockKey !in dailyLocks) {
+                                    dailyLocks[lockKey] = DailyLock(dosya, cand.depText)
+                                    locksDirty = true
+                                }
+                            }
                         }
                     }
 
-                    if (timeErr > MAX_MATCH_ERROR_MIN + 2.0) continue
-
-                    var cost = timeErr
-                    if (hasMixedBld && bf.isBld != cand.trip.bld.isNotBlank()) {
-                        cost += 7.5
-                    }
-                    if (bf.lockedDosya != null && bf.lockedDosya == cand.trip.dosya) {
-                        cost = (cost - 4.0).coerceAtLeast(0.0)
-                    }
-
-                    costMatrix[bi][ci] = cost
-                    rawErrMatrix[bi][ci] = timeErr
-                }
-            }
-
-            val assigned = solveOneToOneAssignment(costMatrix, UNASSIGNED_COST)
-            for (bi in 0 until nB) {
-                val bf = features[bi]
-                val ci = assigned[bi]
-                if (ci >= 0) {
-                    val cand = validCandidates[ci]
-                    val err = rawErrMatrix[bi][ci]
-                    if (err <= MAX_MATCH_ERROR_MIN) {
-                        val isLockedMatch = bf.lockedDosya != null && bf.lockedDosya == cand.trip.dosya
-                        val isExactTerminusDep = bf.isParkedAtTerminus && abs(cand.startEffMin - nowEff) <= 3
-                        outEstimates[bf.bus.stableKey] = DosyaEstimate(
-                            dosya = cand.trip.dosya,
-                            departureTime = cand.depText,
-                            errorMinutes = err,
-                            isConfirmed = isLockedMatch || isExactTerminusDep
-                        )
-                        continue
-                    }
-                }
-
-                val normPlate = normalizeTr(bf.bus.plate)
-                if (normPlate.isNotEmpty()) {
-                    val saved = synchronized(lock) { dailyLocks["$normPlate|$normLine"] }
-                    if (saved != null) {
-                        outEstimates[bf.bus.stableKey] = DosyaEstimate(
-                            dosya = saved.dosya,
-                            departureTime = "",
-                            errorMinutes = 0.0,
-                            isConfirmed = true
-                        )
-                    }
+                    outEstimates[bf.bus.stableKey] = DosyaEstimate(
+                        dosya = dosya,
+                        departureTime = cand.depText,
+                        errorMinutes = err,
+                        isConfirmed = confirmed
+                    )
                 }
             }
         }
+
+        // 2. Aşama Güvenlik Ağı: Birincil pencerede eşleşmeyen araçlar için
+        // (a) Günlük kilidini kontrol et (başka canlı araç tarafından alınmadıysa)
+        // (b) Hâlâ boşsa o yöndeki kullanılmamış en yakın aktif/yaklaşan dosyayı ata
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            if (bf.bus.stableKey in outEstimates) continue
+
+            val locked = bf.lockedDosya
+            if (!locked.isNullOrBlank() && locked !in usedDosyas) {
+                usedDosyas.add(locked)
+                outEstimates[bf.bus.stableKey] = DosyaEstimate(
+                    dosya = locked,
+                    departureTime = "",
+                    errorMinutes = 0.0,
+                    isConfirmed = true
+                )
+                continue
+            }
+
+            // Kullanılmamış en yakın aday (genişletilmiş ±45 dk pencere)
+            var bestDosya = ""
+            var bestDep = ""
+            var bestScore = Double.POSITIVE_INFINITY
+            var bestRawErr = Double.POSITIVE_INFINITY
+
+            for (cand in bf.candidates) {
+                val d = cand.trip.dosya.trim()
+                if (d.isEmpty() || d in usedDosyas) continue
+                val err = computeBusCandidateError(bf, cand, nowEff)
+                if (err > FALLBACK_MAX_ERR_MIN) continue
+                var score = err
+                if (bf.hasMixedBld && bf.isBld != cand.trip.bld.isNotBlank()) {
+                    score += 12.0
+                }
+                if (score < bestScore) {
+                    bestScore = score
+                    bestRawErr = err
+                    bestDosya = d
+                    bestDep = cand.depText
+                }
+            }
+
+            if (bestDosya.isNotEmpty()) {
+                usedDosyas.add(bestDosya)
+                outEstimates[bf.bus.stableKey] = DosyaEstimate(
+                    dosya = bestDosya,
+                    departureTime = bestDep,
+                    errorMinutes = bestRawErr,
+                    isConfirmed = false
+                )
+            }
+        }
+
         return locksDirty
     }
 
+    /**
+     * Aracın güzergâhtaki konumuna göre (kalkış bekleyen, yolda, son durakta bekleyen)
+     * aday seferle arasındaki dakika hatasını hesaplar.
+     */
+    private fun computeBusCandidateError(
+        bf: BusFeature,
+        cand: CandidateTrip,
+        nowEff: Int
+    ): Double {
+        val effProgress = if (cand.startColIdx > 0 && bf.progress > 0.0) {
+            ((bf.progress - 0.08) / 0.92).coerceIn(0.0, 1.0)
+        } else {
+            bf.progress
+        }
+
+        val elapsed = if (cand.startColIdx == 0 && bf.offsetElapsedMins != null) {
+            bf.offsetElapsedMins
+        } else {
+            effProgress * cand.durationMins
+        }
+
+        val estDep = nowEff - elapsed
+        val depErr = abs(estDep - cand.startEffMin)
+
+        // Offset yoksa (11K, Ç4, Ç3EKS vb.) ve tarifede varış saati varsa kalkış+varış ağırlıklı hata
+        var timeErr = if (bf.offsetElapsedMins == null && cand.hasExplicitEnd) {
+            val remaining = (1.0 - effProgress) * cand.durationMins
+            val estArr = nowEff + remaining
+            val arrErr = abs(estArr - cand.endEffMin)
+            val blended = (1.0 - effProgress) * depErr + effProgress * arrErr
+            minOf(depErr, blended)
+        } else {
+            depErr
+        }
+
+        // İlk durakta (veya 144 TOKİ gibi ara kalkış noktasında) kalkış bekleyen araç
+        val atTripStart = bf.isParkedAtStart || (cand.startColIdx > 0 && bf.stopIdx <= 5)
+        if (atTripStart && cand.startEffMin in (nowEff - 10)..(nowEff + 75)) {
+            val waitErr = abs(cand.startEffMin - nowEff).toDouble() * 0.42
+            if (waitErr < timeErr) timeErr = waitErr
+        }
+
+        // Son durak civarında (seferini bitirip bekleyen araç — örn. 17 HO 1030 Kepez TOKİ'de)
+        if (bf.isAtTripEnd && cand.endEffMin in (nowEff - 65)..(nowEff + 15)) {
+            val endWaitErr = abs(nowEff - cand.endEffMin).toDouble() * 0.45
+            if (endWaitErr < timeErr) timeErr = endWaitErr
+        }
+
+        return timeErr
+    }
+
+    private fun serviceDayCalendar(): Calendar =
+        Calendar.getInstance(TR_TIME_ZONE).apply {
+            add(Calendar.HOUR_OF_DAY, -SERVICE_DAY_CUTOFF_HOURS)
+        }
+
     private fun buildTodayRouteMap(db: TimetableDatabase): Map<String, TimetableRoute> {
         val map = LinkedHashMap<String, TimetableRoute>()
-        if (!isWeekdayToday()) {
+        val dow = serviceDayCalendar().get(Calendar.DAY_OF_WEEK)
+        val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+        if (isWeekend) {
             for (r in db.weekend.routes) {
                 map[normalizeTr(r.code)] = r
             }
@@ -394,7 +592,7 @@ class DosyaEstimator(private val context: Context) {
         for (r in db.weekday.routes) {
             map[normalizeTr(r.code)] = r
         }
-        if (isFridayToday()) {
+        if (dow == Calendar.FRIDAY) {
             for (r in db.friday.routes) {
                 map[normalizeTr(r.code)] = r
             }
@@ -410,6 +608,9 @@ class DosyaEstimator(private val context: Context) {
         routeMap[norm]?.let { return it }
         if (norm.startsWith("C") && norm.length >= 3 && norm[1].isDigit()) {
             routeMap[norm.substring(1)]?.let { return it }
+        }
+        if (norm.isNotEmpty() && norm[0].isDigit()) {
+            routeMap["C$norm"]?.let { return it }
         }
         return null
     }
@@ -427,7 +628,15 @@ class DosyaEstimator(private val context: Context) {
         return toks
     }
 
-    private fun matchTimetableDirection(ttRoute: TimetableRoute, lineData: LineDirectionData): Int {
+    /**
+     * Durak adlarına göre yönü eşleştirir; Ç10 (Sabah / Öğlen) gibi aynı durak adına sahip
+     * birden fazla yön varsa o an aktif seferi bulunan yönü tercih eder.
+     */
+    private fun matchTimetableDirection(
+        ttRoute: TimetableRoute,
+        lineData: LineDirectionData,
+        nowEff: Int
+    ): Int {
         val dirs = ttRoute.directions
         if (dirs.size <= 1) return 0
 
@@ -453,7 +662,8 @@ class DosyaEstimator(private val context: Context) {
             val wrongStart = sTok.count { it in cEnd }
             val wrongEnd = eTok.count { it in cStart }
 
-            val score = matchStart * 3 + matchEnd * 3 - wrongStart * 2 - wrongEnd * 2
+            val activeBonus = if (extractCandidateTrips(d, nowEff).isNotEmpty()) 2 else 0
+            val score = matchStart * 3 + matchEnd * 3 - wrongStart * 2 - wrongEnd * 2 + activeBonus
             if (score > bestScore) {
                 bestScore = score
                 bestIdx = idx
@@ -468,10 +678,12 @@ class DosyaEstimator(private val context: Context) {
             var firstCol = -1
             var firstMin = -1
             var lastMin = -1
+            var clockCount = 0
             var depText = ""
 
             for (i in trip.times.indices) {
                 val m = parseClockMinutes(trip.times[i]) ?: continue
+                clockCount++
                 if (firstCol < 0) {
                     firstCol = i
                     firstMin = m
@@ -483,12 +695,14 @@ class DosyaEstimator(private val context: Context) {
 
             var sEff = firstMin
             var eEff = lastMin
-            if (sEff < 240) sEff += 1440
+            if (sEff < SERVICE_DAY_CUTOFF_MIN) sEff += 1440
             if (eEff < sEff) eEff += 1440
-            if (eEff == sEff) eEff = sEff + 30
+            val hasExplicitEnd = clockCount >= 2 && eEff > sEff
+            if (!hasExplicitEnd) eEff = sEff + 32
 
-            if (nowEff in (sEff - 35)..(eEff + 25)) {
-                out.add(CandidateTrip(trip, depText, sEff, eEff, firstCol))
+            // Başlangıçtan 75 dk önce (uzun son durak molaları) ile varıştan 65 dk sonrasına kadar aday havuzunda tut
+            if (nowEff in (sEff - 75)..(eEff + 65)) {
+                out.add(CandidateTrip(trip, depText, sEff, eEff, hasExplicitEnd, firstCol))
             }
         }
         return out
@@ -527,7 +741,7 @@ class DosyaEstimator(private val context: Context) {
         return arr
     }
 
-    private fun findNearestStopIdx(lineData: LineDirectionData, lat: Double, lng: Double): Int {
+    private fun findNearestStopWithDist(lineData: LineDirectionData, lat: Double, lng: Double): Pair<Int, Int> {
         var bestIdx = -1
         var bestDist = MAX_ROUTE_SNAP_METERS
         for (i in lineData.stops.indices) {
@@ -538,75 +752,89 @@ class DosyaEstimator(private val context: Context) {
                 bestIdx = i
             }
         }
-        return bestIdx
+        return bestIdx to bestDist
     }
 
     /**
-     * Aynı hat/yöndeki araçları aday seferlere birebir (çakışmasız) minimum maliyetle eşleştirir.
-     * Küçük matrislerde (nBuses <= 8) kesin optimal çözüm, daha büyüklerde açgözlü eşleştirme kullanır.
+     * O(N³) Kuhn-Munkres (Macar) algoritması ile hat genelinde bire-bir tekil dosya ataması.
+     * 15+ araçlı hatlarda bile < 0.2 ms'de kesin optimal çözüm üretir.
      */
-    private fun solveOneToOneAssignment(costMatrix: Array<DoubleArray>, unassignedCost: Double): IntArray {
-        val nB = costMatrix.size
-        val nC = if (nB > 0) costMatrix[0].size else 0
-        val result = IntArray(nB) { -1 }
-        if (nB == 0 || nC == 0) return result
+    private fun hungarianMinAssignment(
+        costMatrix: Array<DoubleArray>,
+        unassignedCost: Double
+    ): IntArray {
+        val nRows = costMatrix.size
+        if (nRows == 0) return IntArray(0)
+        val nCols = costMatrix[0].size
+        val totalCols = nCols + nRows
+        val inf = 1e9
 
-        if (nB <= 8 && nC <= 12) {
-            var bestTotal = Double.POSITIVE_INFINITY
-            val bestAssign = IntArray(nB) { -1 }
-            val curAssign = IntArray(nB) { -1 }
-            val usedCol = BooleanArray(nC)
+        val u = DoubleArray(nRows + 1)
+        val v = DoubleArray(totalCols + 1)
+        val p = IntArray(totalCols + 1)
+        val way = IntArray(totalCols + 1)
 
-            fun dfs(bi: Int, curCost: Double) {
-                if (curCost >= bestTotal) return
-                if (bi == nB) {
-                    bestTotal = curCost
-                    curAssign.copyInto(bestAssign)
-                    return
+        for (i in 1..nRows) {
+            p[0] = i
+            var j0 = 0
+            val minv = DoubleArray(totalCols + 1) { inf }
+            val used = BooleanArray(totalCols + 1)
+            while (true) {
+                used[j0] = true
+                val i0 = p[j0]
+                var delta = inf
+                var j1 = 0
+                val rowCosts = costMatrix[i0 - 1]
+                for (j in 1..totalCols) {
+                    if (used[j]) continue
+                    val cij = if (j <= nCols) {
+                        rowCosts[j - 1]
+                    } else {
+                        if (j - nCols == i0) unassignedCost else unassignedCost + 0.01
+                    }
+                    val cur = cij - u[i0] - v[j]
+                    if (cur < minv[j]) {
+                        minv[j] = cur
+                        way[j] = j0
+                    }
+                    if (minv[j] < delta) {
+                        delta = minv[j]
+                        j1 = j
+                    }
                 }
-                // Aday seferlere atama dene (düşük maliyetten başla -> hızlı budama)
-                val validCols = (0 until nC)
-                    .filter { !usedCol[it] && costMatrix[bi][it] < unassignedCost }
-                    .sortedBy { costMatrix[bi][it] }
-
-                for (ci in validCols) {
-                    usedCol[ci] = true
-                    curAssign[bi] = ci
-                    dfs(bi + 1, curCost + costMatrix[bi][ci])
-                    usedCol[ci] = false
+                for (j in 0..totalCols) {
+                    if (used[j]) {
+                        u[p[j]] += delta
+                        v[j] -= delta
+                    } else {
+                        minv[j] -= delta
+                    }
                 }
-                // Eşleştirmeme seçeneği
-                curAssign[bi] = -1
-                dfs(bi + 1, curCost + unassignedCost)
+                j0 = j1
+                if (p[j0] == 0) break
             }
+            while (true) {
+                val j1 = way[j0]
+                p[j0] = p[j1]
+                j0 = j1
+                if (j0 == 0) break
+            }
+        }
 
-            dfs(0, 0.0)
-            return bestAssign
-        }
-
-        // Geniş gruplar için açgözlü birebir eşleştirme
-        val pairs = ArrayList<Triple<Double, Int, Int>>()
-        for (bi in 0 until nB) {
-            for (ci in 0 until nC) {
-                val c = costMatrix[bi][ci]
-                if (c < unassignedCost) pairs.add(Triple(c, bi, ci))
+        val assigned = IntArray(nRows) { -1 }
+        for (j in 1..nCols) {
+            val row = p[j]
+            if (row > 0 && costMatrix[row - 1][j - 1] < unassignedCost) {
+                assigned[row - 1] = j - 1
             }
         }
-        pairs.sortBy { it.first }
-        val usedB = BooleanArray(nB)
-        val usedC = BooleanArray(nC)
-        for ((_, bi, ci) in pairs) {
-            if (!usedB[bi] && !usedC[ci]) {
-                usedB[bi] = true
-                usedC[ci] = true
-                result[bi] = ci
-            }
-        }
-        return result
+        return assigned
     }
 
-    private fun todayDateKey(): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    private fun todayDateKey(): String {
+        val cal = serviceDayCalendar()
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TR_TIME_ZONE }.format(cal.time)
+    }
 
     private fun ensureTodayLocksLoaded() {
         val today = todayDateKey()

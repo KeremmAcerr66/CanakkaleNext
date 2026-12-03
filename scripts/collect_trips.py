@@ -459,7 +459,7 @@ def solve_unique_dosyas_for_line(
     best_result: dict[str, str] = {}
     best_eval: tuple[int, float] = (-1, 1e18)  # (atanan_araç_sayısı, toplam_maliyet)
 
-    UNASSIGNED = 17.5
+    UNASSIGNED = 22.0
 
     for flip_dir in orientations:
         cost_matrix: list[list[float]] = []
@@ -497,7 +497,7 @@ def solve_unique_dosyas_for_line(
                     if not cands:
                         continue
                     diff = min(circular_min_diff(sm, c) for c in cands)
-                    if diff <= 10:
+                    if diff <= 18:
                         matched += 1
                         err_sum += diff
 
@@ -507,10 +507,10 @@ def solve_unique_dosyas_for_line(
 
                 avg_err = err_sum / matched
                 unmatched = len(resolved_trips) - matched
-                cost = avg_err + unmatched * 8.5 - min(matched, 5) * 0.9
+                cost = avg_err + unmatched * 9.0 - min(matched, 5) * 0.9
                 if has_mixed_bld and p_is_bld != dosya_is_bld[dosya]:
                     cost += 12.0
-                if avg_err > 9.5 or cost >= UNASSIGNED:
+                if avg_err > 16.5 or cost >= UNASSIGNED:
                     row_costs.append(1e6)
                 else:
                     row_costs.append(max(0.0, cost))
@@ -698,15 +698,19 @@ class TripHistoryCollector:
         dist_from_start = haversine_m(lat, lng, first["lat"], first["lng"])
 
         idx = geom["stop_idx"].get(stop_id, -1)
+        best_i = 0
+        best_d = 1e9
+        for i, s in enumerate(stops):
+            d = haversine_m(lat, lng, s["lat"], s["lng"])
+            if d < best_d:
+                best_d = d
+                best_i = i
         if idx < 0:
-            best_i = 0
-            best_d = 1e9
-            for i, s in enumerate(stops):
-                d = haversine_m(lat, lng, s["lat"], s["lng"])
-                if d < best_d:
-                    best_d = d
-                    best_i = i
-            idx = best_i if best_d <= 450.0 else 1
+            idx = best_i if best_d <= 1500.0 else 1
+        elif 0 <= idx < stop_count:
+            sid_d = haversine_m(lat, lng, stops[idx]["lat"], stops[idx]["lng"])
+            if sid_d > 400.0 and best_d + 220.0 < sid_d:
+                idx = best_i
 
         offset_sec = geom["offsets"].get(stop_id)
         if offset_sec is None or (idx > 0 and offset_sec <= 0):
