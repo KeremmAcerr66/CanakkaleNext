@@ -72,7 +72,7 @@ STOP_ALIASES: dict[str, set[str]] = {
     "ELBI": {"ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"},
     "SSK": {"SSK", "ESKISSK"},
     "GAZIMECLISI": {"GAZI", "MECLISI", "ESENLER"},
-    "NUSRAT": {"NUSRAT", "YURDU", "BURSA"},
+    "NUSRAT": {"NUSRAT", "NUSRATYURDU", "BURSA"},
     "PARK17": {"PARK", "PARK17", "960", "TOKI"},
     "DARDANOS": {"DARDANOS", "YERLESKE"},
     "CINARLI": {"CINARLI", "KALABAKLI", "KOY"},
@@ -519,6 +519,32 @@ def match_direction_index(
     return best_idx
 
 
+def match_direction_indices(route: dict[str, Any], start_stop: str) -> list[int]:
+    """Ç10 gibi 3 yönlü tarifelerde aynı kalkış durağını paylaşan yönlerin tamamını döner."""
+    dirs = route.get("directions") or []
+    if len(dirs) <= 1:
+        return [0] if dirs else []
+    s_tok = expand_stop_tokens(start_stop)
+    if not s_tok:
+        return []
+    scores: list[int] = []
+    for d in dirs:
+        cols = d.get("columns") or []
+        col_first = cols[0] if cols else ""
+        col_last = cols[-1] if cols else ""
+        title = d.get("title", "")
+        title_head = title.split("→")[0] if "→" in title else col_first
+        title_tail = title.split("→")[1] if "→" in title else col_last
+        c_start = expand_stop_tokens(f"{col_first} {title_head}")
+        c_end = expand_stop_tokens(f"{col_last} {title_tail}")
+        scores.append(sum(1 for t in s_tok if t in c_start) * 3 - sum(1 for t in s_tok if t in c_end) * 2)
+    best_score = max(scores)
+    if best_score <= 0:
+        return []
+    idxs = [i for i, sc in enumerate(scores) if sc == best_score]
+    return idxs if len(idxs) < len(dirs) else []
+
+
 def extract_dir_departures(route: dict[str, Any], dir_idx: int | None) -> list[int]:
     dirs = route.get("directions") or []
     if not dirs:
@@ -674,7 +700,7 @@ def solve_unique_dosyas_for_line(
     best_result: dict[str, str] = {}
     best_eval: tuple[int, float] = (-1, 1e18)  # (atanan_araç_sayısı, toplam_maliyet)
 
-    UNASSIGNED = 22.0
+    UNASSIGNED = 24.0
 
     for flip_dir in orientations:
         cost_matrix: list[list[float]] = []
@@ -683,36 +709,36 @@ def solve_unique_dosyas_for_line(
             p_is_bld = fleet.is_bld(plate)
             row_costs: list[float] = []
 
-            # Her seferin yön indeksini çöz
-            resolved_trips: list[tuple[int, int | None]] = []
+            # Her seferin olası yön indekslerini çöz (Ç10 gibi 3 yönlü hatlarda aynı kalkışı paylaşan yönler dahil)
+            resolved_trips: list[tuple[int, list[int]]] = []
             for t in p_trips:
                 sm = parse_clock_min(t.get("startTime", ""))
                 if sm is None:
                     continue
-                d_idx = match_direction_index(route, t.get("from", ""))
-                if d_idx is None and n_dirs == 2:
+                d_idxs = match_direction_indices(route, t.get("from", ""))
+                if not d_idxs and n_dirs == 2:
                     raw_dir = str(t.get("dir") or "").strip()
                     if raw_dir == "0":
-                        d_idx = 1 if flip_dir else 0
+                        d_idxs = [1 if flip_dir else 0]
                     elif raw_dir == "1":
-                        d_idx = 0 if flip_dir else 1
-                elif d_idx is None and n_dirs == 1:
-                    d_idx = 0
-                resolved_trips.append((sm, d_idx))
+                        d_idxs = [0 if flip_dir else 1]
+                elif not d_idxs and n_dirs == 1:
+                    d_idxs = [0]
+                resolved_trips.append((sm, d_idxs))
 
             for dosya in dosya_list:
                 sched_by_dir = dosya_sched[dosya]
                 matched = 0
                 err_sum = 0.0
-                for sm, d_idx in resolved_trips:
-                    if d_idx is not None:
-                        cands = sched_by_dir.get(d_idx) or []
+                for sm, d_idxs in resolved_trips:
+                    if d_idxs:
+                        cands = [m for idx in d_idxs for m in (sched_by_dir.get(idx) or [])]
                     else:
                         cands = [m for lst in sched_by_dir.values() for m in lst]
                     if not cands:
                         continue
                     diff = min(circular_min_diff(sm, c) for c in cands)
-                    if diff <= 18:
+                    if diff <= 22:
                         matched += 1
                         err_sum += diff
 
@@ -721,8 +747,15 @@ def solve_unique_dosyas_for_line(
                     continue
 
                 avg_err = err_sum / matched
-                unmatched = len(resolved_trips) - matched
-                cost = avg_err + unmatched * 9.0 - min(matched, 5) * 0.9
+                unmatched_ratio = (len(resolved_trips) - matched) / len(resolved_trips)
+                if unmatched_ratio > 0.65 and not (matched >= 3 and avg_err <= 10.0):
+                    row_costs.append(1e6)
+                    continue
+                if matched == 1 and avg_err > 14.0:
+                    row_costs.append(1e6)
+                    continue
+
+                cost = avg_err + unmatched_ratio * 14.0 - min(matched, 8) * 1.1
                 if has_mixed_bld and p_is_bld != dosya_is_bld[dosya]:
                     cost += 12.0
                 if avg_err > 16.5 or cost >= UNASSIGNED:

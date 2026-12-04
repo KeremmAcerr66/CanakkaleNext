@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T18:50:00+03:00",
+  "updatedAt": "2026-12-04T13:28:00+03:00",
   "prefixes": {
     "17 AJT": {
       "brand": "Otokar",
@@ -38,6 +38,12 @@
     "17 FD 065": {
       "brand": "Otokar",
       "model": "Sultan C145S",
+      "operator": "Kepez Belediyesi",
+      "badge": "KPZ BLD"
+    },
+    "17 DH 673": {
+      "brand": "MAN",
+      "model": "SL 232",
       "operator": "Kepez Belediyesi",
       "badge": "KPZ BLD"
     },

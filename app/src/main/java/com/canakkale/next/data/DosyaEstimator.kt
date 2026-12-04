@@ -318,7 +318,7 @@ class DosyaEstimator(private val context: Context) {
             "ELBI" to setOf("ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"),
             "SSK" to setOf("SSK", "ESKISSK"),
             "GAZIMECLISI" to setOf("GAZI", "MECLISI", "ESENLER"),
-            "NUSRAT" to setOf("NUSRAT", "YURDU", "BURSA"),
+            "NUSRAT" to setOf("NUSRAT", "NUSRATYURDU", "BURSA"),
             "PARK17" to setOf("PARK", "PARK17", "960", "TOKI"),
             "DARDANOS" to setOf("DARDANOS", "YERLESKE"),
             "CINARLI" to setOf("CINARLI", "KALABAKLI", "KOY"),

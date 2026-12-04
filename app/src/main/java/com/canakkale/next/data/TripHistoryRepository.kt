@@ -60,7 +60,7 @@ object TripHistoryRepository {
         "ELBI" to setOf("ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"),
         "SSK" to setOf("SSK", "ESKISSK"),
         "GAZIMECLISI" to setOf("GAZI", "MECLISI", "ESENLER"),
-        "NUSRAT" to setOf("NUSRAT", "YURDU", "BURSA"),
+        "NUSRAT" to setOf("NUSRAT", "NUSRATYURDU", "BURSA"),
         "PARK17" to setOf("PARK", "PARK17", "960", "TOKI"),
         "DARDANOS" to setOf("DARDANOS", "YERLESKE"),
         "CINARLI" to setOf("CINARLI", "KALABAKLI", "KOY"),
@@ -265,11 +265,11 @@ object TripHistoryRepository {
         return toks
     }
 
-    private fun matchDirectionIndex(route: TimetableRoute, startStop: String): Int? {
+    private fun matchDirectionIndices(route: TimetableRoute, startStop: String): List<Int> {
         val dirs = route.directions
-        if (dirs.size <= 1) return 0
+        if (dirs.size <= 1) return if (dirs.isEmpty()) emptyList() else listOf(0)
         val sTok = expandStopTokens(startStop)
-        if (sTok.isEmpty()) return null
+        if (sTok.isEmpty()) return emptyList()
 
         val scores = IntArray(dirs.size)
         for (idx in dirs.indices) {
@@ -287,19 +287,13 @@ object TripHistoryRepository {
             scores[idx] = matchStart * 3 - wrongStart * 2
         }
 
-        var bestIdx = 0
-        var bestScore = Int.MIN_VALUE
-        var bestCount = 0
+        val bestScore = scores.maxOrNull() ?: return emptyList()
+        if (bestScore <= 0) return emptyList()
+        val matched = ArrayList<Int>(dirs.size)
         for (i in scores.indices) {
-            if (scores[i] > bestScore) {
-                bestScore = scores[i]
-                bestIdx = i
-                bestCount = 1
-            } else if (scores[i] == bestScore) {
-                bestCount++
-            }
+            if (scores[i] == bestScore) matched.add(i)
         }
-        return if (bestScore > 0 && bestCount == 1) bestIdx else null
+        return if (matched.size < dirs.size) matched else emptyList()
     }
 
     private fun solveUniqueDosyasForLine(
@@ -339,7 +333,7 @@ object TripHistoryRepository {
         val plates = tripsByPlate.keys.sorted()
         val nDirs = dirs.size
         val orientations = if (nDirs == 2) listOf(false, true) else listOf(false)
-        val unassignedCost = 22.0
+        val unassignedCost = 24.0
 
         var bestMapping: Map<String, String> = emptyMap()
         var bestMatched = -1
@@ -353,21 +347,22 @@ object TripHistoryRepository {
                 val pTrips = tripsByPlate[plate].orEmpty()
                 val pIsBld = FleetRepository.lookup(plate) != null
 
-                val resolved = ArrayList<Pair<Int, Int?>>(pTrips.size)
+                val resolved = ArrayList<Pair<Int, List<Int>>>(pTrips.size)
                 for (t in pTrips) {
                     val sm = t.startMinutes
                     if (sm < 0) continue
-                    var dIdx = matchDirectionIndex(route, t.fromStop)
-                    if (dIdx == null && nDirs == 2) {
-                        dIdx = when (t.dir.trim()) {
+                    var dIdxs = matchDirectionIndices(route, t.fromStop)
+                    if (dIdxs.isEmpty() && nDirs == 2) {
+                        val mapped = when (t.dir.trim()) {
                             "0" -> if (flipDir) 1 else 0
                             "1" -> if (flipDir) 0 else 1
                             else -> null
                         }
-                    } else if (dIdx == null && nDirs == 1) {
-                        dIdx = 0
+                        if (mapped != null) dIdxs = listOf(mapped)
+                    } else if (dIdxs.isEmpty() && nDirs == 1) {
+                        dIdxs = listOf(0)
                     }
-                    resolved.add(sm to dIdx)
+                    resolved.add(sm to dIdxs)
                 }
                 if (resolved.isEmpty()) continue
 
@@ -377,9 +372,9 @@ object TripHistoryRepository {
                     var matched = 0
                     var errSum = 0.0
 
-                    for ((sm, dIdx) in resolved) {
-                        val cands: List<Int> = if (dIdx != null) {
-                            schedByDir[dIdx].orEmpty()
+                    for ((sm, dIdxs) in resolved) {
+                        val cands: List<Int> = if (dIdxs.isNotEmpty()) {
+                            dIdxs.flatMap { schedByDir[it].orEmpty() }
                         } else {
                             schedByDir.values.flatten()
                         }
@@ -389,7 +384,7 @@ object TripHistoryRepository {
                             val diff = circularMinDiff(sm, c)
                             if (diff < minDiff) minDiff = diff
                         }
-                        if (minDiff <= 18) {
+                        if (minDiff <= 22) {
                             matched++
                             errSum += minDiff
                         }
@@ -397,8 +392,13 @@ object TripHistoryRepository {
                     if (matched == 0) continue
 
                     val avgErr = errSum / matched
-                    val unmatched = resolved.size - matched
-                    var cost = avgErr + unmatched * 9.0 - minOf(matched, 5) * 0.9
+                    val unmatchedRatio = (resolved.size - matched).toDouble() / resolved.size.toDouble()
+                    if (unmatchedRatio > 0.65 && !(matched >= 3 && avgErr <= 10.0)) continue
+                    if (matched == 1 && avgErr > 14.0) continue
+
+                    // Oransal ceza: gün boyu 6-12 sefer yapan araçta 2-3 boş dönüş / yoğunluk gecikmesi
+                    // yüzünden doğru dosyanın reddedilmesini engeller (örn. Ç10, Ç1, Ç3)
+                    var cost = avgErr + unmatchedRatio * 14.0 - minOf(matched, 8) * 1.1
                     if (hasMixedBld && pIsBld != (dosyaIsBld[dosya] == true)) {
                         cost += 12.0
                     }
