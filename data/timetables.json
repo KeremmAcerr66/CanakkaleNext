@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-04T17:30:51+03:00",
+  "generatedAt": "2026-12-04T18:01:02+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güz Dönemi • 03.12.2026",
@@ -17833,8 +17833,8 @@
   "weekend": {
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güz Dönemi • 28.11.2026",
-    "sourceUrl": "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/28-KASIM-6.pdf",
-    "pdfHash": "a180e90f03943a92",
+    "sourceUrl": "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/28-KASIM-7.pdf",
+    "pdfHash": "285fd0e43fb230d7",
     "routes": [
       {
         "code": "Ç1",
@@ -25145,7 +25145,7 @@
                   "16:35",
                   "17:00"
                 ],
-                "note": "Kalabaklı"
+                "note": ""
               },
               {
                 "dosya": "4",
@@ -25155,7 +25155,7 @@
                   "16:45",
                   "17:10"
                 ],
-                "note": ""
+                "note": "Kalabaklı"
               },
               {
                 "dosya": "5",
@@ -27149,7 +27149,16 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "16:35",
+                  "16:40",
+                  "11K-Ekspres 4. Dosya"
+                ],
+                "note": "Kalabaklı kalkışlı"
+              },
+              {
+                "dosya": "",
+                "bld": "",
+                "times": [
+                  "18:05",
                   "11K-Ekspres 4. Dosya"
                 ],
                 "note": "Kalabaklı kalkışlı"
@@ -27179,6 +27188,34 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekend:a180e90f03943a92->285fd0e43fb230d7",
+      "detectedAt": "2026-12-04T18:01:02+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güz Dönemi • 28.11.2026",
+      "toPeriod": "Güz Dönemi • 28.11.2026",
+      "routes": [
+        {
+          "code": "11K-E",
+          "name": "Ç-11K EKSPRES",
+          "color": "#92400E",
+          "items": [
+            "Kepez TOKİ kalkışlı 16:30 seferindeki 'Kalabaklı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 16:40 seferi 'Kalabaklı' olarak güncellenmiştir."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Ç-11Ç ÇINARLI / KALABAKLI",
+          "color": "#0284C7",
+          "items": [
+            "Köy kalkışlı 16:35 seferi 16:40 yapılmıştır.",
+            "Köy kalkışlı 18:05 seferi eklenmiştir."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekend:1033b76fd5710e5b->a180e90f03943a92",
       "detectedAt": "2026-12-04T17:30:51+03:00",
