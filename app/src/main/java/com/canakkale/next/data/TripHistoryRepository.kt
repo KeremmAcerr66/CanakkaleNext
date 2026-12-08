@@ -849,6 +849,12 @@ object TripHistoryRepository {
                     newKnownPlateAdded = true
                 }
                 val (bus, lineData) = pair
+                // Garaj sahası içindeki araçlar için sahte sefer kaydı oluşturma
+                if (GarageRepository.isPhysicallyInGarage(plate) ||
+                    GarageRepository.isInsideGarageZone(plate, bus, snapshot)
+                ) {
+                    continue
+                }
                 val stopCount = lineData.stops.size
                 val stopIdx = resolveStopIndex(bus, lineData)
                 val firstStop = lineData.stops.firstOrNull()

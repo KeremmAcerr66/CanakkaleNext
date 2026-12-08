@@ -4,6 +4,7 @@ import android.content.Context
 import com.canakkale.next.R
 import com.canakkale.next.model.GARAGE_LINE_CODE
 import com.canakkale.next.model.LiveBus
+import com.canakkale.next.model.TR_LOCALE
 import com.canakkale.next.model.TimetableDatabase
 import com.canakkale.next.model.TransitSnapshot
 import com.canakkale.next.model.haversineMeters
@@ -39,10 +40,24 @@ data class GarageBusDetail(
     val enteredAt: String,
     val lastStopName: String,
     val ac: Boolean,
-    val bike: Boolean
+    val bike: Boolean,
+    val lastWorkedDate: String = "",
+    val workedToday: Boolean = true,
+    val restingDays: Int = 0
 ) {
     fun searchSummary(): String {
         val lineTxt = workedLines.joinToString(", ").ifBlank { lastLine }
+        if (!workedToday) {
+            val dayHint = when {
+                restingDays == 1 -> "Dün"
+                restingDays > 1 -> "$restingDays gündür"
+                else -> ""
+            }
+            return buildList {
+                if (lineTxt.isNotBlank()) add("Son: $lineTxt")
+                if (dayHint.isNotBlank()) add(dayHint)
+            }.joinToString(" • ")
+        }
         return buildList {
             if (lineTxt.isNotBlank()) add(lineTxt)
             if (dosyaLabel.isNotBlank()) add(dosyaLabel)
@@ -92,8 +107,11 @@ object GarageRepository {
     private const val NIGHT_OFFLINE_END_MIN = 5 * 60                // 05:00 TRT
     private const val DAY_OFFLINE_TO_GARAGE_MS = 90 * 60 * 1000L    // 05:00-22:00 arası ≥ 1 sa 30 dk çevrimdışı -> GRJ
     private const val NIGHT_OFFLINE_TO_GARAGE_MS = 50 * 60 * 1000L  // 22:00-05:00 arası ≥ 50 dk çevrimdışı -> GRJ
+    private const val MAX_GARAGE_PERSIST_DAYS = 30
+    private const val MAX_GARAGE_PERSIST_MS = MAX_GARAGE_PERSIST_DAYS * 24L * 60L * 60L * 1000L
     private const val REMOTE_SYNC_COOLDOWN_MS = 3 * 60 * 1000L      // 3 dk
     private const val LOCAL_FILE_PREFIX = "garage_state_"
+    private const val PERSISTENT_LOCAL_FILE = "garage_state_v2.json"
 
     private val trTimeZone = TimeZone.getTimeZone("Europe/Istanbul")
 
@@ -101,6 +119,7 @@ object GarageRepository {
         var plate: String,
         val workedLines: LinkedHashSet<String> = LinkedHashSet(),
         var lastLine: String = "",
+        var lastWorkedDate: String = "",
         var rawDosya: String = "",
         var dosyaConfirmed: Boolean = false,
         var lastSeenMs: Long = 0L,
@@ -120,7 +139,7 @@ object GarageRepository {
 
     private val lock = Any()
     private val records = LinkedHashMap<String, MutableRecord>() // key: normalizeTr(plate)
-    private var loadedServiceDate: String = ""
+    private var persistentLoaded: Boolean = false
     private var lastRemoteSyncMs: Long = 0L
     private var lastDiskSaveMs: Long = 0L
 
@@ -144,6 +163,26 @@ object GarageRepository {
     fun isPhysicallyInGarage(plate: String): Boolean {
         val norm = normalizeTr(plate)
         return norm.isNotEmpty() && norm in physicallyInGaragePlates
+    }
+
+    /**
+     * İlk harita taramasından hemen önce kalıcı garaj önbelleğini yükleyerek
+     * `isPhysicallyInGarage` kümesinin soğuk açılışta 1 kare geriden gelmesini önler.
+     */
+    fun ensurePreloaded(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val appCtx = context.applicationContext
+        val serviceDate = currentServiceDateKey(nowMs)
+        synchronized(lock) {
+            ensureLoadedLocked(appCtx, serviceDate, nowMs)
+        }
+    }
+
+    fun isInsideGarageZone(plate: String, bus: LiveBus, snapshot: TransitSnapshot): Boolean {
+        val (targetLat, targetLng, targetRadius) = garageTargetFor(plate)
+        val dist = haversineMeters(bus.lat, bus.lng, targetLat, targetLng)
+        if (dist > targetRadius) return false
+        val blockedOnOuterRoad = dist > GARAGE_CORE_RADIUS_METERS && isOnOwnRouteRoad(snapshot, bus)
+        return !blockedOnOuterRoad
     }
 
     fun isKepezBelediyePlate(plate: String): Boolean {
@@ -198,34 +237,36 @@ object GarageRepository {
         val garageFallbackLocks = LinkedHashMap<Pair<String, String>, Pair<String, Int>>()
         val daySolvedLocks = LinkedHashMap<Pair<String, String>, Pair<String, Int>>()
 
-        // 1) Öncelik: 7/24 toplayıcının ürettiği history/garage.json
+        // 1) Öncelik: 7/24 toplayıcının ürettiği çok günlü kalıcı history/garage.json
+        //    (05:00-05:25 arası henüz önceki günün serviceDate'i olsa bile kabul et!)
         val garageBody = httpGetText("$baseUrl/garage.json?t=$nowMs")
         if (garageBody != null) {
             runCatching {
                 val root = JSONObject(garageBody)
-                if (root.optString("serviceDate").trim() == serviceDate) {
-                    val arr = root.optJSONArray("vehicles")
-                    if (arr != null && arr.length() > 0) {
-                        synchronized(lock) {
-                            ensureServiceDayLoadedLocked(appCtx, serviceDate)
-                            for (i in 0 until arr.length()) {
-                                val o = arr.optJSONObject(i) ?: continue
-                                mergeRemoteVehicleLocked(o, nowMs)
-                                val p = TripHistoryRepository.cleanPlate(o.optString("plate"))
-                                val ll = o.optString("lastLine").trim()
-                                val ds = o.optString("dosya").trim()
-                                val linesArr = o.optJSONArray("lines")
-                                // Çok hatlı araçlarda eski garage.json çapraz kilit zehirlenmesini önle:
-                                // yalnızca tek hatta çalışmışsa yedek kilit olarak tut; günlük sefer dosyası (aşağıda) birincildir.
-                                val singleLine = linesArr == null || linesArr.length() <= 1
-                                if (p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty() && singleLine) {
-                                    garageFallbackLocks[p to ll] = ds to 2
-                                }
+                val remoteServiceDate = root.optString("serviceDate").trim()
+                val arr = root.optJSONArray("vehicles")
+                if (arr != null && arr.length() > 0) {
+                    synchronized(lock) {
+                        ensureLoadedLocked(appCtx, serviceDate, nowMs)
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            mergeRemoteVehicleLocked(o, remoteServiceDate, serviceDate, nowMs)
+                            val p = TripHistoryRepository.cleanPlate(o.optString("plate"))
+                            val ll = o.optString("lastLine").trim()
+                            val ds = o.optString("dosya").trim()
+                            val lwd = o.optString("lastWorkedDate").trim().ifBlank { remoteServiceDate }
+                            val linesArr = o.optJSONArray("lines")
+                            // Yalnızca BUGÜN tek hatta çalışmışsa yedek kilit olarak tut; dün/önceki günlerin
+                            // dosyası asla bugünün canlı dosya kilidine taşınmaz!
+                            val singleLine = linesArr == null || linesArr.length() <= 1
+                            if (lwd == serviceDate && p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty() && singleLine) {
+                                garageFallbackLocks[p to ll] = ds to 2
                             }
-                            saveLocalLocked(appCtx, serviceDate)
                         }
-                        changed = true
+                        refreshPhysicallyInGarageLocked()
+                        saveLocalLocked(appCtx, serviceDate)
                     }
+                    changed = true
                 }
             }
         }
@@ -267,14 +308,27 @@ object GarageRepository {
                         tripCountByPlateLine[k] = (tripCountByPlateLine[k] ?: 0) + 1
                     }
                     synchronized(lock) {
-                        ensureServiceDayLoadedLocked(appCtx, serviceDate)
+                        ensureLoadedLocked(appCtx, serviceDate, nowMs)
                         for (e in entries) {
                             val norm = normalizeTr(e.plate)
                             if (norm.isEmpty()) continue
-                            val rec = records.getOrPut(norm) { MutableRecord(plate = e.plate) }
+                            val rec = records.getOrPut(norm) {
+                                MutableRecord(plate = e.plate, lastWorkedDate = serviceDate)
+                            }
                             rec.plate = e.plate
+                            val advancedDayFromTrips = rec.lastWorkedDate != serviceDate
+                            if (advancedDayFromTrips) {
+                                rec.lastWorkedDate = serviceDate
+                                rec.workedLines.clear()
+                                rec.rawDosya = ""
+                                rec.dosyaConfirmed = false
+                                rec.inGaragePhysically = false
+                                rec.hasExactGarageGps = false
+                                rec.enteredAt = ""
+                                rec.pendingGarageSinceMs = 0L
+                            }
                             rec.workedLines.add(e.line)
-                            if (rec.lastLine.isBlank()) rec.lastLine = e.line
+                            if (rec.lastLine.isBlank() || advancedDayFromTrips) rec.lastLine = e.line
                             val solvedLabel = uniqueDosyas[e.plate to e.normalizedLine]
                             // İstemcide yeni iyileştirilmiş çözücüyü tercih et (eski hatalı json dosyasını ez)
                             val solvedRaw = extractRawDosyaFromLabel(solvedLabel).ifBlank { e.dosya }
@@ -294,14 +348,19 @@ object GarageRepository {
                                 rec.rawDosya = solvedRaw
                                 rec.dosyaConfirmed = true
                             }
-                            val estEndMs = estimateTripFinishEpochMs(serviceDate, e.startTime, nowMs)
-                            if (estEndMs > rec.lastSeenMs) {
-                                rec.lastSeenMs = estEndMs
-                                rec.lastSeenAt = formatClockTr(estEndMs)
+                            // Bugünün gerçek GPS lastSeenMs verisi varsa tahminî +45 dk ile ASLA ezme;
+                            // yalnızca kayıt boşsa veya yeni güne geçtiyse tahminî saat ata.
+                            if (rec.lastSeenMs == 0L || advancedDayFromTrips) {
+                                val estEndMs = estimateTripFinishEpochMs(serviceDate, e.startTime, nowMs)
+                                if (estEndMs > rec.lastSeenMs) {
+                                    rec.lastSeenMs = estEndMs
+                                    rec.lastSeenAt = formatClockTr(estEndMs)
+                                }
                             } else if (rec.lastSeenAt.isBlank() && e.startTime.isNotBlank()) {
                                 rec.lastSeenAt = e.startTime
                             }
                         }
+                        refreshPhysicallyInGarageLocked()
                         saveLocalLocked(appCtx, serviceDate)
                     }
                     dayParsed = true
@@ -338,7 +397,7 @@ object GarageRepository {
         val garageDetails = ArrayList<GarageBusDetail>()
 
         synchronized(lock) {
-            ensureServiceDayLoadedLocked(appCtx, serviceDate)
+            ensureLoadedLocked(appCtx, serviceDate, nowMs)
 
             // 1) Canlı araçları güncelle
             var stateMutated = false
@@ -350,7 +409,7 @@ object GarageRepository {
 
                 val rec = records.getOrPut(normPlate) {
                     stateMutated = true
-                    MutableRecord(plate = cleanPlate)
+                    MutableRecord(plate = cleanPlate, lastWorkedDate = serviceDate)
                 }
                 rec.plate = cleanPlate
                 val (targetGarageLat, targetGarageLng, targetRadius) = garageTargetFor(cleanPlate)
@@ -367,53 +426,40 @@ object GarageRepository {
                 } else {
                     GARAGE_DWELL_MS
                 }
-
-                val lineChanged = bus.line.isNotBlank() &&
-                    rec.lastLine.isNotBlank() &&
-                    normalizeTr(rec.lastLine) != normalizeTr(bus.line)
-                if (bus.line.isNotBlank()) {
-                    if (rec.workedLines.add(bus.line)) stateMutated = true
-                    if (rec.lastLine != bus.line) {
-                        rec.lastLine = bus.line
-                        if (lineChanged) {
-                            rec.dosyaConfirmed = false
-                            if (!inGarageZone) rec.rawDosya = ""
-                        }
-                        stateMutated = true
-                    }
-                }
-
-                // Garaj sahasına girmiş / park etmiş araçta dosya numarasını DONDUR!
-                // Böylece sefer bitince garajda boştaki başka bir dosyaya (örn. İlave -> 1. dosya) kaymaz.
-                val est = dosyaEstimator.getEstimate(bus)
-                val estDosya = est?.dosya?.trim().orEmpty()
-                if (est != null && estDosya.isNotEmpty()) {
-                    val canUpdateDosya = if (inGarageZone || rec.inGaragePhysically) {
-                        rec.rawDosya.isBlank() && est.isConfirmed
-                    } else {
-                        est.isConfirmed || !rec.dosyaConfirmed
-                    }
-                    if (canUpdateDosya && (rec.rawDosya != estDosya || (est.isConfirmed && !rec.dosyaConfirmed))) {
-                        rec.rawDosya = estDosya
-                        if (est.isConfirmed) rec.dosyaConfirmed = true
-                        stateMutated = true
-                    }
-                }
                 if (bus.ac) rec.ac = true
                 if (bus.bike) rec.bike = true
 
-                rec.lastSeenMs = nowMs
-                rec.lastSeenAt = nowClock
-
                 if (inGarageZone) {
-                    // Garaj sahasında: hemen GRJ yapma — geçip giden Ç14 vb. araçları elemek için
-                    // aynı yerde 90 sn hareketsiz kalmasını (veya garaj içinde tableti kapatmasını) bekle!
-                    if (rec.inGaragePhysically) {
+                    // Önceki günden beri garajda yatıp içeride bakım/test için kontak açan aracın
+                    // lastWorkedDate, son hat ve dosya bilgisini bozma; anında GRJ tut!
+                    val restingFromPrevDay = rec.lastWorkedDate.isNotEmpty() && rec.lastWorkedDate < serviceDate
+                    if (rec.inGaragePhysically || restingFromPrevDay) {
+                        rec.inGaragePhysically = true
                         rec.hasExactGarageGps = true
                         rec.garageLat = bus.lat
                         rec.garageLng = bus.lng
+                        if (rec.enteredAt.isBlank()) {
+                            rec.enteredAt = if (restingFromPrevDay) rec.lastSeenAt else nowClock
+                        }
+                        if (!restingFromPrevDay) {
+                            rec.lastSeenMs = nowMs
+                            rec.lastSeenAt = nowClock
+                        }
                         suppressedLivePlates.add(normPlate)
                     } else {
+                        rec.lastSeenMs = nowMs
+                        rec.lastSeenAt = nowClock
+                        if (rec.lastLine.isBlank() && bus.line.isNotBlank()) {
+                            rec.lastLine = bus.line
+                            rec.workedLines.add(bus.line)
+                        }
+                        val est = dosyaEstimator.getEstimate(bus)
+                        val estDosya = est?.dosya?.trim().orEmpty()
+                        if (est != null && estDosya.isNotEmpty() && rec.rawDosya.isBlank() && est.isConfirmed) {
+                            rec.rawDosya = estDosya
+                            rec.dosyaConfirmed = true
+                            stateMutated = true
+                        }
                         val anchorMoved = if (rec.pendingGarageSinceMs > 0L) {
                             haversineMeters(rec.pendingGarageLat, rec.pendingGarageLng, bus.lat, bus.lng)
                         } else {
@@ -429,7 +475,9 @@ object GarageRepository {
                             rec.hasExactGarageGps = true
                             rec.garageLat = bus.lat
                             rec.garageLng = bus.lng
-                            if (rec.enteredAt.isBlank()) rec.enteredAt = nowClock
+                            if (rec.enteredAt.isBlank()) {
+                            rec.enteredAt = if (restingFromPrevDay) rec.lastSeenAt else nowClock
+                        }
                             suppressedLivePlates.add(normPlate)
                             stateMutated = true
                         } else {
@@ -438,7 +486,42 @@ object GarageRepository {
                         }
                     }
                 } else {
-                    // Araç garaj dışında aktif seferde (tekrar sefere çıktıysa eski garaj kaydını sıfırla)
+                    // Araç garaj dışında aktif seferde! Yeni bir günde ilk kez çıkıyorsa önceki günün
+                    // hat/dosyasını temizle ve GRJ etiketini anında kaldır.
+                    val newWorkingDay = rec.lastWorkedDate != serviceDate
+                    if (newWorkingDay) {
+                        rec.lastWorkedDate = serviceDate
+                        rec.workedLines.clear()
+                        rec.rawDosya = ""
+                        rec.dosyaConfirmed = false
+                        stateMutated = true
+                    }
+                    val lineChanged = !newWorkingDay && bus.line.isNotBlank() &&
+                        rec.lastLine.isNotBlank() &&
+                        normalizeTr(rec.lastLine) != normalizeTr(bus.line)
+                    if (bus.line.isNotBlank()) {
+                        if (rec.workedLines.add(bus.line)) stateMutated = true
+                        if (rec.lastLine != bus.line) {
+                            rec.lastLine = bus.line
+                            if (lineChanged) {
+                                rec.dosyaConfirmed = false
+                                rec.rawDosya = ""
+                            }
+                            stateMutated = true
+                        }
+                    }
+                    val est = dosyaEstimator.getEstimate(bus)
+                    val estDosya = est?.dosya?.trim().orEmpty()
+                    if (est != null && estDosya.isNotEmpty()) {
+                        val canUpdateDosya = est.isConfirmed || !rec.dosyaConfirmed
+                        if (canUpdateDosya && (rec.rawDosya != estDosya || (est.isConfirmed && !rec.dosyaConfirmed))) {
+                            rec.rawDosya = estDosya
+                            if (est.isConfirmed) rec.dosyaConfirmed = true
+                            stateMutated = true
+                        }
+                    }
+                    rec.lastSeenMs = nowMs
+                    rec.lastSeenAt = nowClock
                     if (bus.stopName.isNotBlank()) rec.lastStopName = bus.stopName
                     rec.pendingGarageSinceMs = 0L
                     if (rec.inGaragePhysically || rec.hasExactGarageGps) {
@@ -479,16 +562,24 @@ object GarageRepository {
                 lastDiskSaveMs = nowMs
             }
 
-            // 2) Gerçek GPS ile garajda park edenler + 05:00-22:00 arası >= 1 sa 30 dk,
-            //    22:00-05:00 arası >= 50 dk tamamen çevrimdışı olan araçlar GRJ olarak listelenir
+            // 2) Gerçek GPS ile garajda park edenler + önceki günden/günlerden beri sefere çıkmayıp yatanlar
+            //    + bugün çalışıp gündüz ≥ 90 dk / gece ≥ 50 dk çevrimdışı olan araçlar GRJ olarak listelenir
             val nowTrMin = currentTrMinutes(nowMs)
             val inNightOfflineWindow = nowTrMin >= NIGHT_OFFLINE_START_MIN || nowTrMin < NIGHT_OFFLINE_END_MIN
             val offlineLimitMs = if (inNightOfflineWindow) NIGHT_OFFLINE_TO_GARAGE_MS else DAY_OFFLINE_TO_GARAGE_MS
             val eligible = ArrayList<Pair<String, MutableRecord>>()
             for ((normPlate, rec) in records) {
                 if (normPlate in activeOutsidePlates) continue
+                val isNotExpired = rec.lastSeenMs <= 0L || (nowMs - rec.lastSeenMs) <= MAX_GARAGE_PERSIST_MS
+                if (!isNotExpired) continue
                 val isPhysical = rec.inGaragePhysically || rec.hasExactGarageGps
-                val isOfflineLongEnough = rec.lastSeenMs > 0L && (nowMs - rec.lastSeenMs) >= offlineLimitMs
+                val isFromPrevDay = rec.lastWorkedDate.isNotEmpty() && rec.lastWorkedDate < serviceDate
+                val reqOffline = if (isFromPrevDay) NIGHT_OFFLINE_TO_GARAGE_MS else offlineLimitMs
+                val isOfflineLongEnough = if (rec.lastSeenMs > 0L) {
+                    (nowMs - rec.lastSeenMs) >= reqOffline
+                } else {
+                    isFromPrevDay
+                }
                 if (isPhysical || isOfflineLongEnough) {
                     eligible.add(normPlate to rec)
                 }
@@ -518,6 +609,9 @@ object GarageRepository {
                 }
                 val dosyaLabel = TripHistoryRepository.formatDosyaLabel(rec.rawDosya)
                 val gName = garageLabelFor(rec.plate)
+                val lwd = rec.lastWorkedDate.ifBlank { serviceDate }
+                val workedToday = lwd == serviceDate
+                val restingDays = if (workedToday) 0 else daysBetweenServiceDates(lwd, serviceDate).coerceAtLeast(1)
                 garageDetails.add(
                     GarageBusDetail(
                         plate = rec.plate,
@@ -532,7 +626,10 @@ object GarageRepository {
                         enteredAt = rec.enteredAt.ifBlank { rec.lastSeenAt },
                         lastStopName = rec.lastStopName,
                         ac = rec.ac,
-                        bike = rec.bike
+                        bike = rec.bike,
+                        lastWorkedDate = lwd,
+                        workedToday = workedToday,
+                        restingDays = restingDays
                     )
                 )
             }
@@ -798,13 +895,43 @@ object GarageRepository {
         return (centerLat + dLat) to (centerLng + dLng)
     }
 
-    private fun mergeRemoteVehicleLocked(o: JSONObject, nowMs: Long) {
+    private fun mergeRemoteVehicleLocked(
+        o: JSONObject,
+        remoteRootDate: String,
+        currentServiceDate: String,
+        nowMs: Long
+    ) {
         val plate = TripHistoryRepository.cleanPlate(o.optString("plate"))
         val norm = normalizeTr(plate)
         if (norm.isEmpty()) return
 
-        val rec = records.getOrPut(norm) { MutableRecord(plate = plate) }
+        val remoteWorkedDate = o.optString("lastWorkedDate").trim().ifBlank { remoteRootDate }
+        val rawRemoteTs = o.optLong("lastSeenTs", 0L) * 1000L
+        val remoteLastSeenMs = rawRemoteTs.coerceAtMost(nowMs)
+        if (remoteLastSeenMs > 0L && (nowMs - remoteLastSeenMs) > MAX_GARAGE_PERSIST_MS) return
+
+        val rec = records.getOrPut(norm) {
+            MutableRecord(plate = plate, lastWorkedDate = remoteWorkedDate.ifBlank { currentServiceDate })
+        }
         rec.plate = plate
+
+        // Bulut verisi yerel kayıttan daha eski bir güne aitse (yerel cihaz aracı bugün canlı gördüyse) ezme!
+        if (rec.lastWorkedDate.isNotEmpty() && remoteWorkedDate.isNotEmpty() && remoteWorkedDate < rec.lastWorkedDate) {
+            return
+        }
+
+        val prevLocalMs = rec.lastSeenMs
+        val remoteIsStrictlyNewer = remoteLastSeenMs > prevLocalMs + 30_000L
+        val remoteIsAtLeastAsFresh = remoteLastSeenMs == 0L || remoteLastSeenMs >= prevLocalMs - 30_000L
+        val remoteAdvancedDay = remoteWorkedDate.isNotEmpty() &&
+            (rec.lastWorkedDate.isBlank() || remoteWorkedDate > rec.lastWorkedDate)
+
+        if (remoteAdvancedDay) {
+            rec.lastWorkedDate = remoteWorkedDate
+            rec.workedLines.clear()
+            rec.rawDosya = ""
+            rec.dosyaConfirmed = false
+        }
 
         val linesArr = o.optJSONArray("lines")
         if (linesArr != null) {
@@ -816,17 +943,19 @@ object GarageRepository {
         val lastLine = o.optString("lastLine").trim()
         if (lastLine.isNotEmpty()) {
             rec.workedLines.add(lastLine)
-            if (rec.lastLine.isBlank()) rec.lastLine = lastLine
+            if (rec.lastLine.isBlank() || remoteIsStrictlyNewer || remoteAdvancedDay) {
+                rec.lastLine = lastLine
+            }
         }
         val dosya = o.optString("dosya").trim()
-        if (dosya.isNotEmpty() && rec.rawDosya.isBlank()) {
+        if (dosya.isNotEmpty() && (rec.rawDosya.isBlank() || remoteIsStrictlyNewer || remoteAdvancedDay)) {
             rec.rawDosya = dosya
         }
         val lastStop = o.optString("lastStop").trim()
-        if (lastStop.isNotEmpty() && rec.lastStopName.isBlank()) {
+        if (lastStop.isNotEmpty() && (rec.lastStopName.isBlank() || remoteIsStrictlyNewer)) {
             rec.lastStopName = lastStop
         }
-        val remoteLastSeenMs = o.optLong("lastSeenTs", 0L) * 1000L
+
         if (remoteLastSeenMs > rec.lastSeenMs) {
             rec.lastSeenMs = remoteLastSeenMs
             val at = o.optString("lastSeenAt").trim()
@@ -835,7 +964,9 @@ object GarageRepository {
             val at = o.optString("lastSeenAt").trim()
             if (at.isNotEmpty()) rec.lastSeenAt = at
         }
-        if (o.optBoolean("inGarageGps", false) && !rec.hasExactGarageGps) {
+
+        val remoteInGarage = o.optBoolean("inGarageGps", false)
+        if (remoteInGarage && remoteIsAtLeastAsFresh) {
             val glat = o.optDouble("garageLat", 0.0)
             val glng = o.optDouble("garageLng", 0.0)
             if (glat != 0.0 && glng != 0.0) {
@@ -846,33 +977,72 @@ object GarageRepository {
                 val gAt = o.optString("garageAt").trim()
                 if (gAt.isNotEmpty()) rec.enteredAt = gAt
             }
+        } else if (!remoteInGarage && remoteIsStrictlyNewer) {
+            // Bulut aracın sonradan garajdan çıkıp hatta geçtiğini doğruladı -> eski yerel garaj GPS'ini temizle
+            rec.hasExactGarageGps = false
+            rec.inGaragePhysically = false
+            rec.enteredAt = ""
+            rec.pendingGarageSinceMs = 0L
         }
+
         if (o.optBoolean("ac", false)) rec.ac = true
         if (o.optBoolean("bike", false)) rec.bike = true
         if (rec.lastSeenMs > nowMs) rec.lastSeenMs = nowMs
     }
 
-    private fun ensureServiceDayLoadedLocked(context: Context, serviceDate: String) {
-        if (loadedServiceDate == serviceDate) return
-        loadedServiceDate = serviceDate
+    private fun refreshPhysicallyInGarageLocked() {
+        physicallyInGaragePlates = records.entries
+            .filter { it.value.inGaragePhysically }
+            .map { it.key }
+            .toHashSet()
+    }
+
+    private fun ensureLoadedLocked(context: Context, serviceDate: String, nowMs: Long) {
+        if (persistentLoaded) {
+            // 30 günden eski kayıtları bellekte temizle
+            val it = records.entries.iterator()
+            while (it.hasNext()) {
+                val r = it.next().value
+                if (r.lastSeenMs > 0L && (nowMs - r.lastSeenMs) > MAX_GARAGE_PERSIST_MS) {
+                    it.remove()
+                }
+            }
+            return
+        }
+        persistentLoaded = true
         records.clear()
 
-        val file = File(context.filesDir, "$LOCAL_FILE_PREFIX$serviceDate.json")
-        if (file.exists()) {
+        val v2File = File(context.filesDir, PERSISTENT_LOCAL_FILE)
+        val sourceFile = if (v2File.exists()) {
+            v2File
+        } else {
+            // Eski tek-günlük `garage_state_YYYY-MM-DD.json` dosyalarının en yenisinden taşı (veri kaybı olmasın!)
+            context.filesDir.listFiles { f ->
+                f.name.startsWith(LOCAL_FILE_PREFIX) &&
+                    f.name.endsWith(".json") &&
+                    f.name != PERSISTENT_LOCAL_FILE
+            }?.maxByOrNull { it.name }
+        }
+
+        if (sourceFile != null && sourceFile.exists()) {
             runCatching {
-                val root = JSONObject(file.readText(Charsets.UTF_8))
+                val root = JSONObject(sourceFile.readText(Charsets.UTF_8))
+                val fallbackDate = root.optString("serviceDate").trim().ifBlank { serviceDate }
                 val arr = root.optJSONArray("vehicles") ?: return@runCatching
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val plate = TripHistoryRepository.cleanPlate(o.optString("plate"))
                     val norm = normalizeTr(plate)
                     if (norm.isEmpty()) continue
+                    val lastSeenMs = o.optLong("lastSeenMs", 0L)
+                    if (lastSeenMs > 0L && (nowMs - lastSeenMs) > MAX_GARAGE_PERSIST_MS) continue
                     val rec = MutableRecord(
                         plate = plate,
                         lastLine = o.optString("lastLine").trim(),
+                        lastWorkedDate = o.optString("lastWorkedDate").trim().ifBlank { fallbackDate },
                         rawDosya = o.optString("dosya").trim(),
                         dosyaConfirmed = o.optBoolean("dosyaConfirmed", false),
-                        lastSeenMs = o.optLong("lastSeenMs", 0L),
+                        lastSeenMs = lastSeenMs,
                         lastSeenAt = o.optString("lastSeenAt").trim(),
                         lastStopName = o.optString("lastStop").trim(),
                         hasExactGarageGps = o.optBoolean("hasExactGarageGps", false),
@@ -895,17 +1065,18 @@ object GarageRepository {
             }
         }
 
-        // Eski günlere ait yerel garaj önbellek dosyalarını temizle
+        refreshPhysicallyInGarageLocked()
+
+        // Eski tek-günlük önbellek dosyalarını temizle (kalıcı v2 dosyası hariç)
         runCatching {
-            val keepName = "$LOCAL_FILE_PREFIX$serviceDate.json"
             context.filesDir.listFiles { f ->
-                f.name.startsWith(LOCAL_FILE_PREFIX) && f.name != keepName
+                f.name.startsWith(LOCAL_FILE_PREFIX) && f.name != PERSISTENT_LOCAL_FILE
             }?.forEach { it.delete() }
         }
     }
 
     private fun saveLocalLocked(context: Context, serviceDate: String) {
-        val file = File(context.filesDir, "$LOCAL_FILE_PREFIX$serviceDate.json")
+        val file = File(context.filesDir, PERSISTENT_LOCAL_FILE)
         runCatching {
             val arr = JSONArray()
             for (rec in records.values) {
@@ -915,6 +1086,7 @@ object GarageRepository {
                     .put("plate", rec.plate)
                     .put("lines", linesArr)
                     .put("lastLine", rec.lastLine)
+                    .put("lastWorkedDate", rec.lastWorkedDate.ifBlank { serviceDate })
                     .put("dosya", rec.rawDosya)
                     .put("dosyaConfirmed", rec.dosyaConfirmed)
                     .put("lastSeenMs", rec.lastSeenMs)
@@ -930,15 +1102,32 @@ object GarageRepository {
                 arr.put(obj)
             }
             val root = JSONObject()
+                .put("schemaVersion", 2)
                 .put("serviceDate", serviceDate)
                 .put("vehicles", arr)
-            val tmp = File(context.filesDir, "$LOCAL_FILE_PREFIX$serviceDate.tmp")
+            val tmp = File(context.filesDir, "$PERSISTENT_LOCAL_FILE.tmp")
             tmp.writeText(root.toString(), Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
                 file.writeText(root.toString(), Charsets.UTF_8)
                 tmp.delete()
             }
         }
+    }
+
+    private fun daysBetweenServiceDates(olderDate: String, newerDate: String): Int {
+        if (olderDate.length != 10 || newerDate.length != 10) return 0
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
+        val d1 = runCatching { sdf.parse(olderDate) }.getOrNull() ?: return 0
+        val d2 = runCatching { sdf.parse(newerDate) }.getOrNull() ?: return 0
+        return ((d2.time - d1.time) / (24L * 60L * 60L * 1000L)).toInt().coerceAtLeast(0)
+    }
+
+    fun formatShortDateTr(serviceDate: String): String {
+        if (serviceDate.length != 10) return serviceDate
+        val sdfIn = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = trTimeZone }
+        val sdfOut = SimpleDateFormat("d MMM", TR_LOCALE).apply { timeZone = trTimeZone }
+        val parsed = runCatching { sdfIn.parse(serviceDate) }.getOrNull() ?: return serviceDate
+        return sdfOut.format(parsed)
     }
 
     private fun extractRawDosyaFromLabel(label: String?): String {

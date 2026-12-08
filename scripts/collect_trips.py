@@ -48,6 +48,9 @@ GARAGE_CORE_RADIUS_M = 55.0
 GARAGE_CORE_DWELL_SEC = 35.0
 GARAGE_DWELL_SEC = 90.0
 GARAGE_STATIONARY_MOVE_M = 25.0
+ACTIVE_ROUTE_ROAD_GUARD_M = 35.0
+GARAGE_PERSIST_DAYS = 30
+GARAGE_BOOTSTRAP_HISTORY_DAYS = 14
 
 HEADERS = {
     "User-Agent": (
@@ -1180,6 +1183,13 @@ class TripHistoryCollector:
                 plate = clean_plate(str(v.get("plate") or ""))
                 if plate:
                     rec = dict(v)
+                    if not rec.get("lastWorkedDate"):
+                        rec["lastWorkedDate"] = self.garage_service_date
+                    # Eski kayıtlarda inGarageGps=False iken kalmış sahte garageLat/Lng alanlarını temizle
+                    if not rec.get("inGarageGps"):
+                        rec.pop("garageLat", None)
+                        rec.pop("garageLng", None)
+                        rec.pop("garageAt", None)
                     pend = self._restored_pending_garage.get(plate)
                     if (
                         pend
@@ -1455,11 +1465,27 @@ class TripHistoryCollector:
                                     parsed_stops[ci]["lng"],
                                 )
                                 cum_dist.append(cum_dist[-1] + max(30.0, seg))
+                            # Yalnızca Çanakkale/Kepez garaj çeperine 260m içindeki güzergâh noktalarını sakla (yol koruması için)
+                            near_garage_pts: list[tuple[float, float]] = []
+                            for pt in p.get("pointList") or []:
+                                try:
+                                    plat = float(pt.get("lat") or 0)
+                                    plng = float(pt.get("lng") or 0)
+                                except ValueError:
+                                    continue
+                                if plat == 0.0 and plng == 0.0:
+                                    continue
+                                if (
+                                    haversine_m(plat, plng, GARAGE_LAT, GARAGE_LNG) <= 260.0
+                                    or haversine_m(plat, plng, KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG) <= 220.0
+                                ):
+                                    near_garage_pts.append((plat, plng))
                             self.route_geom[geom_key] = {
                                 "stops": parsed_stops,
                                 "stop_idx": stop_idx_map,
                                 "offsets": offset_map,
                                 "cum_dist": cum_dist,
+                                "near_garage_pts": near_garage_pts,
                                 "start_name": parsed_stops[0]["name"],
                                 "end_name": parsed_stops[-1]["name"],
                             }
@@ -1510,9 +1536,15 @@ class TripHistoryCollector:
                         )
 
         cur_service_date = service_date_str(now_dt)
-        if cur_service_date != self.garage_service_date:
-            self.garage_service_date = cur_service_date
-            self.garage_vehicles = {}
+        # 05:00 gün değişiminde garajda yatan araçları ASLA silme! Çok günlü kalıcılık (30 gün)
+        self.garage_service_date = cur_service_date
+        persist_cutoff_ts = now_ts - GARAGE_PERSIST_DAYS * 86400
+        for stale_plate in [
+            pl
+            for pl, gr in self.garage_vehicles.items()
+            if float(gr.get("lastSeenTs") or 0.0) > 0.0 and float(gr.get("lastSeenTs") or 0.0) < persist_cutoff_ts
+        ]:
+            self.garage_vehicles.pop(stale_plate, None)
         now_clock_str = now_dt.strftime("%H:%M")
 
         added_here = 0
@@ -1531,32 +1563,58 @@ class TripHistoryCollector:
             ac_flag,
             bike_flag,
         ) in live_seen_this_poll.items():
-            # Garaj & günlük aktif araç takibi (hem Belediye hem ÖHO)
+            # Garaj & çok günlü kalıcı araç takibi (hem Belediye hem ÖHO)
             g_rec = self.garage_vehicles.get(plate)
             if g_rec is None:
-                g_rec = {"plate": plate, "lines": []}
+                g_rec = {"plate": plate, "lines": [], "lastWorkedDate": cur_service_date}
                 self.garage_vehicles[plate] = g_rec
-            lines_list: list[str] = list(g_rec.get("lines") or [])
-            if line and line not in lines_list:
-                lines_list.append(line)
-            g_rec["lines"] = lines_list
-            g_rec["lastLine"] = line
-            g_rec["lastSeenTs"] = int(now_ts)
-            g_rec["lastSeenAt"] = now_clock_str
             if ac_flag:
                 g_rec["ac"] = True
             if bike_flag:
                 g_rec["bike"] = True
+
             if self.fleet.is_kepez_bld(plate):
                 tgt_lat, tgt_lng, tgt_rad = KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG, KEPEZ_GARAGE_RADIUS_METERS
             else:
                 tgt_lat, tgt_lng, tgt_rad = GARAGE_LAT, GARAGE_LNG, GARAGE_RADIUS_METERS
             dist_g = haversine_m(lat, lng, tgt_lat, tgt_lng)
-            if dist_g <= tgt_rad:
-                if g_rec.get("inGarageGps"):
+
+            # Dış garaj çeperinde (> 55m) kendi güzergâh yolundan geçen araçları (örn. Ç14 arka yol) koru
+            geom_cur = self.route_geom.get((line, direction))
+            near_pts = (geom_cur or {}).get("near_garage_pts") or []
+            on_own_road = (
+                dist_g > GARAGE_CORE_RADIUS_M
+                and any(haversine_m(lat, lng, plat, plng) <= ACTIVE_ROUTE_ROAD_GUARD_M for plat, plng in near_pts)
+            )
+            in_garage_zone = (dist_g <= tgt_rad) and not on_own_road
+
+            if in_garage_zone:
+                # Garaj sahasında: dün/önceki günlerden yatıp içeride kontak açan aracın
+                # lastWorkedDate / eski hat / dosya bilgisini bozma ve sahte sefer yazma!
+                prev_worked_date = str(g_rec.get("lastWorkedDate") or "")
+                is_resting_from_prev_day = bool(prev_worked_date and prev_worked_date < cur_service_date)
+                if g_rec.get("inGarageGps") or is_resting_from_prev_day:
+                    g_rec["inGarageGps"] = True
                     g_rec["garageLat"] = round(lat, 6)
                     g_rec["garageLng"] = round(lng, 6)
+                    if not g_rec.get("garageAt"):
+                        g_rec["garageAt"] = (
+                            str(g_rec.get("lastSeenAt") or now_clock_str)
+                            if is_resting_from_prev_day
+                            else now_clock_str
+                        )
+                    if not is_resting_from_prev_day:
+                        g_rec["lastSeenTs"] = int(now_ts)
+                        g_rec["lastSeenAt"] = now_clock_str
+                    g_rec.pop("_pendGarageTs", None)
+                    g_rec.pop("_pendGarageLat", None)
+                    g_rec.pop("_pendGarageLng", None)
                     continue
+
+                g_rec["lastSeenTs"] = int(now_ts)
+                g_rec["lastSeenAt"] = now_clock_str
+                if not g_rec.get("lastLine") and line:
+                    g_rec["lastLine"] = line
                 pend_ts = float(g_rec.get("_pendGarageTs") or 0.0)
                 pend_lat = float(g_rec.get("_pendGarageLat") or 0.0)
                 pend_lng = float(g_rec.get("_pendGarageLng") or 0.0)
@@ -1571,20 +1629,39 @@ class TripHistoryCollector:
                     g_rec["garageLat"] = round(lat, 6)
                     g_rec["garageLng"] = round(lng, 6)
                     if not g_rec.get("garageAt"):
-                        g_rec["garageAt"] = now_clock_str
+                        g_rec["garageAt"] = (
+                            str(g_rec.get("lastSeenAt") or now_clock_str)
+                            if is_resting_from_prev_day
+                            else now_clock_str
+                        )
                     g_rec.pop("_pendGarageTs", None)
                     g_rec.pop("_pendGarageLat", None)
                     g_rec.pop("_pendGarageLng", None)
-                    continue
+                # Garaj sahası içindeyken (henüz bekleme dolmasa bile) sahte yeni sefer kaydetme!
+                continue
             else:
+                # Araç garaj dışında aktif seferde -> yeni iş günü başladıysa eski günün hat/dosyasını temizle
+                if str(g_rec.get("lastWorkedDate") or "") != cur_service_date:
+                    g_rec["lastWorkedDate"] = cur_service_date
+                    g_rec["lines"] = []
+                    g_rec.pop("dosya", None)
+                lines_list: list[str] = list(g_rec.get("lines") or [])
+                if line and line not in lines_list:
+                    lines_list.append(line)
+                g_rec["lines"] = lines_list
+                g_rec["lastLine"] = line
+                g_rec["lastSeenTs"] = int(now_ts)
+                g_rec["lastSeenAt"] = now_clock_str
                 if stop_name:
                     g_rec["lastStop"] = stop_name
                 g_rec.pop("_pendGarageTs", None)
                 g_rec.pop("_pendGarageLat", None)
                 g_rec.pop("_pendGarageLng", None)
-                if g_rec.get("inGarageGps"):
+                if g_rec.get("inGarageGps") or "garageLat" in g_rec or "garageLng" in g_rec:
                     g_rec["inGarageGps"] = False
                     g_rec.pop("garageAt", None)
+                    g_rec.pop("garageLat", None)
+                    g_rec.pop("garageLng", None)
             is_parked = (stop_idx == 0 and offset_sec <= 30 and dist_start < 140.0)
             prev = self.bus_state.get(plate)
 
@@ -1825,11 +1902,13 @@ class TripHistoryCollector:
             encoding="utf-8",
         )
 
-        # Bugünün işletme gününe ait garaj / çalışmış araç özetini (history/garage.json) yaz
+        # Çok günlü kalıcı garaj / çalışmış araç özetini (history/garage.json) yaz
         cur_service_date = service_date_str(now_dt)
-        if self.garage_service_date != cur_service_date:
-            self.garage_service_date = cur_service_date
-            self.garage_vehicles = {}
+        self.garage_service_date = cur_service_date
+        now_ts_flush = now_dt.timestamp()
+        persist_cutoff_ts = now_ts_flush - GARAGE_PERSIST_DAYS * 86400
+
+        # Bugünün sefer kayıtlarından dosya bilgilerini güncelle
         day_trips = self._load_day_trips(cur_service_date)
         dosya_by_plate_line: dict[tuple[str, str], str] = {}
         for t in day_trips:
@@ -1838,8 +1917,16 @@ class TripHistoryCollector:
                 continue
             g_rec = self.garage_vehicles.get(p)
             if g_rec is None:
-                g_rec = {"plate": p, "lines": []}
+                g_rec = {"plate": p, "lines": [], "lastWorkedDate": cur_service_date}
                 self.garage_vehicles[p] = g_rec
+            elif str(g_rec.get("lastWorkedDate") or "") != cur_service_date:
+                g_rec["lastWorkedDate"] = cur_service_date
+                g_rec["lines"] = []
+                g_rec.pop("dosya", None)
+                g_rec["inGarageGps"] = False
+                g_rec.pop("garageLat", None)
+                g_rec.pop("garageLng", None)
+                g_rec.pop("garageAt", None)
             ln = str(t.get("line") or "").strip()
             if ln:
                 ll = list(g_rec.get("lines") or [])
@@ -1854,14 +1941,75 @@ class TripHistoryCollector:
             if not g_rec.get("lastSeenAt") and t.get("startTime"):
                 g_rec["lastSeenAt"] = str(t["startTime"])
 
-        now_ts_flush = now_dt.timestamp()
+        # Son 14 günün geçmiş dosyalarında çalışmış olup henüz garage.json'da yer almayan araçları
+        # (örn. hafta sonu veya birkaç gündür garajda yatan araçlar) otomatik olarak garaj defterine ekle
+        bootstrap_cutoff = (now_dt - timedelta(days=GARAGE_BOOTSTRAP_HISTORY_DAYS)).strftime("%Y-%m-%d")
+        for f in sorted(self.out_dir.glob("????-??-??.json"), reverse=True):
+            d_stem = f.stem
+            if d_stem >= cur_service_date or d_stem < bootstrap_cutoff:
+                continue
+            try:
+                hist_raw = json.loads(f.read_text(encoding="utf-8"))
+                hist_trips = hist_raw.get("trips") or []
+            except Exception:
+                continue
+            by_p_hist: dict[str, list[dict[str, Any]]] = {}
+            for t in hist_trips:
+                cp = clean_plate(str(t.get("plate") or ""))
+                if cp and cp not in self.garage_vehicles:
+                    by_p_hist.setdefault(cp, []).append(t)
+            for cp, pts in by_p_hist.items():
+                pts_sorted = sorted(
+                    pts,
+                    key=lambda x: service_order_min(parse_clock_min(str(x.get("startTime") or "")) or 0),
+                )
+                last_t = pts_sorted[-1]
+                lines_u: list[str] = []
+                for x in pts_sorted:
+                    xl = str(x.get("line") or "").strip()
+                    if xl and xl not in lines_u:
+                        lines_u.append(xl)
+                last_ln = str(last_t.get("line") or "").strip()
+                last_st = str(last_t.get("startTime") or "").strip()
+                last_ds = str(last_t.get("dosya") or "").strip()
+                last_fm = parse_clock_min(last_st)
+                est_ts = 0
+                est_at = last_st
+                if last_fm is not None:
+                    try:
+                        base_d = datetime.strptime(d_stem, "%Y-%m-%d").replace(tzinfo=TRT)
+                        if last_fm < SERVICE_DAY_CUTOFF_MIN:
+                            base_d = base_d + timedelta(days=1)
+                        est_dt = base_d + timedelta(minutes=last_fm + 40)
+                        if est_dt > now_dt:
+                            est_dt = now_dt
+                        est_ts = int(est_dt.timestamp())
+                        est_at = est_dt.strftime("%H:%M")
+                    except Exception:
+                        est_ts = 0
+                rec_hist: dict[str, Any] = {
+                    "plate": cp,
+                    "lines": lines_u,
+                    "lastLine": last_ln,
+                    "lastWorkedDate": d_stem,
+                    "lastSeenTs": est_ts,
+                    "lastSeenAt": est_at,
+                }
+                if last_ds:
+                    rec_hist["dosya"] = last_ds
+                if last_t.get("from"):
+                    rec_hist["lastStop"] = str(last_t["from"])
+                self.garage_vehicles[cp] = rec_hist
+
         garage_list = []
         for p in sorted(self.garage_vehicles.keys()):
             live_rec = self.garage_vehicles[p]
+            last_seen_ts = float(live_rec.get("lastSeenTs") or 0.0)
+            if last_seen_ts > 0.0 and last_seen_ts < persist_cutoff_ts:
+                continue
             pend_ts = float(live_rec.get("_pendGarageTs") or 0.0)
             pend_lat = float(live_rec.get("_pendGarageLat") or 0.0)
             pend_lng = float(live_rec.get("_pendGarageLng") or 0.0)
-            last_seen_ts = float(live_rec.get("lastSeenTs") or 0.0)
             # Garaj içine girip tableti hemen kapatan araç: ≥ 90 sn çevrimdışıysa son garaj GPS'ini kesinleştir
             if (
                 not live_rec.get("inGarageGps")
@@ -1884,13 +2032,23 @@ class TripHistoryCollector:
             rec.pop("_pendGarageTs", None)
             rec.pop("_pendGarageLat", None)
             rec.pop("_pendGarageLng", None)
+            if not rec.get("lastWorkedDate"):
+                rec["lastWorkedDate"] = cur_service_date
+            if not rec.get("inGarageGps"):
+                rec.pop("garageLat", None)
+                rec.pop("garageLng", None)
+                rec.pop("garageAt", None)
             last_line_norm = normalize_tr(str(rec.get("lastLine") or ""))
-            if last_line_norm and (p, last_line_norm) in dosya_by_plate_line:
+            if (
+                str(rec.get("lastWorkedDate") or "") == cur_service_date
+                and last_line_norm
+                and (p, last_line_norm) in dosya_by_plate_line
+            ):
                 rec["dosya"] = dosya_by_plate_line[(p, last_line_norm)]
             garage_list.append(rec)
 
         garage_payload = {
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "serviceDate": cur_service_date,
             "updatedAt": updated_iso,
             "garageLat": GARAGE_LAT,

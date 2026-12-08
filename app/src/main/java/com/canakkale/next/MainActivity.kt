@@ -1151,6 +1151,7 @@ class MainActivity : AppCompatActivity() {
             val newSnap = result.snapshot
             snapshot = newSnap
             val mergedDisplay = withContext(Dispatchers.Default) {
+                GarageRepository.ensurePreloaded(applicationContext)
                 headingTracker.update(newSnap)
                 dosyaEstimator.update(newSnap, timetableDb)
                 GarageRepository.observeAndMerge(applicationContext, newSnap, dosyaEstimator)
@@ -1950,18 +1951,39 @@ class MainActivity : AppCompatActivity() {
 
         val gDetail = if (bus.isGarage) GarageRepository.getDetail(bus) else null
         if (bus.isGarage) {
-            b.tvBusDirection.text = "Garajda"
+            val workedToday = gDetail?.workedToday != false
+            val restingDays = gDetail?.restingDays ?: 0
+            val shortPrevDate = gDetail?.lastWorkedDate.orEmpty()
+                .takeIf { it.isNotBlank() }
+                ?.let { GarageRepository.formatShortDateTr(it) }
+                .orEmpty()
+            b.tvBusDirection.text = when {
+                workedToday -> "Garajda"
+                restingDays == 1 -> "Garajda • Dün geceden beri"
+                restingDays > 1 -> "Garajda • $restingDays gündür seferde değil"
+                else -> "Garajda"
+            }
             b.tvBusDetails.text = buildString {
                 val linesList = gDetail?.workedLines.orEmpty().ifEmpty {
                     listOfNotNull(gDetail?.lastLine?.takeIf { it.isNotBlank() })
                 }
                 if (linesList.isNotEmpty()) {
-                    val label = if (linesList.size > 1) "Bugün Çalıştığı Hatlar" else "Bugün Çalıştığı Hat"
+                    val label = if (workedToday) {
+                        if (linesList.size > 1) "Bugün Çalıştığı Hatlar" else "Bugün Çalıştığı Hat"
+                    } else {
+                        val dateTag = when {
+                            restingDays == 1 -> "Dün"
+                            shortPrevDate.isNotBlank() -> shortPrevDate
+                            else -> "Önceki Gün"
+                        }
+                        if (linesList.size > 1) "Son Çalıştığı Hatlar ($dateTag)" else "Son Çalıştığı Hat ($dateTag)"
+                    }
                     append("$label: ${linesList.joinToString(", ")}\n")
                 }
                 val dosyaTxt = gDetail?.dosyaLabel.orEmpty()
                 if (dosyaTxt.isNotEmpty()) {
-                    append("Çalıştığı Dosya: $dosyaTxt\n")
+                    val dosyaTitle = if (workedToday) "Çalıştığı Dosya" else "Son Dosya"
+                    append("$dosyaTitle: $dosyaTxt\n")
                 }
                 val baseGarageName = gDetail?.garageName.orEmpty().ifBlank { "Çanakkale Garajı" }
                 val locLabel = if (gDetail?.isExactGarageGps == true) {
@@ -1973,7 +1995,12 @@ class MainActivity : AppCompatActivity() {
                 val enteredAt = gDetail?.enteredAt.orEmpty()
                 if (enteredAt.isNotEmpty()) {
                     val timeTitle = if (gDetail?.isExactGarageGps == true) "Garaja Giriş" else "Son Görülme"
-                    append("\n$timeTitle: $enteredAt")
+                    val timeVal = if (!workedToday && shortPrevDate.isNotBlank()) {
+                        "$shortPrevDate • $enteredAt"
+                    } else {
+                        enteredAt
+                    }
+                    append("\n$timeTitle: $timeVal")
                 }
                 val lastStop = gDetail?.lastStopName.orEmpty()
                 if (lastStop.isNotEmpty() && gDetail?.isExactGarageGps != true) {
