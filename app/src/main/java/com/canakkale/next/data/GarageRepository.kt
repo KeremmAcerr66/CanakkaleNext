@@ -107,8 +107,6 @@ object GarageRepository {
     private const val NIGHT_OFFLINE_END_MIN = 5 * 60                // 05:00 TRT
     private const val DAY_OFFLINE_TO_GARAGE_MS = 90 * 60 * 1000L    // 05:00-22:00 arası ≥ 1 sa 30 dk çevrimdışı -> GRJ
     private const val NIGHT_OFFLINE_TO_GARAGE_MS = 50 * 60 * 1000L  // 22:00-05:00 arası ≥ 50 dk çevrimdışı -> GRJ
-    private const val MAX_GARAGE_PERSIST_DAYS = 30
-    private const val MAX_GARAGE_PERSIST_MS = MAX_GARAGE_PERSIST_DAYS * 24L * 60L * 60L * 1000L
     private const val REMOTE_SYNC_COOLDOWN_MS = 3 * 60 * 1000L      // 3 dk
     private const val LOCAL_FILE_PREFIX = "garage_state_"
     private const val PERSISTENT_LOCAL_FILE = "garage_state_v2.json"
@@ -570,8 +568,6 @@ object GarageRepository {
             val eligible = ArrayList<Pair<String, MutableRecord>>()
             for ((normPlate, rec) in records) {
                 if (normPlate in activeOutsidePlates) continue
-                val isNotExpired = rec.lastSeenMs <= 0L || (nowMs - rec.lastSeenMs) <= MAX_GARAGE_PERSIST_MS
-                if (!isNotExpired) continue
                 val isPhysical = rec.inGaragePhysically || rec.hasExactGarageGps
                 val isFromPrevDay = rec.lastWorkedDate.isNotEmpty() && rec.lastWorkedDate < serviceDate
                 val reqOffline = if (isFromPrevDay) NIGHT_OFFLINE_TO_GARAGE_MS else offlineLimitMs
@@ -732,11 +728,11 @@ object GarageRepository {
     )
 
     private val canakkaleOhoSlots: List<Pair<Double, Double>> by lazy {
-        buildOrganicPolygonSlots(OHO_GARAGE_POLYGON, maxCount = 80, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
+        buildOrganicPolygonSlots(OHO_GARAGE_POLYGON, maxCount = 120, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
     }
 
     private val canakkaleBldSlots: List<Pair<Double, Double>> by lazy {
-        buildOrganicPolygonSlots(BLD_GARAGE_POLYGON, maxCount = 60, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
+        buildOrganicPolygonSlots(BLD_GARAGE_POLYGON, maxCount = 90, edgeMarginMeters = 3.5, gridStepMeters = 2.0)
     }
 
     /**
@@ -908,7 +904,6 @@ object GarageRepository {
         val remoteWorkedDate = o.optString("lastWorkedDate").trim().ifBlank { remoteRootDate }
         val rawRemoteTs = o.optLong("lastSeenTs", 0L) * 1000L
         val remoteLastSeenMs = rawRemoteTs.coerceAtMost(nowMs)
-        if (remoteLastSeenMs > 0L && (nowMs - remoteLastSeenMs) > MAX_GARAGE_PERSIST_MS) return
 
         val rec = records.getOrPut(norm) {
             MutableRecord(plate = plate, lastWorkedDate = remoteWorkedDate.ifBlank { currentServiceDate })
@@ -998,17 +993,7 @@ object GarageRepository {
     }
 
     private fun ensureLoadedLocked(context: Context, serviceDate: String, nowMs: Long) {
-        if (persistentLoaded) {
-            // 30 günden eski kayıtları bellekte temizle
-            val it = records.entries.iterator()
-            while (it.hasNext()) {
-                val r = it.next().value
-                if (r.lastSeenMs > 0L && (nowMs - r.lastSeenMs) > MAX_GARAGE_PERSIST_MS) {
-                    it.remove()
-                }
-            }
-            return
-        }
+        if (persistentLoaded) return
         persistentLoaded = true
         records.clear()
 
@@ -1035,7 +1020,6 @@ object GarageRepository {
                     val norm = normalizeTr(plate)
                     if (norm.isEmpty()) continue
                     val lastSeenMs = o.optLong("lastSeenMs", 0L)
-                    if (lastSeenMs > 0L && (nowMs - lastSeenMs) > MAX_GARAGE_PERSIST_MS) continue
                     val rec = MutableRecord(
                         plate = plate,
                         lastLine = o.optString("lastLine").trim(),

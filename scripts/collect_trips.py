@@ -49,8 +49,9 @@ GARAGE_CORE_DWELL_SEC = 35.0
 GARAGE_DWELL_SEC = 90.0
 GARAGE_STATIONARY_MOVE_M = 25.0
 ACTIVE_ROUTE_ROAD_GUARD_M = 35.0
-GARAGE_PERSIST_DAYS = 30
-GARAGE_BOOTSTRAP_HISTORY_DAYS = 14
+# Garajda yatan araçlar ve geçmiş sefer arşivi sınırsız saklanır (0 = sınırsız)
+GARAGE_PERSIST_DAYS = 0
+GARAGE_BOOTSTRAP_HISTORY_DAYS = 0
 
 HEADERS = {
     "User-Agent": (
@@ -1143,14 +1144,14 @@ class TripHistoryCollector:
         timetables_path: Path | None,
         fleet_path: Path | None,
         workers: int = 8,
-        retention_days: int = 90,
+        retention_days: int = 0,
     ) -> None:
         self.out_dir = out_dir
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.timetables_path = timetables_path
         self.fleet = FleetLookup(fleet_path)
         self.workers = max(1, min(workers, 12))
-        self.retention_days = max(7, retention_days)
+        self.retention_days = max(0, retention_days)
 
         self.state_path = self.out_dir / "_state.json"
         self.index_path = self.out_dir / "index.json"
@@ -1536,15 +1537,16 @@ class TripHistoryCollector:
                         )
 
         cur_service_date = service_date_str(now_dt)
-        # 05:00 gün değişiminde garajda yatan araçları ASLA silme! Çok günlü kalıcılık (30 gün)
+        # 05:00 gün değişiminde garajda yatan araçları ASLA silme! (GARAGE_PERSIST_DAYS == 0 -> sınırsız)
         self.garage_service_date = cur_service_date
-        persist_cutoff_ts = now_ts - GARAGE_PERSIST_DAYS * 86400
-        for stale_plate in [
-            pl
-            for pl, gr in self.garage_vehicles.items()
-            if float(gr.get("lastSeenTs") or 0.0) > 0.0 and float(gr.get("lastSeenTs") or 0.0) < persist_cutoff_ts
-        ]:
-            self.garage_vehicles.pop(stale_plate, None)
+        if GARAGE_PERSIST_DAYS > 0:
+            persist_cutoff_ts = now_ts - GARAGE_PERSIST_DAYS * 86400
+            for stale_plate in [
+                pl
+                for pl, gr in self.garage_vehicles.items()
+                if float(gr.get("lastSeenTs") or 0.0) > 0.0 and float(gr.get("lastSeenTs") or 0.0) < persist_cutoff_ts
+            ]:
+                self.garage_vehicles.pop(stale_plate, None)
         now_clock_str = now_dt.strftime("%H:%M")
 
         added_here = 0
@@ -1794,13 +1796,14 @@ class TripHistoryCollector:
         now_dt = datetime.now(TRT)
         updated_iso = now_dt.isoformat(timespec="seconds")
 
-        cutoff_date = (now_dt - timedelta(days=self.retention_days)).strftime("%Y-%m-%d")
-        for f in sorted(self.out_dir.glob("????-??-??.json")):
-            if f.stem < cutoff_date:
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
+        if self.retention_days > 0:
+            cutoff_date = (now_dt - timedelta(days=self.retention_days)).strftime("%Y-%m-%d")
+            for f in sorted(self.out_dir.glob("????-??-??.json")):
+                if f.stem < cutoff_date:
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
 
         for date_str in sorted(self.dirty_dates):
             trips = self._load_day_trips(date_str)
@@ -1906,7 +1909,7 @@ class TripHistoryCollector:
         cur_service_date = service_date_str(now_dt)
         self.garage_service_date = cur_service_date
         now_ts_flush = now_dt.timestamp()
-        persist_cutoff_ts = now_ts_flush - GARAGE_PERSIST_DAYS * 86400
+        persist_cutoff_ts = (now_ts_flush - GARAGE_PERSIST_DAYS * 86400) if GARAGE_PERSIST_DAYS > 0 else 0.0
 
         # Bugünün sefer kayıtlarından dosya bilgilerini güncelle
         day_trips = self._load_day_trips(cur_service_date)
@@ -1941,12 +1944,16 @@ class TripHistoryCollector:
             if not g_rec.get("lastSeenAt") and t.get("startTime"):
                 g_rec["lastSeenAt"] = str(t["startTime"])
 
-        # Son 14 günün geçmiş dosyalarında çalışmış olup henüz garage.json'da yer almayan araçları
-        # (örn. hafta sonu veya birkaç gündür garajda yatan araçlar) otomatik olarak garaj defterine ekle
-        bootstrap_cutoff = (now_dt - timedelta(days=GARAGE_BOOTSTRAP_HISTORY_DAYS)).strftime("%Y-%m-%d")
+        # Geçmiş sefer dosyalarında çalışmış olup henüz garage.json'da yer almayan araçları
+        # (GARAGE_BOOTSTRAP_HISTORY_DAYS == 0 -> tüm arşivden en yeniden eskiye) otomatik ekle
+        bootstrap_cutoff = (
+            (now_dt - timedelta(days=GARAGE_BOOTSTRAP_HISTORY_DAYS)).strftime("%Y-%m-%d")
+            if GARAGE_BOOTSTRAP_HISTORY_DAYS > 0
+            else ""
+        )
         for f in sorted(self.out_dir.glob("????-??-??.json"), reverse=True):
             d_stem = f.stem
-            if d_stem >= cur_service_date or d_stem < bootstrap_cutoff:
+            if d_stem >= cur_service_date or (bootstrap_cutoff and d_stem < bootstrap_cutoff):
                 continue
             try:
                 hist_raw = json.loads(f.read_text(encoding="utf-8"))
@@ -2005,7 +2012,7 @@ class TripHistoryCollector:
         for p in sorted(self.garage_vehicles.keys()):
             live_rec = self.garage_vehicles[p]
             last_seen_ts = float(live_rec.get("lastSeenTs") or 0.0)
-            if last_seen_ts > 0.0 and last_seen_ts < persist_cutoff_ts:
+            if persist_cutoff_ts > 0.0 and last_seen_ts > 0.0 and last_seen_ts < persist_cutoff_ts:
                 continue
             pend_ts = float(live_rec.get("_pendGarageTs") or 0.0)
             pend_lat = float(live_rec.get("_pendGarageLat") or 0.0)
@@ -2072,7 +2079,7 @@ def main() -> int:
     parser.add_argument("--duration", type=int, default=0, help="Toplam çalışma süresi (sn); 0 = tek tarama")
     parser.add_argument("--interval", type=int, default=75, help="Taramalar arası bekleme süresi (sn)")
     parser.add_argument("--workers", type=int, default=8, help="Eşzamanlı HTTP iş parçacığı")
-    parser.add_argument("--retention-days", type=int, default=90, help="Saklanacak gün sayısı")
+    parser.add_argument("--retention-days", type=int, default=0, help="Saklanacak gün sayısı (0 = sınırsız)")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)

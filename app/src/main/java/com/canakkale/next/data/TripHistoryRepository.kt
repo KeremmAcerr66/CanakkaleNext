@@ -49,7 +49,8 @@ object TripHistoryRepository {
     private const val LOCAL_KNOWN_PLATES_FILE = "trip_history_known_plates.json"
     private const val REMOTE_DAY_PREFIX = "trip_history_remote_"
     private const val LOCAL_DAY_PREFIX = "trip_history_local_"
-    private const val LOCAL_RETENTION_DAYS = 14
+    /** Geçmiş sefer arşivi sınırsız saklanır (0 = silme yok). */
+    private const val LOCAL_RETENTION_DAYS = 0
     /** İşletme günü 05:00'te başlar; 00:00-04:59 gece seferleri (Ç9 gece dahil) önceki güne yazılır. */
     private const val SERVICE_DAY_CUTOFF_HOURS = 5
 
@@ -1343,6 +1344,7 @@ object TripHistoryRepository {
     }
 
     private fun pruneOldLocalDaysLocked(context: Context) {
+        if (LOCAL_RETENTION_DAYS <= 0) return
         val cutoff = shiftDateKey(todayDateKey(), -LOCAL_RETENTION_DAYS)
         val files = context.filesDir.listFiles { f ->
             (f.name.startsWith(LOCAL_DAY_PREFIX) || f.name.startsWith(REMOTE_DAY_PREFIX)) &&
