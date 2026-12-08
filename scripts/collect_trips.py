@@ -214,22 +214,32 @@ class FleetLookup:
             return
         for raw_key, info in (root.get("plates") or {}).items():
             norm = normalize_tr(str(raw_key))
-            if norm:
-                self.exact.add(norm)
-                ck = canonical_plate_key(norm)
+            if not norm or not isinstance(info, dict):
+                continue
+            badge = str(info.get("badge") or "").upper()
+            oper = str(info.get("operator") or "").upper()
+            is_kpz = "KPZ" in badge or "KEPEZ" in oper
+            is_bld_entry = is_kpz or "BLD" in badge or "BELEDIYE" in normalize_tr(oper)
+            if not is_bld_entry:
+                continue
+            self.exact.add(norm)
+            ck = canonical_plate_key(norm)
+            if ck:
+                self.canonical.add(ck)
+            if is_kpz:
+                self.kepez_exact.add(norm)
                 if ck:
-                    self.canonical.add(ck)
-                if isinstance(info, dict):
-                    badge = str(info.get("badge") or "").upper()
-                    oper = str(info.get("operator") or "").upper()
-                    if "KPZ" in badge or "KEPEZ" in oper:
-                        self.kepez_exact.add(norm)
-                        if ck:
-                            self.kepez_canonical.add(ck)
-        for raw_pref in (root.get("prefixes") or {}).keys():
+                    self.kepez_canonical.add(ck)
+        for raw_pref, info in (root.get("prefixes") or {}).items():
             norm = normalize_tr(str(raw_pref))
-            if norm:
-                self.prefixes.append(norm)
+            if not norm:
+                continue
+            if isinstance(info, dict):
+                badge = str(info.get("badge") or "").upper()
+                oper = str(info.get("operator") or "").upper()
+                if not ("KPZ" in badge or "KEPEZ" in oper or "BLD" in badge or "BELEDIYE" in normalize_tr(oper)):
+                    continue
+            self.prefixes.append(norm)
 
     def is_kepez_bld(self, plate: str) -> bool:
         norm = normalize_tr(plate)
@@ -287,6 +297,53 @@ def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
     """Ç10 notlarından (Ç14, Ç13, Ç1EKS, OGR2) ve 11Ç tablosundan (Ç11K / Ç11K-E) dosya eşleşmelerini türetir."""
     c10 = routes.get("C10")
     if c10:
+        # Ç10 sabah 07:45-10:15 arası Ardes/Mühendislik dönüş seferleri belediye tablosunun
+        # 2. yönünde (10:45'ten başlıyor) listelenmez; gidiş varış saatlerinden otomatik türet.
+        c10_dirs = c10.get("directions") or []
+        if len(c10_dirs) >= 2:
+            d0_trips = c10_dirs[0].get("trips") or []
+            d1_trips = list(c10_dirs[1].get("trips") or [])
+            existing_d1: dict[str, list[int]] = {}
+            for tr in d1_trips:
+                ds = str(tr.get("dosya") or "").strip()
+                fm = next((parse_clock_min(str(x)) for x in (tr.get("times") or []) if parse_clock_min(str(x)) is not None), None)
+                if ds and fm is not None:
+                    existing_d1.setdefault(ds, []).append(fm)
+            added_ret = False
+            for tr in d0_trips:
+                ds = str(tr.get("dosya") or "").strip()
+                times = tr.get("times") or []
+                if not ds or len(times) < 2:
+                    continue
+                dep_m = parse_clock_min(str(times[0]))
+                arr_m = next((parse_clock_min(str(x)) for x in times[1:] if parse_clock_min(str(x)) is not None), None)
+                if dep_m is None or arr_m is None:
+                    continue
+                # Yalnızca 2. yönün başlamadığı sabah saatleri (< 10:45) için dönüş türet
+                if service_order_min(dep_m) >= 10 * 60 + 45:
+                    continue
+                if any(circular_min_diff(arr_m, em) <= 18 for em in existing_d1.get(ds, [])):
+                    continue
+                d1_trips.append({
+                    "dosya": ds,
+                    "bld": str(tr.get("bld") or "BLD"),
+                    "times": [format_clock_min(arr_m), format_clock_min(arr_m + 25)],
+                    "note": "",
+                })
+                existing_d1.setdefault(ds, []).append(arr_m)
+                added_ret = True
+            if added_ret:
+                d1_trips.sort(
+                    key=lambda x: service_order_min(
+                        next((parse_clock_min(str(v)) for v in (x.get("times") or []) if parse_clock_min(str(v)) is not None), 0)
+                    )
+                )
+                new_c10_dirs = [dict(d) for d in c10_dirs]
+                new_c10_dirs[1]["trips"] = d1_trips
+                c10 = dict(c10)
+                c10["directions"] = new_c10_dirs
+                routes["C10"] = c10
+
         tagged_notes: list[tuple[str, str]] = []
         for d in c10.get("directions") or []:
             for t in d.get("trips") or []:
@@ -493,6 +550,16 @@ def resolve_timetable_route(routes_map: dict[str, dict[str, Any]], line: str) ->
     return None
 
 
+def _expand_dir_endpoint_tokens(col_text: str, title_part: str) -> set[str]:
+    toks = expand_stop_tokens(f"{col_text} {title_part}")
+    norm_col = normalize_tr(col_text)
+    norm_title = normalize_tr(title_part)
+    # 11Ç hafta sonu tablosu "Çanakkale Kalkış" derken Kentkart durağı "ESKİ SSK" olarak gelir
+    if norm_col.startswith("CANAKKALE") or norm_title.startswith("CANAKKALE"):
+        toks.update(STOP_ALIASES["SSK"])
+    return toks
+
+
 def match_direction_index(
     route: dict[str, Any],
     start_stop: str,
@@ -507,7 +574,7 @@ def match_direction_index(
     if not s_tok and not e_tok:
         return None
 
-    scores: list[int] = []
+    dir_pairs: list[tuple[set[str], set[str]]] = []
     for d in dirs:
         cols = d.get("columns") or []
         col_first = str(cols[0]) if cols else ""
@@ -515,10 +582,21 @@ def match_direction_index(
         title = str(d.get("title") or "")
         title_head = title.split("→")[0] if "→" in title else col_first
         title_tail = title.split("→")[-1] if "→" in title else col_last
+        dir_pairs.append((
+            _expand_dir_endpoint_tokens(col_first, title_head),
+            _expand_dir_endpoint_tokens(col_last, title_tail),
+        ))
 
-        c_start = expand_stop_tokens(f"{col_first} {title_head}")
-        c_end = expand_stop_tokens(f"{col_last} {title_tail}")
+    # 11K / 11K-E hafta sonu: Kentkart "ÇOMÜDARDANOS", tablo "Kepez TOKİ" yazar (aynı güney uç)
+    has_dardanos_in_route = any("DARDANOS" in cs or "DARDANOS" in ce for cs, ce in dir_pairs)
+    if not has_dardanos_in_route:
+        if "DARDANOS" in s_tok:
+            s_tok = set(s_tok) | STOP_ALIASES["TOKI"]
+        if "DARDANOS" in e_tok:
+            e_tok = set(e_tok) | STOP_ALIASES["TOKI"]
 
+    scores: list[int] = []
+    for c_start, c_end in dir_pairs:
         match_s = sum(1 for t in s_tok if t in c_start)
         match_e = sum(1 for t in e_tok if t in c_end)
         wrong_s = sum(1 for t in s_tok if t in c_end)
@@ -534,14 +612,14 @@ def match_direction_index(
 
 
 def match_direction_indices(route: dict[str, Any], start_stop: str) -> list[int]:
-    """Ç10 gibi 3 yönlü tarifelerde aynı kalkış durağını paylaşan yönlerin tamamını döner."""
+    """Ç10 gibi çok yönlü tarifelerde aynı kalkış durağını paylaşan yönlerin tamamını döner."""
     dirs = route.get("directions") or []
     if len(dirs) <= 1:
         return [0] if dirs else []
     s_tok = expand_stop_tokens(start_stop)
     if not s_tok:
         return []
-    scores: list[int] = []
+    dir_pairs: list[tuple[set[str], set[str]]] = []
     for d in dirs:
         cols = d.get("columns") or []
         col_first = cols[0] if cols else ""
@@ -549,14 +627,40 @@ def match_direction_indices(route: dict[str, Any], start_stop: str) -> list[int]
         title = d.get("title", "")
         title_head = title.split("→")[0] if "→" in title else col_first
         title_tail = title.split("→")[1] if "→" in title else col_last
-        c_start = expand_stop_tokens(f"{col_first} {title_head}")
-        c_end = expand_stop_tokens(f"{col_last} {title_tail}")
-        scores.append(sum(1 for t in s_tok if t in c_start) * 3 - sum(1 for t in s_tok if t in c_end) * 2)
+        dir_pairs.append((
+            _expand_dir_endpoint_tokens(col_first, title_head),
+            _expand_dir_endpoint_tokens(col_last, title_tail),
+        ))
+    has_dardanos_in_route = any("DARDANOS" in cs or "DARDANOS" in ce for cs, ce in dir_pairs)
+    if not has_dardanos_in_route and "DARDANOS" in s_tok:
+        s_tok = set(s_tok) | STOP_ALIASES["TOKI"]
+
+    scores = [
+        sum(1 for t in s_tok if t in c_start) * 3 - sum(1 for t in s_tok if t in c_end) * 2
+        for c_start, c_end in dir_pairs
+    ]
     best_score = max(scores)
     if best_score <= 0:
         return []
     idxs = [i for i, sc in enumerate(scores) if sc == best_score]
     return idxs if len(idxs) < len(dirs) else []
+
+
+def _first_departure_min(times: list[Any]) -> int | None:
+    """Sadece son sütunda (Varış) tek saat olan satırları (örn. Ç4 ['','','08:00']) kalkış saymaz."""
+    first_col = -1
+    first_min: int | None = None
+    for idx, t_str in enumerate(times or []):
+        m = parse_clock_min(str(t_str))
+        if m is not None:
+            first_col = idx
+            first_min = m
+            break
+    if first_min is None:
+        return None
+    if len(times) >= 2 and first_col == len(times) - 1:
+        return None
+    return first_min
 
 
 def extract_dir_departures(route: dict[str, Any], dir_idx: int | None) -> list[int]:
@@ -567,11 +671,9 @@ def extract_dir_departures(route: dict[str, Any], dir_idx: int | None) -> list[i
     mins: set[int] = set()
     for d in targets:
         for trip in d.get("trips") or []:
-            for t_str in trip.get("times") or []:
-                m = parse_clock_min(str(t_str))
-                if m is not None:
-                    mins.add(m)
-                    break
+            m = _first_departure_min(trip.get("times") or [])
+            if m is not None:
+                mins.add(m)
     return sorted(mins)
 
 
@@ -707,10 +809,10 @@ def _match_trips_unique(
     resolved_trips: list[tuple[int, list[int]]],
     sched_by_dir: dict[int, list[int]],
     max_diff: int,
-) -> tuple[int, float, set[tuple[int, int]]]:
+) -> tuple[int, float, float, set[tuple[int, int]]]:
     """
     Her planlı tarife seferini en fazla 1 gözleme eşleştirir (bire-bir açgözlü en yakın çift).
-    Dönüş: (eşleşen_sayı, toplam_dakika_hatası, eşleşen_(dir_idx, sched_idx)_kümesi).
+    Dönüş: (eşleşen_sayı, toplam_dakika_hatası, toplam_yakınlık_kazancı, eşleşen_(dir_idx, sched_idx)_kümesi).
     """
     pairs: list[tuple[int, int, int, int]] = []
     for ti, (sm, d_idxs) in enumerate(resolved_trips):
@@ -722,12 +824,13 @@ def _match_trips_unique(
                 if diff <= max_diff:
                     pairs.append((diff, ti, di, si))
     if not pairs:
-        return 0, 0.0, set()
+        return 0, 0.0, 0.0, set()
     pairs.sort()
     used_t: set[int] = set()
     used_s: set[tuple[int, int]] = set()
     matched = 0
     err_sum = 0.0
+    gain_sum = 0.0
     for diff, ti, di, si in pairs:
         if ti in used_t or (di, si) in used_s:
             continue
@@ -735,7 +838,9 @@ def _match_trips_unique(
         used_s.add((di, si))
         matched += 1
         err_sum += diff
-    return matched, err_sum, used_s
+        # Tam isabet (0-2 dk) komşu dosyadan (7 dk) belirgin şekilde yüksek puan alır, yoğun trafik (8-12 dk) yine korunur
+        gain_sum += max(1.0, 12.5 - diff * 0.78 - 0.012 * diff * diff)
+    return matched, err_sum, gain_sum, used_s
 
 
 def solve_unique_dosyas_for_line(
@@ -766,12 +871,7 @@ def solve_unique_dosyas_for_line(
         for trip in d.get("trips") or []:
             raw_dosya = str(trip.get("dosya") or "").strip()
             raw_bld = str(trip.get("bld") or "").strip()
-            first_min: int | None = None
-            for t_str in trip.get("times") or []:
-                m = parse_clock_min(str(t_str))
-                if m is not None:
-                    first_min = m
-                    break
+            first_min = _first_departure_min(trip.get("times") or [])
             if first_min is None:
                 continue
 
@@ -823,10 +923,15 @@ def solve_unique_dosyas_for_line(
     has_oho_dosya = any(op == "OHO" for op in dosya_op.values())
     has_mixed_bld = (has_bld_dosya or has_kpz_dosya) and has_oho_dosya
 
-    # Hattın sefer sıklığına göre eşleştirme toleransı (sık hatlarda 16 dk, seyrek hatlarda 20 dk)
+    # Hattın sefer sıklığına göre eşleştirme toleransı (Ç4/11K-E sık hatlarda 15 dk, orta 17 dk, seyrek 20 dk)
     all_deps = extract_dir_departures(route, 0 if dirs else None)
     headway = estimate_dir_headway_min(all_deps)
-    max_diff = 16 if headway <= 12 else 20
+    if headway <= 10:
+        max_diff = 15
+    elif headway <= 15:
+        max_diff = 17
+    else:
+        max_diff = 20
 
     n_dirs = len(dirs)
     orientations = [False, True] if n_dirs == 2 else [False]
@@ -874,7 +979,7 @@ def solve_unique_dosyas_for_line(
 
                 for dosya in dosya_list:
                     sched_by_dir = dosya_sched[dosya]
-                    matched, err_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, max_diff)
+                    matched, err_sum, gain_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, max_diff)
                     if matched == 0:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
@@ -889,7 +994,7 @@ def solve_unique_dosyas_for_line(
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
-                    if matched == 1 and avg_err > 10.0:
+                    if matched == 1 and avg_err > min(10.0, float(max_diff)):
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
@@ -911,12 +1016,11 @@ def solve_unique_dosyas_for_line(
                         elif not p_is_bld and op in ("BLD", "KPZ_BLD"):
                             op_adj = 26.0
 
-                    # Her tekil eşleşen sefer güçlü ödül verir; 1 seferlik aday hafif ödül alır
+                    # Her tekil eşleşen sefer yakınlığına göre güçlü ödül verir; 1 seferlik aday hafif ödül alır
                     if matched == 1:
                         gain = max(0.5, 6.0 - avg_err * 0.55)
                     else:
-                        # Örn: 14 sefer ort. 3.6 dk -> 14 * (11.5 - 2.52) = 125.7 puan kazanç!
-                        gain = matched * (11.5 - avg_err * 0.70)
+                        gain = gain_sum
 
                     unmatched_pen = unmatched_cnt * 2.2 + unmatched_ratio * 8.0
                     cost = UNASSIGNED - gain + unmatched_pen + op_adj
@@ -991,7 +1095,7 @@ def solve_unique_dosyas_for_line(
                 )
 
                 sched_by_dir = dosya_sched[dosya]
-                matched, err_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, min(max_diff, 14))
+                matched, err_sum, _gain_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, min(max_diff, 16))
                 if matched == 0:
                     continue
 
@@ -1013,7 +1117,7 @@ def solve_unique_dosyas_for_line(
                     continue
                 if matched >= 2 and avg_err > 10.0:
                     continue
-                if len(resolved_trips) >= 3 and (matched / len(resolved_trips)) < 0.40:
+                if len(resolved_trips) >= 3 and (matched / len(resolved_trips)) < 0.40 and not (len(free_slots) >= 2 and avg_err <= 3.0):
                     continue
 
                 score = avg_err - len(free_slots) * 3.5 + (6.0 if op_mismatch else 0.0)
@@ -1269,6 +1373,14 @@ class TripHistoryCollector:
                 offset_sec = cand
             else:
                 offset_sec = None
+        if offset_sec is not None and idx > 0:
+            # Kentkart'ın bozuk arrival_offset ölçeğini düzelt (örn. Ç7 dir=1: 22 dk vs gerçek 60 dk!)
+            last_sid = stops[-1]["id"] if stops else ""
+            last_off = geom["offsets"].get(last_sid) or (max(geom["offsets"].values()) if geom["offsets"] else 0)
+            if last_off and last_off > 120 and route_dur_min >= 15:
+                ratio = (last_off / 60.0) / float(route_dur_min)
+                if ratio < 0.75 or ratio > 1.15:
+                    offset_sec = int(round((offset_sec / float(last_off)) * route_dur_min * 60.0))
         if offset_sec is None:
             if idx <= 0:
                 offset_sec = 0

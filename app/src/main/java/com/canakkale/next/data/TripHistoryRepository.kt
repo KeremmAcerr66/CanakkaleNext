@@ -266,23 +266,43 @@ object TripHistoryRepository {
         return toks
     }
 
+    private fun expandDirEndpointTokens(colText: String, titlePart: String): Set<String> {
+        val toks = HashSet(expandStopTokens("$colText $titlePart"))
+        val normCol = normalizeTr(colText)
+        val normTitle = normalizeTr(titlePart)
+        if (normCol.startsWith("CANAKKALE") || normTitle.startsWith("CANAKKALE")) {
+            stopAliases["SSK"]?.let { toks.addAll(it) }
+        }
+        return toks
+    }
+
     private fun matchDirectionIndices(route: TimetableRoute, startStop: String): List<Int> {
         val dirs = route.directions
         if (dirs.size <= 1) return if (dirs.isEmpty()) emptyList() else listOf(0)
-        val sTok = expandStopTokens(startStop)
+        var sTok = expandStopTokens(startStop)
         if (sTok.isEmpty()) return emptyList()
 
-        val scores = IntArray(dirs.size)
-        for (idx in dirs.indices) {
-            val d = dirs[idx]
+        val dirPairs = ArrayList<Pair<Set<String>, Set<String>>>(dirs.size)
+        for (d in dirs) {
             val colFirst = d.columns.firstOrNull().orEmpty()
             val colLast = d.columns.lastOrNull().orEmpty()
             val titleHead = d.title.substringBefore("→", colFirst)
             val titleTail = d.title.substringAfter("→", colLast)
+            dirPairs.add(
+                expandDirEndpointTokens(colFirst, titleHead) to
+                    expandDirEndpointTokens(colLast, titleTail)
+            )
+        }
+        val hasDardanos = dirPairs.any { (cs, ce) -> "DARDANOS" in cs || "DARDANOS" in ce }
+        if (!hasDardanos && "DARDANOS" in sTok) {
+            val ext = HashSet(sTok)
+            stopAliases["TOKI"]?.let { ext.addAll(it) }
+            sTok = ext
+        }
 
-            val cStart = expandStopTokens("$colFirst $titleHead")
-            val cEnd = expandStopTokens("$colLast $titleTail")
-
+        val scores = IntArray(dirs.size)
+        for (idx in dirPairs.indices) {
+            val (cStart, cEnd) = dirPairs[idx]
             val matchStart = sTok.count { it in cStart }
             val wrongStart = sTok.count { it in cEnd }
             scores[idx] = matchStart * 3 - wrongStart * 2
@@ -309,6 +329,30 @@ object TripHistoryRepository {
         val info = FleetRepository.lookup(plate) ?: return false
         return info.badge.contains("KPZ", ignoreCase = true) ||
             info.operator.contains("Kepez", ignoreCase = true)
+    }
+
+    private fun isBelediyePlate(plate: String): Boolean {
+        val info = FleetRepository.lookup(plate) ?: return false
+        return info.badge.contains("KPZ", ignoreCase = true) ||
+            info.badge.contains("BLD", ignoreCase = true) ||
+            info.operator.contains("Belediye", ignoreCase = true) ||
+            info.operator.contains("Kepez", ignoreCase = true)
+    }
+
+    private fun firstDepartureMinutes(times: List<String>): Int? {
+        var firstCol = -1
+        var firstMin: Int? = null
+        for (i in times.indices) {
+            val m = parseClockMinutes(times[i])
+            if (m != null) {
+                firstCol = i
+                firstMin = m
+                break
+            }
+        }
+        if (firstMin == null) return null
+        if (times.size >= 2 && firstCol == times.lastIndex) return null
+        return firstMin
     }
 
     private fun estimateRouteHeadwayMin(route: TimetableRoute): Int {
@@ -354,6 +398,7 @@ object TripHistoryRepository {
     private data class UniqueTripMatch(
         val matched: Int,
         val errSum: Double,
+        val gainSum: Double,
         val slots: Set<Pair<Int, Int>>
     )
 
@@ -377,12 +422,13 @@ object TripHistoryRepository {
                 }
             }
         }
-        if (pairs.isEmpty()) return UniqueTripMatch(0, 0.0, emptySet())
+        if (pairs.isEmpty()) return UniqueTripMatch(0, 0.0, 0.0, emptySet())
         pairs.sortWith(compareBy<CandPair> { it.diff }.thenBy { it.ti }.thenBy { it.di }.thenBy { it.si })
         val usedT = HashSet<Int>()
         val usedS = HashSet<Pair<Int, Int>>()
         var matched = 0
         var errSum = 0.0
+        var gainSum = 0.0
         for (p in pairs) {
             val slot = p.di to p.si
             if (p.ti in usedT || slot in usedS) continue
@@ -390,8 +436,9 @@ object TripHistoryRepository {
             usedS.add(slot)
             matched++
             errSum += p.diff
+            gainSum += maxOf(1.0, 12.5 - p.diff * 0.78 - 0.012 * p.diff * p.diff)
         }
-        return UniqueTripMatch(matched, errSum, usedS)
+        return UniqueTripMatch(matched, errSum, gainSum, usedS)
     }
 
     private fun solveUniqueDosyasForLine(
@@ -409,7 +456,7 @@ object TripHistoryRepository {
             for (trip in dirs[dIdx].trips) {
                 val rawDosya = trip.dosya.trim()
                 val rawBld = trip.bld.trim()
-                val firstMin = trip.firstClockMinutes() ?: continue
+                val firstMin = firstDepartureMinutes(trip.times) ?: continue
 
                 val normD = normalizeTr(rawDosya)
                 if (normD == "ILAVE") {
@@ -452,7 +499,11 @@ object TripHistoryRepository {
         val hasMixedBld = (hasBldDosya || hasKpzDosya) && hasOhoDosya
 
         val headway = estimateRouteHeadwayMin(route)
-        val maxDiff = if (headway <= 12) 16 else 20
+        val maxDiff = when {
+            headway <= 10 -> 15
+            headway <= 15 -> 17
+            else -> 20
+        }
 
         val nDirs = dirs.size
         val orientations = if (nDirs == 2) listOf(false, true) else listOf(false)
@@ -474,7 +525,7 @@ object TripHistoryRepository {
                     val plate = plates[pi]
                     val pTrips = tripsByPlate[plate].orEmpty()
                     val pIsKpz = isKepezBldPlate(plate)
-                    val pIsBld = FleetRepository.lookup(plate) != null
+                    val pIsBld = isBelediyePlate(plate)
 
                     val resolved = ArrayList<Pair<Int, List<Int>>>(pTrips.size)
                     for (t in pTrips) {
@@ -508,7 +559,7 @@ object TripHistoryRepository {
                         val unmatchedRatio = unmatchedCnt.toDouble() / totalObs.toDouble()
 
                         if (unmatchedRatio > 0.70 && !(res.matched >= 3 && avgErr <= 9.0)) continue
-                        if (res.matched == 1 && avgErr > 10.0) continue
+                        if (res.matched == 1 && avgErr > minOf(10.0, maxDiff.toDouble())) continue
                         if (avgErr > 14.5) continue
 
                         val op = dosyaOp[dosya] ?: "OHO"
@@ -523,7 +574,7 @@ object TripHistoryRepository {
                         val gain = if (res.matched == 1) {
                             maxOf(0.5, 6.0 - avgErr * 0.55)
                         } else {
-                            res.matched * (11.5 - avgErr * 0.70)
+                            res.gainSum
                         }
                         val unmatchedPen = unmatchedCnt * 2.2 + unmatchedRatio * 8.0
                         val cost = unassignedCost - gain + unmatchedPen + opAdj
@@ -581,7 +632,7 @@ object TripHistoryRepository {
                 val resolved = bestResolvedByPlate[plate].orEmpty()
                 if (resolved.isEmpty()) continue
                 val pIsKpz = isKepezBldPlate(plate)
-                val pIsBld = FleetRepository.lookup(plate) != null
+                val pIsBld = isBelediyePlate(plate)
 
                 var bestBackupDosya = ""
                 var bestBackupScore = Double.POSITIVE_INFINITY
@@ -595,7 +646,7 @@ object TripHistoryRepository {
                     )
 
                     val schedByDir = dosyaSched[dosya] ?: continue
-                    val res = matchTripsUnique(resolved, schedByDir, minOf(maxDiff, 14))
+                    val res = matchTripsUnique(resolved, schedByDir, minOf(maxDiff, 16))
                     if (res.matched == 0) continue
 
                     val takenSlots = bestSlotsByDosya[dosya].orEmpty()
@@ -611,7 +662,7 @@ object TripHistoryRepository {
                     }
                     if (res.matched == 1 && avgErr > 5.0) continue
                     if (res.matched >= 2 && avgErr > 10.0) continue
-                    if (resolved.size >= 3 && res.matched.toDouble() / resolved.size < 0.40) continue
+                    if (resolved.size >= 3 && res.matched.toDouble() / resolved.size < 0.40 && !(freeSlots.size >= 2 && avgErr <= 3.0)) continue
 
                     val score = avgErr - freeSlots.size * 3.5 + if (opMismatch) 6.0 else 0.0
                     if (score < bestBackupScore) {
@@ -1353,14 +1404,35 @@ object TripHistoryRepository {
         stopCount: Int,
         routeDurMin: Int = 35
     ): Int {
+        var rawOff: Int? = null
         if (stopIdx in 0 until stopCount) {
             val sid = lineData.stops[stopIdx].id
             lineData.stopOffsetsSec[sid]?.let { off ->
-                if (stopIdx == 0 || off > 0) return off.coerceAtLeast(0)
+                if (stopIdx == 0 || off > 0) rawOff = off.coerceAtLeast(0)
             }
         }
-        lineData.stopOffsetsSec[bus.stopId]?.let { off ->
-            if (stopIdx == 0 || off > 0) return off.coerceAtLeast(0)
+        if (rawOff == null) {
+            lineData.stopOffsetsSec[bus.stopId]?.let { off ->
+                if (stopIdx == 0 || off > 0) rawOff = off.coerceAtLeast(0)
+            }
+        }
+        if (rawOff != null) {
+            val off = rawOff!!
+            if (stopIdx > 0 && routeDurMin >= 15) {
+                val lastSid = lineData.stops.lastOrNull()?.id.orEmpty()
+                val lastOff = lineData.stopOffsetsSec[lastSid]
+                    ?: lineData.stopOffsetsSec.values.maxOrNull()
+                    ?: 0
+                if (lastOff > 120) {
+                    val ratio = (lastOff / 60.0) / routeDurMin.toDouble()
+                    if (ratio < 0.75 || ratio > 1.15) {
+                        return ((off.toDouble() / lastOff.toDouble()) * routeDurMin.toDouble() * 60.0)
+                            .roundToInt()
+                            .coerceAtLeast(60)
+                    }
+                }
+            }
+            return off
         }
         if (stopIdx <= 0) return 0
         if (stopCount > 1) {
@@ -1407,7 +1479,7 @@ object TripHistoryRepository {
         var bestDiff = maxDiff + 1
         for (d in targets) {
             for (trip in d.trips) {
-                val m = trip.firstClockMinutes() ?: continue
+                val m = firstDepartureMinutes(trip.times) ?: continue
                 val diff = circularMinDiff(m, rawMin)
                 if (diff < bestDiff) {
                     bestDiff = diff

@@ -195,7 +195,8 @@ object GarageRepository {
 
         val serviceDate = currentServiceDateKey(nowMs)
         var changed = false
-        val seededLocks = LinkedHashMap<Pair<String, String>, String>()
+        val garageFallbackLocks = LinkedHashMap<Pair<String, String>, Pair<String, Int>>()
+        val daySolvedLocks = LinkedHashMap<Pair<String, String>, Pair<String, Int>>()
 
         // 1) Öncelik: 7/24 toplayıcının ürettiği history/garage.json
         val garageBody = httpGetText("$baseUrl/garage.json?t=$nowMs")
@@ -215,11 +216,10 @@ object GarageRepository {
                                 val ds = o.optString("dosya").trim()
                                 val linesArr = o.optJSONArray("lines")
                                 // Çok hatlı araçlarda eski garage.json çapraz kilit zehirlenmesini önle:
-                                // yalnızca tek hatta çalışmışsa doğrudan kilitle; çok hatlıysa aşağıdaki
-                                // günlük sefer dosyasından (hat bazlı uniqueDosyas) kesin kilit alınır.
+                                // yalnızca tek hatta çalışmışsa yedek kilit olarak tut; günlük sefer dosyası (aşağıda) birincildir.
                                 val singleLine = linesArr == null || linesArr.length() <= 1
                                 if (p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty() && singleLine) {
-                                    seededLocks[p to ll] = ds
+                                    garageFallbackLocks[p to ll] = ds to 2
                                 }
                             }
                             saveLocalLocked(appCtx, serviceDate)
@@ -230,7 +230,8 @@ object GarageRepository {
             }
         }
 
-        // 2) Ek güvence: Günün history/YYYY-MM-DD.json dosyasındaki çalışmış araçlar & dosyalar
+        // 2) Birincil dosya kilidi kaynağı: Günün history/YYYY-MM-DD.json dosyasındaki çalışmış araçlar & dosyalar
+        var dayParsed = false
         val dayBody = httpGetText("$baseUrl/$serviceDate.json?t=$nowMs")
         if (dayBody != null) {
             runCatching {
@@ -278,12 +279,14 @@ object GarageRepository {
                             // İstemcide yeni iyileştirilmiş çözücüyü tercih et (eski hatalı json dosyasını ez)
                             val solvedRaw = extractRawDosyaFromLabel(solvedLabel).ifBlank { e.dosya }
                             val lineTripCount = tripCountByPlateLine[e.plate to e.normalizedLine] ?: 0
-                            // En az 2 seferle (veya İlave/KPZ BLD) doğrulanmışsa günlük canlı kilidi besle
+                            // Sık hatlarda (Ç4, 11K-E) en az 3 sefer, diğer hatlarda en az 2 sefer (veya özel sefer) ile kilitle
                             val isSpecial = normalizeTr(solvedRaw).let {
                                 it.startsWith("ILAVE") || it == "KPZBLD" || it == "BLD"
                             }
-                            if (solvedRaw.isNotEmpty() && (lineTripCount >= 2 || isSpecial)) {
-                                seededLocks[e.plate to e.line] = solvedRaw
+                            val isDenseLine = e.normalizedLine == "C4" || e.normalizedLine == "11KE"
+                            val minTripsForLock = if (isDenseLine) 3 else 2
+                            if (solvedRaw.isNotEmpty() && (lineTripCount >= minTripsForLock || isSpecial)) {
+                                daySolvedLocks[e.plate to e.line] = solvedRaw to maxOf(lineTripCount, if (isSpecial) 4 else lineTripCount)
                             }
                             val matchesLastLine = rec.lastLine.isBlank() ||
                                 normalizeTr(rec.lastLine) == e.normalizedLine
@@ -301,13 +304,15 @@ object GarageRepository {
                         }
                         saveLocalLocked(appCtx, serviceDate)
                     }
+                    dayParsed = true
                     changed = true
                 }
             }
         }
 
-        if (dosyaEstimator != null && seededLocks.isNotEmpty()) {
-            if (dosyaEstimator.seedRemoteDailyLocks(seededLocks)) {
+        val finalLocks = if (dayParsed) daySolvedLocks else garageFallbackLocks
+        if (dosyaEstimator != null && finalLocks.isNotEmpty()) {
+            if (dosyaEstimator.seedRemoteDailyLocksWithConfidence(finalLocks)) {
                 changed = true
             }
         }
