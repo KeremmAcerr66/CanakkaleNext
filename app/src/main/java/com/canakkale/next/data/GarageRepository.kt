@@ -213,7 +213,12 @@ object GarageRepository {
                                 val p = TripHistoryRepository.cleanPlate(o.optString("plate"))
                                 val ll = o.optString("lastLine").trim()
                                 val ds = o.optString("dosya").trim()
-                                if (p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty()) {
+                                val linesArr = o.optJSONArray("lines")
+                                // Çok hatlı araçlarda eski garage.json çapraz kilit zehirlenmesini önle:
+                                // yalnızca tek hatta çalışmışsa doğrudan kilitle; çok hatlıysa aşağıdaki
+                                // günlük sefer dosyasından (hat bazlı uniqueDosyas) kesin kilit alınır.
+                                val singleLine = linesArr == null || linesArr.length() <= 1
+                                if (p.isNotEmpty() && ll.isNotEmpty() && ds.isNotEmpty() && singleLine) {
                                     seededLocks[p to ll] = ds
                                 }
                             }
@@ -255,6 +260,11 @@ object GarageRepository {
                         allTrips = entries,
                         timetableDb = timetableDb
                     )
+                    val tripCountByPlateLine = HashMap<Pair<String, String>, Int>()
+                    for (e in entries) {
+                        val k = e.plate to e.normalizedLine
+                        tripCountByPlateLine[k] = (tripCountByPlateLine[k] ?: 0) + 1
+                    }
                     synchronized(lock) {
                         ensureServiceDayLoadedLocked(appCtx, serviceDate)
                         for (e in entries) {
@@ -265,8 +275,14 @@ object GarageRepository {
                             rec.workedLines.add(e.line)
                             if (rec.lastLine.isBlank()) rec.lastLine = e.line
                             val solvedLabel = uniqueDosyas[e.plate to e.normalizedLine]
-                            val solvedRaw = e.dosya.ifBlank { extractRawDosyaFromLabel(solvedLabel) }
-                            if (solvedRaw.isNotEmpty()) {
+                            // İstemcide yeni iyileştirilmiş çözücüyü tercih et (eski hatalı json dosyasını ez)
+                            val solvedRaw = extractRawDosyaFromLabel(solvedLabel).ifBlank { e.dosya }
+                            val lineTripCount = tripCountByPlateLine[e.plate to e.normalizedLine] ?: 0
+                            // En az 2 seferle (veya İlave/KPZ BLD) doğrulanmışsa günlük canlı kilidi besle
+                            val isSpecial = normalizeTr(solvedRaw).let {
+                                it.startsWith("ILAVE") || it == "KPZBLD" || it == "BLD"
+                            }
+                            if (solvedRaw.isNotEmpty() && (lineTripCount >= 2 || isSpecial)) {
                                 seededLocks[e.plate to e.line] = solvedRaw
                             }
                             val matchesLastLine = rec.lastLine.isBlank() ||
@@ -923,11 +939,11 @@ object GarageRepository {
     private fun extractRawDosyaFromLabel(label: String?): String {
         val s = label?.trim().orEmpty()
         if (s.isEmpty()) return ""
-        val norm = normalizeTr(s)
-        if (norm.startsWith("ILAVE")) return "İlave"
         if (s.endsWith(" Seferi", ignoreCase = true)) {
             return s.removeSuffix(" Seferi").trim()
         }
+        val norm = normalizeTr(s)
+        if (norm.startsWith("ILAVE")) return "İlave"
         val cleaned = s.removeSuffix(" nolu dosya").removeSuffix(" dosya").trim()
         return cleaned
             .replace("Ç11K-E ", "Ç11KE-")

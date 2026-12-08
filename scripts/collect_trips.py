@@ -71,9 +71,9 @@ TR_TRANS = str.maketrans({
 STOP_ALIASES: dict[str, set[str]] = {
     "ELBI": {"ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"},
     "SSK": {"SSK", "ESKISSK"},
-    "GAZIMECLISI": {"GAZI", "MECLISI", "ESENLER"},
+    "GAZIMECLISI": {"GAZIMECLISI", "MECLISI", "ESENLER"},
     "NUSRAT": {"NUSRAT", "NUSRATYURDU", "BURSA"},
-    "PARK17": {"PARK", "PARK17", "960", "TOKI"},
+    "PARK17": {"PARK", "PARK17", "960"},
     "DARDANOS": {"DARDANOS", "YERLESKE"},
     "CINARLI": {"CINARLI", "KALABAKLI", "KOY"},
     "TOKI": {"TOKI", "144", "KEPEZ"},
@@ -575,6 +575,39 @@ def extract_dir_departures(route: dict[str, Any], dir_idx: int | None) -> list[i
     return sorted(mins)
 
 
+def estimate_route_duration_min(route: dict[str, Any] | None, dir_idx: int | None = None) -> int:
+    """Tarifedeki kalkış->varış farklarından hattın gerçek sefer süresini (medyan dakika) hesaplar."""
+    if not route:
+        return 35
+    dirs = route.get("directions") or []
+    targets = [dirs[dir_idx]] if (dir_idx is not None and 0 <= dir_idx < len(dirs)) else dirs
+    durs: list[int] = []
+    for d in targets:
+        for trip in d.get("trips") or []:
+            clocks = [parse_clock_min(str(t)) for t in (trip.get("times") or [])]
+            valid = [m for m in clocks if m is not None]
+            if len(valid) >= 2:
+                diff = (valid[-1] - valid[0]) % 1440
+                if 12 <= diff <= 115:
+                    durs.append(diff)
+    if not durs:
+        return 35
+    durs.sort()
+    return durs[len(durs) // 2]
+
+
+def estimate_dir_headway_min(departures: list[int]) -> int:
+    """Sefer kalkış aralıklarının medyanını döndürür (sık hatlarda snap/eşleşme toleransını sıkılaştırmak için)."""
+    if len(departures) < 3:
+        return 30
+    ordered = sorted(service_order_min(m) for m in departures)
+    gaps = [ordered[i] - ordered[i - 1] for i in range(1, len(ordered)) if 3 <= (ordered[i] - ordered[i - 1]) <= 90]
+    if not gaps:
+        return 30
+    gaps.sort()
+    return gaps[len(gaps) // 2]
+
+
 def snap_to_candidates(raw_min: int, candidates: list[int], max_diff_min: int) -> int:
     if not candidates:
         return raw_min
@@ -657,31 +690,82 @@ def hungarian_min_assignment(cost_matrix: list[list[float]], unassigned_cost: fl
     return assigned
 
 
+def _infer_dosya_operator(dosya: str, bld_ratio: float, kpz_ratio: float) -> str:
+    """Dosyanın beklenen işletmeci tipini döndürür: 'KPZ_BLD', 'BLD' veya 'OHO'."""
+    norm_d = normalize_tr(dosya)
+    if norm_d == "KPZBLD" or kpz_ratio >= 0.5:
+        return "KPZ_BLD"
+    if norm_d == "BLD" or bld_ratio >= 0.5:
+        return "BLD"
+    # Yeni sitede Ç1/Ç3/960 üzerindeki 'Ç10 3', 'Ç10 6', 'Ç960 1' satırlarında BLD yazmasa da bunlar BLD araçlarıdır
+    if norm_d.startswith("C10") or norm_d.startswith("C960"):
+        return "BLD"
+    return "OHO"
+
+
+def _match_trips_unique(
+    resolved_trips: list[tuple[int, list[int]]],
+    sched_by_dir: dict[int, list[int]],
+    max_diff: int,
+) -> tuple[int, float, set[tuple[int, int]]]:
+    """
+    Her planlı tarife seferini en fazla 1 gözleme eşleştirir (bire-bir açgözlü en yakın çift).
+    Dönüş: (eşleşen_sayı, toplam_dakika_hatası, eşleşen_(dir_idx, sched_idx)_kümesi).
+    """
+    pairs: list[tuple[int, int, int, int]] = []
+    for ti, (sm, d_idxs) in enumerate(resolved_trips):
+        target_dirs = d_idxs if d_idxs else list(sched_by_dir.keys())
+        for di in target_dirs:
+            cands = sched_by_dir.get(di) or []
+            for si, c in enumerate(cands):
+                diff = circular_min_diff(sm, c)
+                if diff <= max_diff:
+                    pairs.append((diff, ti, di, si))
+    if not pairs:
+        return 0, 0.0, set()
+    pairs.sort()
+    used_t: set[int] = set()
+    used_s: set[tuple[int, int]] = set()
+    matched = 0
+    err_sum = 0.0
+    for diff, ti, di, si in pairs:
+        if ti in used_t or (di, si) in used_s:
+            continue
+        used_t.add(ti)
+        used_s.add((di, si))
+        matched += 1
+        err_sum += diff
+    return matched, err_sum, used_s
+
+
 def solve_unique_dosyas_for_line(
     route: dict[str, Any],
     trips_by_plate: dict[str, list[dict[str, str]]],
     fleet: FleetLookup,
 ) -> dict[str, str]:
     """
-    Bir hattın gün içindeki TÜM araçlarını aynı anda değerlendirir:
-    - Yön bazlı tarife eşleştirmesi (kalkış durağı varsa doğrudan, yoksa 0/1 yön eşlemesini
-      hattın tamamı için en düşük toplam maliyetle otomatik çözer)
-    - BLD / ÖHO filo uyumu
-    - Bire-bir tekil Macar ataması: iki farklı araç asla aynı dosya numarasını almaz!
+    Bir hattın gün içindeki TÜM araçlarını toplu değerlendirir:
+    - Numaralı dosyalar + KPZ BLD / BLD özel seferleri + İlave seferleri tek çatı altında çözer.
+    - 1. Aşama: Kaydırılmış negatif-korumalı maliyetle Macar (Hungarian) ataması -> 1 seferlik araç
+      asla 14 seferlik asıl aracın dosyasını çalamaz!
+    - Sıkı işletmeci kuralı: Kepez BLD araçları KPZ BLD seferlerine, BLD araçları BLD dosyalarına,
+      ÖHO araçları ÖHO dosyalarına yönlendirilir.
+    - 2. Aşama: Arıza/vardiya değişimiyle aynı dosyada çakışmayan saatlerde çalışan yedek araçları
+      ve İlave sefer araçlarını (örn. ÇT1 17 AEK 778) eşleştirir.
     """
     dirs = route.get("directions") or []
     if not dirs or not trips_by_plate:
         return {}
 
-    # dosya -> {dir_idx: [dep_min, ...]}, dosya -> bld_count / total_count
+    # dosya -> {dir_idx: [dep_min, ...]}, dosya -> [bld_yes, kpz_yes, total]
     dosya_sched: dict[str, dict[int, list[int]]] = {}
-    dosya_bld_counts: dict[str, list[int]] = {}  # [bld_yes, total]
+    dosya_op_counts: dict[str, list[int]] = {}
+    ilave_mins: list[int] = []
 
     for d_idx, d in enumerate(dirs):
         for trip in d.get("trips") or []:
-            dosya = str(trip.get("dosya") or "").strip()
-            if not dosya:
-                continue
+            raw_dosya = str(trip.get("dosya") or "").strip()
+            raw_bld = str(trip.get("bld") or "").strip()
             first_min: int | None = None
             for t_str in trip.get("times") or []:
                 m = parse_clock_min(str(t_str))
@@ -690,113 +774,29 @@ def solve_unique_dosyas_for_line(
                     break
             if first_min is None:
                 continue
-            dosya_sched.setdefault(dosya, {}).setdefault(d_idx, []).append(first_min)
-            cnt = dosya_bld_counts.setdefault(dosya, [0, 0])
-            cnt[1] += 1
-            if str(trip.get("bld") or "").strip():
+
+            norm_d = normalize_tr(raw_dosya)
+            # ÇT1 gibi hatlardaki 'İlave' satırlarını hem özel ilave havuzuna al hem ayrı tut
+            # (birden fazla araç sabah/akşam ilave yapabildiği için 1-to-1 kolonda kilitlenmesin)
+            if norm_d == "ILAVE":
+                ilave_mins.append(first_min)
+                continue
+
+            key = raw_dosya if raw_dosya else raw_bld
+            if not key:
+                continue
+
+            dosya_sched.setdefault(key, {}).setdefault(d_idx, []).append(first_min)
+            cnt = dosya_op_counts.setdefault(key, [0, 0, 0])
+            cnt[2] += 1
+            bu = raw_bld.upper()
+            if "KPZ" in bu:
+                cnt[1] += 1
+                cnt[0] += 1
+            elif "BLD" in bu:
                 cnt[0] += 1
 
-    if not dosya_sched:
-        return {}
-
-    dosya_list = sorted(dosya_sched.keys())
-    dosya_is_bld = {
-        d: (dosya_bld_counts[d][0] * 2 >= dosya_bld_counts[d][1])
-        for d in dosya_list
-    }
-    has_mixed_bld = any(dosya_is_bld.values()) and not all(dosya_is_bld.values())
-
-    plates = sorted(trips_by_plate.keys())
-    n_dirs = len(dirs)
-
-    # Eski kayıtlarda "from" yoksa 2 yön için iki olası yön eşlemesini (normal & ters) dene
-    orientations = [False, True] if n_dirs == 2 else [False]
-    best_result: dict[str, str] = {}
-    best_eval: tuple[int, float] = (-1, 1e18)  # (atanan_araç_sayısı, toplam_maliyet)
-
-    UNASSIGNED = 24.0
-
-    for flip_dir in orientations:
-        cost_matrix: list[list[float]] = []
-        for plate in plates:
-            p_trips = trips_by_plate[plate]
-            p_is_bld = fleet.is_bld(plate)
-            row_costs: list[float] = []
-
-            # Her seferin olası yön indekslerini çöz (Ç10 gibi 3 yönlü hatlarda aynı kalkışı paylaşan yönler dahil)
-            resolved_trips: list[tuple[int, list[int]]] = []
-            for t in p_trips:
-                sm = parse_clock_min(t.get("startTime", ""))
-                if sm is None:
-                    continue
-                d_idxs = match_direction_indices(route, t.get("from", ""))
-                if not d_idxs and n_dirs == 2:
-                    raw_dir = str(t.get("dir") or "").strip()
-                    if raw_dir == "0":
-                        d_idxs = [1 if flip_dir else 0]
-                    elif raw_dir == "1":
-                        d_idxs = [0 if flip_dir else 1]
-                elif not d_idxs and n_dirs == 1:
-                    d_idxs = [0]
-                resolved_trips.append((sm, d_idxs))
-
-            for dosya in dosya_list:
-                sched_by_dir = dosya_sched[dosya]
-                matched = 0
-                err_sum = 0.0
-                for sm, d_idxs in resolved_trips:
-                    if d_idxs:
-                        cands = [m for idx in d_idxs for m in (sched_by_dir.get(idx) or [])]
-                    else:
-                        cands = [m for lst in sched_by_dir.values() for m in lst]
-                    if not cands:
-                        continue
-                    diff = min(circular_min_diff(sm, c) for c in cands)
-                    if diff <= 22:
-                        matched += 1
-                        err_sum += diff
-
-                if matched == 0:
-                    row_costs.append(1e6)
-                    continue
-
-                avg_err = err_sum / matched
-                unmatched_ratio = (len(resolved_trips) - matched) / len(resolved_trips)
-                if unmatched_ratio > 0.65 and not (matched >= 3 and avg_err <= 10.0):
-                    row_costs.append(1e6)
-                    continue
-                if matched == 1 and avg_err > 14.0:
-                    row_costs.append(1e6)
-                    continue
-
-                cost = avg_err + unmatched_ratio * 14.0 - min(matched, 8) * 1.1
-                if has_mixed_bld and p_is_bld != dosya_is_bld[dosya]:
-                    cost += 12.0
-                if avg_err > 16.5 or cost >= UNASSIGNED:
-                    row_costs.append(1e6)
-                else:
-                    row_costs.append(max(0.0, cost))
-            cost_matrix.append(row_costs)
-
-        assigned = hungarian_min_assignment(cost_matrix, UNASSIGNED)
-        matched_count = 0
-        total_cost = 0.0
-        mapping: dict[str, str] = {}
-        for i, col in enumerate(assigned):
-            if col >= 0:
-                matched_count += 1
-                total_cost += cost_matrix[i][col]
-                mapping[plates[i]] = dosya_list[col]
-
-        if (matched_count > best_eval[0]) or (
-            matched_count == best_eval[0] and total_cost < best_eval[1]
-        ):
-            best_eval = (matched_count, total_cost)
-            best_result = mapping
-
-    # Normal dosyalara atanmamış araçlar için hat notlarındaki İLAVE seferleri eşleştir
-    # (örn. ÇT1 "İLAVE 17:00 M.A.E. DEVLET HASTANESİ - 144 TOKİ KEPEZ" -> 17 AEK 778)
-    ilave_mins: list[int] = []
+    # Hat notlarındaki İLAVE saatlerini de ilave havuzuna ekle (geriye dönük uyumluluk)
     for note in route.get("notes") or []:
         if "ILAVE" not in normalize_tr(str(note)):
             continue
@@ -804,16 +804,227 @@ def solve_unique_dosyas_for_line(
             parsed = parse_clock_min(m.group(1))
             if parsed is not None:
                 ilave_mins.append(parsed)
+
+    plates = sorted(trips_by_plate.keys())
+    if not dosya_sched and not ilave_mins:
+        return {}
+
+    dosya_list = sorted(dosya_sched.keys())
+    dosya_op = {
+        d: _infer_dosya_operator(
+            d,
+            dosya_op_counts[d][0] / max(1, dosya_op_counts[d][2]),
+            dosya_op_counts[d][1] / max(1, dosya_op_counts[d][2]),
+        )
+        for d in dosya_list
+    }
+    has_kpz_dosya = any(op == "KPZ_BLD" for op in dosya_op.values())
+    has_bld_dosya = any(op == "BLD" for op in dosya_op.values())
+    has_oho_dosya = any(op == "OHO" for op in dosya_op.values())
+    has_mixed_bld = (has_bld_dosya or has_kpz_dosya) and has_oho_dosya
+
+    # Hattın sefer sıklığına göre eşleştirme toleransı (sık hatlarda 16 dk, seyrek hatlarda 20 dk)
+    all_deps = extract_dir_departures(route, 0 if dirs else None)
+    headway = estimate_dir_headway_min(all_deps)
+    max_diff = 16 if headway <= 12 else 20
+
+    n_dirs = len(dirs)
+    orientations = [False, True] if n_dirs == 2 else [False]
+
+    # Maliyet ölçeği: BASE = 200.0 (tüm geçerli maliyetler < UNASSIGNED = 200.0).
+    # 0'a tabanlama YOK — böylece 14 seferli araç (-130 kazanç) 1 seferli aracı (-5 kazanç) ezer!
+    UNASSIGNED = 200.0
+    INF_COST = 1e6
+
+    best_result: dict[str, str] = {}
+    best_slots_by_dosya: dict[str, set[tuple[int, int]]] = {}
+    best_resolved_by_plate: dict[str, list[tuple[int, list[int]]]] = {}
+    best_total_score = 1e18
+
+    if dosya_list:
+        for flip_dir in orientations:
+            cost_matrix: list[list[float]] = []
+            slots_matrix: list[list[set[tuple[int, int]]]] = []
+            resolved_by_plate: dict[str, list[tuple[int, list[int]]]] = {}
+
+            for plate in plates:
+                p_trips = trips_by_plate[plate]
+                p_is_kpz = fleet.is_kepez_bld(plate)
+                p_is_bld = fleet.is_bld(plate)
+
+                resolved_trips: list[tuple[int, list[int]]] = []
+                for t in p_trips:
+                    sm = parse_clock_min(t.get("startTime", ""))
+                    if sm is None:
+                        continue
+                    d_idxs = match_direction_indices(route, t.get("from", ""))
+                    if not d_idxs and n_dirs == 2:
+                        raw_dir = str(t.get("dir") or "").strip()
+                        if raw_dir == "0":
+                            d_idxs = [1 if flip_dir else 0]
+                        elif raw_dir == "1":
+                            d_idxs = [0 if flip_dir else 1]
+                    elif not d_idxs and n_dirs == 1:
+                        d_idxs = [0]
+                    resolved_trips.append((sm, d_idxs))
+                resolved_by_plate[plate] = resolved_trips
+
+                row_costs: list[float] = []
+                row_slots: list[set[tuple[int, int]]] = []
+
+                for dosya in dosya_list:
+                    sched_by_dir = dosya_sched[dosya]
+                    matched, err_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, max_diff)
+                    if matched == 0:
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+                        continue
+
+                    total_obs = len(resolved_trips)
+                    avg_err = err_sum / matched
+                    unmatched_cnt = total_obs - matched
+                    unmatched_ratio = unmatched_cnt / total_obs
+
+                    if unmatched_ratio > 0.70 and not (matched >= 3 and avg_err <= 9.0):
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+                        continue
+                    if matched == 1 and avg_err > 10.0:
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+                        continue
+                    if avg_err > 14.5:
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+                        continue
+
+                    # İşletmeci uyumu cezası / ödülü
+                    op = dosya_op[dosya]
+                    op_adj = 0.0
+                    if has_kpz_dosya and p_is_kpz:
+                        op_adj = -14.0 if op == "KPZ_BLD" else 35.0
+                    elif op == "KPZ_BLD" and not p_is_kpz:
+                        op_adj = 80.0
+                    elif has_mixed_bld:
+                        if p_is_bld and op == "OHO":
+                            op_adj = 22.0
+                        elif not p_is_bld and op in ("BLD", "KPZ_BLD"):
+                            op_adj = 26.0
+
+                    # Her tekil eşleşen sefer güçlü ödül verir; 1 seferlik aday hafif ödül alır
+                    if matched == 1:
+                        gain = max(0.5, 6.0 - avg_err * 0.55)
+                    else:
+                        # Örn: 14 sefer ort. 3.6 dk -> 14 * (11.5 - 2.52) = 125.7 puan kazanç!
+                        gain = matched * (11.5 - avg_err * 0.70)
+
+                    unmatched_pen = unmatched_cnt * 2.2 + unmatched_ratio * 8.0
+                    cost = UNASSIGNED - gain + unmatched_pen + op_adj
+
+                    if cost < UNASSIGNED - 0.5:
+                        row_costs.append(cost)
+                        row_slots.append(matched_slots)
+                    else:
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+
+                cost_matrix.append(row_costs)
+                slots_matrix.append(row_slots)
+
+            assigned = hungarian_min_assignment(cost_matrix, UNASSIGNED)
+            total_obj = 0.0
+            mapping: dict[str, str] = {}
+            used_slots: dict[str, set[tuple[int, int]]] = {}
+            for i, col in enumerate(assigned):
+                if col >= 0:
+                    total_obj += cost_matrix[i][col]
+                    d_name = dosya_list[col]
+                    mapping[plates[i]] = d_name
+                    used_slots.setdefault(d_name, set()).update(slots_matrix[i][col])
+                else:
+                    total_obj += UNASSIGNED
+
+            if total_obj < best_total_score:
+                best_total_score = total_obj
+                best_result = mapping
+                best_slots_by_dosya = used_slots
+                best_resolved_by_plate = resolved_by_plate
+
+    # 2. Aşama: Özel çoklu-araç havuzları & çakışmayan vardiya/arıza yedeği eşleştirmesi
+    # (a) İlave seferler (birden fazla araç sabah/akşam İlave yapabilir — örn. ÇT1 17 AEK 778)
     if ilave_mins:
         for plate in plates:
             if plate in best_result:
                 continue
             p_trips = trips_by_plate[plate]
-            for t in p_trips:
-                sm = parse_clock_min(t.get("startTime", ""))
-                if sm is not None and any(circular_min_diff(sm, im) <= 22 for im in ilave_mins):
-                    best_result[plate] = "İlave"
-                    break
+            ilave_hits = sum(
+                1
+                for t in p_trips
+                if (sm := parse_clock_min(t.get("startTime", ""))) is not None
+                and any(circular_min_diff(sm, im) <= 18 for im in ilave_mins)
+            )
+            if ilave_hits >= 1:
+                best_result[plate] = "İlave"
+
+    # (b) Aynı dosyada çakışmayan saatlerde çalışan yedek/devralan araçlar
+    # (örn. sabah 1 sefer yapıp arıza yapan araç + yerine geçen asıl araç, veya gece vardiyası)
+    if dosya_list:
+        for plate in plates:
+            if plate in best_result:
+                continue
+            resolved_trips = best_resolved_by_plate.get(plate) or []
+            if not resolved_trips:
+                continue
+            p_is_kpz = fleet.is_kepez_bld(plate)
+            p_is_bld = fleet.is_bld(plate)
+
+            best_backup_dosya = ""
+            best_backup_score = 1e9
+            best_backup_slots: set[tuple[int, int]] = set()
+
+            for dosya in dosya_list:
+                op = dosya_op[dosya]
+                if op == "KPZ_BLD" and not p_is_kpz:
+                    continue
+                op_mismatch = has_mixed_bld and (
+                    (p_is_bld and op == "OHO") or (not p_is_bld and op in ("BLD", "KPZ_BLD"))
+                )
+
+                sched_by_dir = dosya_sched[dosya]
+                matched, err_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, min(max_diff, 14))
+                if matched == 0:
+                    continue
+
+                # Asıl aracın ZATEN yaptığı aynı planlı seferlerle çakışmamalı!
+                taken_slots = best_slots_by_dosya.get(dosya) or set()
+                free_slots = matched_slots - taken_slots
+                if not free_slots:
+                    continue
+                if len(free_slots) < max(1, (matched + 1) // 2):
+                    continue
+
+                avg_err = err_sum / matched
+                if op_mismatch:
+                    # Farklı işletmeci (örn. gece BLD aracının ÖHO 2. dosyayı devralması) yalnızca
+                    # >=2 çakışmayan seferde çok yüksek doğrulukla (<=4 dk) kabul edilir
+                    if not (len(free_slots) >= 2 and avg_err <= 4.0 and (matched / len(resolved_trips)) >= 0.70):
+                        continue
+                if matched == 1 and avg_err > 5.0:
+                    continue
+                if matched >= 2 and avg_err > 10.0:
+                    continue
+                if len(resolved_trips) >= 3 and (matched / len(resolved_trips)) < 0.40:
+                    continue
+
+                score = avg_err - len(free_slots) * 3.5 + (6.0 if op_mismatch else 0.0)
+                if score < best_backup_score:
+                    best_backup_score = score
+                    best_backup_dosya = dosya
+                    best_backup_slots = free_slots
+
+            if best_backup_dosya:
+                best_result[plate] = best_backup_dosya
+                best_slots_by_dosya.setdefault(best_backup_dosya, set()).update(best_backup_slots)
 
     return best_result
 
@@ -963,9 +1174,13 @@ class TripHistoryCollector:
         line: str,
         direction: str,
         start_min: int,
+        route_dur_min: int = 35,
     ) -> bool:
         norm_line = normalize_tr(line)
         trips = self._load_day_trips(date_str)
+        # Uzun hatlarda (örn. Ç1/Ç3/11K = 70-75 dk) yolculuğun ortasında tekrar yakalanan araç
+        # ikinci sahte sefer olarak kaydedilmesin!
+        same_dir_window = max(22, min(55, int(round(route_dur_min * 0.72))))
         for existing in trips:
             if existing["plate"] != plate:
                 continue
@@ -975,7 +1190,7 @@ class TripHistoryCollector:
             ex_min = parse_clock_min(existing["startTime"])
             if ex_min is None:
                 continue
-            window = 22 if (not ex_dir or ex_dir == direction) else 8
+            window = same_dir_window if (not ex_dir or ex_dir == direction) else 8
             if circular_min_diff(ex_min, start_min) <= window:
                 return True
         return False
@@ -988,8 +1203,9 @@ class TripHistoryCollector:
         direction: str,
         start_stop: str,
         start_min: int,
+        route_dur_min: int = 35,
     ) -> bool:
-        if self._is_duplicate_trip(date_str, plate, line, direction, start_min):
+        if self._is_duplicate_trip(date_str, plate, line, direction, start_min, route_dur_min):
             return False
         trips = self._load_day_trips(date_str)
         entry: dict[str, str] = {
@@ -1019,6 +1235,7 @@ class TripHistoryCollector:
         stop_id: str,
         lat: float,
         lng: float,
+        route_dur_min: int = 35,
     ) -> tuple[int, int, float, int]:
         """(stop_idx, offset_sec, dist_from_start_m, stop_count) döndürür."""
         if not geom or not geom.get("stops"):
@@ -1056,8 +1273,12 @@ class TripHistoryCollector:
             if idx <= 0:
                 offset_sec = 0
             elif stop_count > 1:
-                progress = min(1.0, idx / float(stop_count - 1))
-                offset_sec = max(60, int(round(progress * 28 * 60)))
+                cum = geom.get("cum_dist")
+                if cum and len(cum) == stop_count and cum[-1] > 50.0:
+                    progress = min(1.0, max(0.0, cum[idx] / cum[-1]))
+                else:
+                    progress = min(1.0, idx / float(stop_count - 1))
+                offset_sec = max(60, int(round(progress * route_dur_min * 60)))
             else:
                 offset_sec = 0
 
@@ -1113,10 +1334,20 @@ class TripHistoryCollector:
                             if raw_off.isdigit():
                                 offset_map[sid] = int(raw_off)
                         if parsed_stops:
+                            cum_dist = [0.0]
+                            for ci in range(1, len(parsed_stops)):
+                                seg = haversine_m(
+                                    parsed_stops[ci - 1]["lat"],
+                                    parsed_stops[ci - 1]["lng"],
+                                    parsed_stops[ci]["lat"],
+                                    parsed_stops[ci]["lng"],
+                                )
+                                cum_dist.append(cum_dist[-1] + max(30.0, seg))
                             self.route_geom[geom_key] = {
                                 "stops": parsed_stops,
                                 "stop_idx": stop_idx_map,
                                 "offsets": offset_map,
+                                "cum_dist": cum_dist,
                                 "start_name": parsed_stops[0]["name"],
                                 "end_name": parsed_stops[-1]["name"],
                             }
@@ -1124,6 +1355,9 @@ class TripHistoryCollector:
                 geom = self.route_geom.get(geom_key)
                 start_name = (geom or {}).get("start_name", "")
                 end_name = (geom or {}).get("end_name", "")
+                tt_route_geo = resolve_timetable_route(self.tt_routes_map, line)
+                d_idx_geo = match_direction_index(tt_route_geo, start_name, end_name) if tt_route_geo else None
+                route_dur_geo = estimate_route_duration_min(tt_route_geo, d_idx_geo)
 
                 for b in p.get("busList") or []:
                     plate = clean_plate(str(b.get("plateNumber") or ""))
@@ -1138,7 +1372,7 @@ class TripHistoryCollector:
                         continue
                     stop_id = str(b.get("stopId") or "").strip()
                     stop_idx, offset_sec, dist_start, stop_count = self._locate_bus_on_route(
-                        geom, stop_id, lat, lng
+                        geom, stop_id, lat, lng, route_dur_geo
                     )
                     stop_name = ""
                     if geom and geom.get("stops") and 0 <= stop_idx < len(geom["stops"]):
@@ -1275,14 +1509,23 @@ class TripHistoryCollector:
             trip_date = service_date_str(dep_dt)
             raw_start_min = dep_dt.hour * 60 + dep_dt.minute
 
-            # Yalnızca o yönün tarife kalkış saatlerine hizala
+            # Yalnızca o yönün tarife kalkış saatlerine hizala (sık hatlarda komşu dosyaya kaymayı önle)
             tt_route = resolve_timetable_route(self.tt_routes_map, line)
             if tt_route is not None:
                 d_idx = match_direction_index(tt_route, start_name, end_name)
                 dir_deps = extract_dir_departures(tt_route, d_idx)
+                route_dur = estimate_route_duration_min(tt_route, d_idx)
+                headway = estimate_dir_headway_min(dir_deps)
             else:
                 dir_deps = []
-            snap_tol = 3 if just_departed else 5
+                route_dur = 35
+                headway = 30
+            if headway <= 10:
+                snap_tol = 2 if just_departed else 1
+            elif headway <= 18:
+                snap_tol = 2 if just_departed else 3
+            else:
+                snap_tol = 3 if just_departed else 4
             final_start_min = snap_to_candidates(raw_start_min, dir_deps, snap_tol)
 
             is_new_trip = False
@@ -1302,7 +1545,7 @@ class TripHistoryCollector:
                 is_new_trip = True
 
             if is_new_trip:
-                if self._record_trip(trip_date, plate, line, direction, start_name, final_start_min):
+                if self._record_trip(trip_date, plate, line, direction, start_name, final_start_min, route_dur):
                     added_here += 1
                 self.bus_state[plate] = {
                     "line": line,
@@ -1476,7 +1719,7 @@ class TripHistoryCollector:
             self.garage_service_date = cur_service_date
             self.garage_vehicles = {}
         day_trips = self._load_day_trips(cur_service_date)
-        dosya_by_plate: dict[str, str] = {}
+        dosya_by_plate_line: dict[tuple[str, str], str] = {}
         for t in day_trips:
             p = clean_plate(str(t.get("plate") or ""))
             if not p:
@@ -1494,8 +1737,8 @@ class TripHistoryCollector:
                 if not g_rec.get("lastLine"):
                     g_rec["lastLine"] = ln
             ds = str(t.get("dosya") or "").strip()
-            if ds:
-                dosya_by_plate[p] = ds
+            if ds and ln:
+                dosya_by_plate_line[(p, normalize_tr(ln))] = ds
             if not g_rec.get("lastSeenAt") and t.get("startTime"):
                 g_rec["lastSeenAt"] = str(t["startTime"])
 
@@ -1529,8 +1772,9 @@ class TripHistoryCollector:
             rec.pop("_pendGarageTs", None)
             rec.pop("_pendGarageLat", None)
             rec.pop("_pendGarageLng", None)
-            if p in dosya_by_plate:
-                rec["dosya"] = dosya_by_plate[p]
+            last_line_norm = normalize_tr(str(rec.get("lastLine") or ""))
+            if last_line_norm and (p, last_line_norm) in dosya_by_plate_line:
+                rec["dosya"] = dosya_by_plate_line[(p, last_line_norm)]
             garage_list.append(rec)
 
         garage_payload = {
