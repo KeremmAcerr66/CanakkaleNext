@@ -88,10 +88,11 @@ class DosyaEstimator(private val context: Context) {
         private val TR_TIME_ZONE = TimeZone.getTimeZone("Europe/Istanbul")
 
         private val NOTE_DOSYA_RE = Regex("^(\\d{1,2})\\s*nolu\\s*dosya", RegexOption.IGNORE_CASE)
-        private val CROSS_C14_RE = Regex("(\\d{1,2}:\\d{2})\\s*\\(?\\s*[ÇC]-?14\\s*\\)?", RegexOption.IGNORE_CASE)
-        private val CROSS_C13_RE = Regex("(\\d{1,2}:\\d{2})\\s*\\(?\\s*[ÇC]-?13\\s*\\)?", RegexOption.IGNORE_CASE)
-        private val CROSS_C1EKS_RE = Regex("(\\d{1,2}:\\d{2})\\s*\\(?\\s*[ÇC]-?1\\s*EKS(?:PRES)?\\s*\\)?", RegexOption.IGNORE_CASE)
-        private val CROSS_OGR2_RE = Regex("(\\d{1,2}:\\d{2})[^0-9\\n]{0,50}\\(\\s*OGR2\\s*\\)", RegexOption.IGNORE_CASE)
+        private val CROSS_C14_RE = Regex("(\\d{1,2}:\\d{2})(?:\\s*['’]?(?:da|de|ta|te))?(?:[^0-9\\n]{0,25})\\(?\\s*[ÇC]-?14\\s*\\)?", RegexOption.IGNORE_CASE)
+        private val CROSS_C14_RANGE_RE = Regex("(\\d{1,2}:\\d{2})\\s*[-–]\\s*(\\d{1,2}:\\d{2})(?:\\s*['’]?(?:da|de|ta|te))?[^\\n]{0,30}[ÇC]-?14", RegexOption.IGNORE_CASE)
+        private val CROSS_C13_RE = Regex("(\\d{1,2}:\\d{2})(?:\\s*['’]?(?:da|de|ta|te))?\\s*\\(?\\s*[ÇC]-?13\\s*\\)?", RegexOption.IGNORE_CASE)
+        private val CROSS_C1EKS_RE = Regex("(\\d{1,2}:\\d{2})(?:\\s*['’]?(?:da|de|ta|te))?\\s*\\(?\\s*[ÇC]-?1\\s*EKS(?:PRES)?\\s*\\)?", RegexOption.IGNORE_CASE)
+        private val CROSS_OGR2_RE = Regex("(\\d{1,2}:\\d{2})(?:[^0-9\\n]{0,50})\\(?\\s*OGR2\\s*\\)?", RegexOption.IGNORE_CASE)
         private val CROSS_11C_SRC_RE = Regex(
             "(?:[ÇC]-?)?11K\\s*-?\\s*(ESENLER|EKSPRES|EXPRES)\\s*-?\\s*(\\d{1,2})\\s*\\.?\\s*dosya",
             RegexOption.IGNORE_CASE
@@ -148,6 +149,17 @@ class DosyaEstimator(private val context: Context) {
                 // 1) Ç14 (Nusrat Yurdu <-> Elbi KYK) — Ç10 araçlarının devam seferleri
                 if ("C14" !in routeMap) {
                     val c14Deps = extractEntries(CROSS_C14_RE)
+                    val c14Seen = c14Deps.map { "${it.first}|${it.second}" }.toHashSet()
+                    for ((dosyaNum, text) in taggedNotes) {
+                        for (m in CROSS_C14_RANGE_RE.findAll(text)) {
+                            val tag = "Ç10-$dosyaNum"
+                            for (gIdx in 1..2) {
+                                val mins = parseClockMinutes(m.groupValues[gIdx]) ?: continue
+                                if (c14Seen.add("$mins|$tag")) c14Deps.add(mins to tag)
+                            }
+                        }
+                    }
+                    c14Deps.sortBy { it.first }
                     if (c14Deps.isNotEmpty()) {
                         val toElbi = c14Deps.map { (m, tag) ->
                             TimetableTrip(tag, "BLD", listOf(fmtMin(m), fmtMin(m + 35)), "")

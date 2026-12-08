@@ -316,7 +316,21 @@ def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
             return out
 
         if "C14" not in routes:
-            c14_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?14\s*\)?")
+            c14_deps = extract(r"(\d{1,2}:\d{2})(?:\s*['’]?(?:da|de|ta|te))?(?:[^0-9\n]{0,25})\(?\s*[ÇC]-?14\s*\)?")
+            c14_seen = {f"{m}|{tag}" for m, tag in c14_deps}
+            for ds, text in tagged_notes:
+                for m in re.finditer(
+                    r"(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})(?:\s*['’]?(?:da|de|ta|te))?[^\n]{0,30}[ÇC]-?14",
+                    text,
+                    flags=re.IGNORECASE,
+                ):
+                    tag = f"Ç10-{ds}"
+                    for g in (1, 2):
+                        mins = parse_clock_min(m.group(g))
+                        if mins is not None and f"{mins}|{tag}" not in c14_seen:
+                            c14_seen.add(f"{mins}|{tag}")
+                            c14_deps.append((mins, tag))
+            c14_deps.sort(key=lambda x: x[0])
             if c14_deps:
                 routes["C14"] = {
                     "code": "Ç14",
@@ -343,7 +357,7 @@ def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
                 }
 
         if "C13" not in routes:
-            c13_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?13\s*\)?")
+            c13_deps = extract(r"(\d{1,2}:\d{2})(?:\s*['’]?(?:da|de|ta|te))?\s*\(?\s*[ÇC]-?13\s*\)?")
             have = {m for m, _ in c13_deps}
             if 8 * 60 + 30 not in have:
                 c13_deps.append((8 * 60 + 30, "Ç10-6"))
@@ -375,7 +389,7 @@ def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
             }
 
         if "C1EKS" not in routes:
-            c1e_deps = extract(r"(\d{1,2}:\d{2})\s*\(?\s*[ÇC]-?1\s*EKS(?:PRES)?\s*\)?")
+            c1e_deps = extract(r"(\d{1,2}:\d{2})(?:\s*['’]?(?:da|de|ta|te))?\s*\(?\s*[ÇC]-?1\s*EKS(?:PRES)?\s*\)?")
             if c1e_deps:
                 routes["C1EKS"] = {
                     "code": "Ç1EKS",
@@ -403,7 +417,7 @@ def _augment_cross_line_routes(routes: dict[str, dict[str, Any]]) -> None:
 
         ogr2 = routes.get("OGR2")
         if ogr2:
-            ogr2_deps = dict(extract(r"(\d{1,2}:\d{2})[^0-9\n]{0,50}\(\s*OGR2\s*\)"))
+            ogr2_deps = dict(extract(r"(\d{1,2}:\d{2})[^0-9\n]{0,50}\(?\s*OGR2\s*\)?"))
             if ogr2_deps:
                 for d in ogr2.get("directions") or []:
                     for t in d.get("trips") or []:

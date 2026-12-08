@@ -1,1 +1,2 @@
-pdfplumber>=0.11.0
+# scripts/update_timetables.py ve scripts/collect_trips.py yalnızca Python 3 standart kütüphanesini kullanır.
+# Harici pip paketi gerekmez.

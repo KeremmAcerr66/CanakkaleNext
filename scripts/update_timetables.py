@@ -1,59 +1,81 @@
 #!/usr/bin/env python3
 """
-Çanakkale Belediyesi (ulasim.canakkale.bel.tr) Hafta İçi ve Hafta Sonu
-otobüs sefer saatleri PDF ayrıştırıcı ve otomatik güncelleyici.
+Çanakkale Belediyesi (ulasim.canakkale.bel.tr) yeni Next.js web sitesi üzerinden
+Hafta İçi, Cuma ve Hafta Sonu otobüs sefer saatleri, hat notları ve duyuruları
+otomatik güncelleyici.
 
-- Belediye sayfasındaki güncel PDF linklerini otomatik tespit eder.
-- Her sefer için: Dosya No, BLD / KPZ BLD (yalnızca PDF'te yazıyorsa),
-  durak geçiş saatleri (Kalkış / Ara Durak / Varış), özel sefer notu ve
-  dosya numaralı Hat Notları verilerini çıkarır.
+- https://ulasim.canakkale.bel.tr/hatlar sayfasındaki tüm hatları otomatik keşfeder.
+- Her hattın /hatlar/{slug} sayfasındaki Next.js RSC (self.__next_f) yapısal
+  "Tüm durakların saat tablosu" verisinden (SeferTablosu: tablolar/tipler/renk)
+  gün tipi, yön, durak sütunları, saatler, dosya no, BLD / KPZ BLD ve sefer
+  notlarını sıfır dış bağımlılıkla (yalnızca Python standart kütüphanesi) çıkarır.
+- Ana sayfadaki "Güncel hat uyarıları" ile /duyurular sayfasındaki şehir içi
+  ulaşım duyurularını alır, önceki timetables.json ile kıyaslayarak insan okunur
+  sefer saati değişiklik geçmişi (scheduleChanges) üretir.
 - Çıktıyı hem Android gömülü asset'ine (app/src/main/assets/timetables.json)
-  hem de GitHub Raw üzerinden uygulama içi otomatik güncelleme için
-  (data/timetables.json) yazar.
+  hem de GitHub Raw otomatik güncelleme dosyasına (data/timetables.json) yazar.
 """
 
+from __future__ import annotations
+
 import argparse
+import concurrent.futures
 import datetime
+import gzip
 import hashlib
 import html as html_mod
+import http.client
 import json
 import os
 import re
+import ssl
 import sys
-import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
-import pdfplumber
+from typing import Any
 
-MUNICIPALITY_URL = "https://ulasim.canakkale.bel.tr/rehber/hatlar-otobus-saatleri/"
-MUNICIPALITY_WP_API = "https://ulasim.canakkale.bel.tr/wp-json/wp/v2/rehber?slug=hatlar-otobus-saatleri"
-USER_AGENT = "Mozilla/5.0 (compatible; CanakkaleNext-TimetableUpdater/2.0)"
+BASE_URL = "https://ulasim.canakkale.bel.tr"
+HATLAR_URL = f"{BASE_URL}/hatlar"
+DUYURULAR_URL = f"{BASE_URL}/duyurular"
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CanakkaleNext-TimetableUpdater/3.0"
+)
 
-TIME_RE = re.compile(r"\b(\d{1,2}:\d{2})\b")
+TRT = datetime.timezone(datetime.timedelta(hours=3))
+TIME_RE = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
 
-TR_MONTHS = {
-    "OCAK": "01",
-    "SUBAT": "02",
-    "ŞUBAT": "02",
-    "MART": "03",
-    "NISAN": "04",
-    "NİSAN": "04",
-    "MAYIS": "05",
-    "HAZIRAN": "06",
-    "HAZİRAN": "06",
-    "TEMMUZ": "07",
-    "AGUSTOS": "08",
-    "AĞUSTOS": "08",
-    "EYLUL": "09",
-    "EYLÜL": "09",
-    "EKIM": "10",
-    "EKİM": "10",
-    "KASIM": "11",
-    "ARALIK": "12",
+# Yeni sitedeki slug -> ÇanakkaleNext / Kentkart kanonik hat kodu eşlemesi.
+# Böylece canlı harita, geçmiş sefer dosya eşleştirme ve arama %100 uyumlu kalır.
+# Belediye yeni bir hat eklerse listede olmasa bile kendi koduyla otomatik eklenir.
+SLUG_TO_CANONICAL_CODE: dict[str, str] = {
+    "ogr1": "OGR1",
+    "ogr2": "OGR2",
+    "c1": "Ç1",
+    "c3": "Ç3",
+    "c3-ekspres": "Ç3EKS",
+    "c4-ekspres": "Ç4",
+    "c4": "Ç4",
+    "c5": "Ç5",
+    "c7": "Ç7",
+    "c8": "Ç8",
+    "c9": "Ç9",
+    "c10": "Ç10",
+    "c960": "960",
+    "ct3": "ÇT3",
+    "ct3-ekspres": "ÇT3E",
+    "c11k": "11K",
+    "c11k-ekspres": "11K-E",
+    "c11g": "11G",
+    "c11c": "11Ç",
+    "ct1": "ÇT1",
+    "ct2": "ÇT2",
 }
 
-ROUTE_COLORS = {
+# Uygulama içi yüksek kontrastlı hat renkleri (bilinmeyen yeni hatlarda sitenin rengi kullanılır)
+ROUTE_COLORS: dict[str, str] = {
     "OGR1": "#7D0000",
     "OGR2": "#730000",
     "Ç1": "#1C1781",
@@ -62,7 +84,8 @@ ROUTE_COLORS = {
     "Ç4": "#DF4F37",
     "Ç5": "#156207",
     "Ç7": "#CA8A04",
-    "Ç8": "#EAB308",
+    "Ç8": "#D99B00",
+    "Ç8EKS": "#D99B00",
     "Ç9": "#95380E",
     "Ç10": "#9333EA",
     "960": "#4F46E5",
@@ -76,81 +99,679 @@ ROUTE_COLORS = {
     "ÇT2": "#334155",
 }
 
+# Sitedeki gun kodları -> timetables.json bölüm anahtarı
+GUN_TO_SECTION: dict[str, str] = {
+    "hafta_ici": "weekday",
+    "cuma": "friday",
+    "hafta_sonu": "weekend",
+}
 
-def clean(val):
+SECTION_TITLES: dict[str, str] = {
+    "weekday": "Hafta İçi Sefer Saatleri",
+    "friday": "Cuma Günü Sefer Saatleri",
+    "weekend": "Hafta Sonu Sefer Saatleri",
+}
+
+
+# =============================================================================
+# Metin & Saat Yardımcıları
+# =============================================================================
+
+def clean(val: Any) -> str:
     if val is None:
         return ""
-    s = " ".join(str(val).replace("\r", " ").replace("\n", " ").split())
-    s = re.sub(r"Sayfa\s*\d+", "", s, flags=re.IGNORECASE).strip()
-    s = s.replace("G AZİ", "GAZİ")
-    return " ".join(s.split())
+    s = html_mod.unescape(str(val)).replace("\xa0", " ").replace("\r", " ").replace("\n", " ")
+    return " ".join(s.split()).strip()
 
 
-def norm_tr_upper(text):
-    return (
-        text.replace("i", "İ")
-        .replace("ı", "I")
-        .upper()
-    )
+def norm_tr_upper(text: str) -> str:
+    return (text or "").replace("i", "İ").replace("ı", "I").upper()
 
 
-def norm_time(t):
-    m = TIME_RE.search(t or "")
-    if not m:
+def norm_tr_key(text: str) -> str:
+    tr_map = str.maketrans({
+        "ç": "C", "Ç": "C",
+        "ğ": "G", "Ğ": "G",
+        "ı": "I", "İ": "I", "i": "I",
+        "ö": "O", "Ö": "O",
+        "ş": "S", "Ş": "S",
+        "ü": "U", "Ü": "U",
+    })
+    return re.sub(r"[^A-Z0-9]", "", (text or "").translate(tr_map).upper())
+
+
+def norm_time(raw: Any) -> str:
+    if raw is None:
         return ""
-    hh, mm = m.group(1).split(":")
-    return f"{int(hh):02d}:{mm}"
-
-
-def extract_time_and_note(cell):
-    s = clean(cell)
-    if not s:
-        return "", ""
+    s = clean(raw)
+    if not s or s in ("—", "-", "–", "·"):
+        return ""
     m = TIME_RE.search(s)
     if not m:
-        return "", s
-    t = norm_time(m.group(1))
-    rem = (s[:m.start()] + " " + s[m.end():]).strip(" -•")
-    rem = " ".join(rem.split())
-    rem = re.sub(r"\bçınarlı\b", "Çınarlı", rem, flags=re.IGNORECASE)
-    rem = re.sub(r"\bkalabaklı\b", "Kalabaklı", rem, flags=re.IGNORECASE)
-    rem = re.sub(r"\bBİTİŞ SAATİ\b", "", rem, flags=re.IGNORECASE).strip(" -")
-    rem = re.sub(r"\bBİTİŞ\b", "", rem, flags=re.IGNORECASE).strip(" -")
-    return t, rem
+        return ""
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return ""
+    return f"{hh:02d}:{mm:02d}"
 
 
-def format_dosya_short(raw_dosya):
-    """Sefer satırı sol sütununda yer kaplamayacak kısa dosya etiketi döndürür."""
-    s = clean(raw_dosya)
+def strip_html_tags(raw_html: str) -> str:
+    txt = re.sub(r"<br\s*/?>", " ", raw_html, flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = html_mod.unescape(txt).replace("\xa0", " ")
+    txt = " ".join(txt.split())
+    txt = re.sub(
+        r"\s+([‘’'])\s*(te|ta|de|da|ten|tan|den|dan|ye|ya|e|a|i|ı|u|ü|nin|nın|nun|nün)\b",
+        r"'\2",
+        txt,
+        flags=re.IGNORECASE,
+    )
+    txt = re.sub(r",(?=[A-Za-zÇĞİÖŞÜçğıöşü])", ", ", txt)
+    txt = txt.replace("‘", "'").replace("’", "'")
+    return txt.strip()
+
+
+def clean_column_label(raw: str) -> str:
+    s = clean(raw)
     if not s:
         return ""
-    u = norm_tr_upper(s)
-    if u in ("BLD", "KPZ BLD", "KPZ"):
+    # Küçük harfle başlayan tekil durak adlarını düzelt (örn. "iskele" -> "İskele")
+    if s.lower() == "iskele":
+        return "İskele"
+    s = re.sub(r"\bToki\b", "TOKİ", s)
+    s = re.sub(r"\bM\.A\.E\s+Devlet", "M.A.E. Devlet", s)
+    # Kısa, okunaklı tablo başlığı için gereksiz uzunlukları sadeleştirme (kalkış/varış rolünü koru)
+    return s
+
+
+def shorten_stop_for_tab(stop_label: str) -> str:
+    s = clean(stop_label)
+    for suf in (
+        " Kalkış", " KALKIŞ", " Varış", " VARIŞ", " Hareket", " HAREKET",
+        " Durağı", " DURAĞI", " İstasyonu", " İSTASYONU",
+    ):
+        if s.lower().endswith(suf.lower()):
+            s = s[: -len(suf)].strip()
+    replacements = [
+        ("Hüseyin Elbi Yurdu", "Hüseyin Elbi"),
+        ("Hüseyin Elbi Yurt", "Hüseyin Elbi"),
+        ("Bahriye Üçok Caddesi", "Bahriye Üçok"),
+        ("M.A.E. Devlet Hastanesi", "Devlet Hst."),
+        ("M.A.E Devlet Hastanesi", "Devlet Hst."),
+        ("Devlet Hastanesi", "Devlet Hst."),
+        ("Araştırma Hastanesi", "Araştırma Hst."),
+        ("Eski Hastane", "Eski Hst."),
+        ("Dardanos Yerleşke", "Dardanos"),
+        ("Kepez 144 TOKİ", "144 TOKİ"),
+        ("Park-17 Evleri", "Park 17"),
+        ("Park 17 Evleri", "Park 17"),
+        ("Nusrat Yurdu", "Nusrat Yurdu"),
+    ]
+    for old, new in replacements:
+        if s.lower() == old.lower():
+            return new
+    return s
+
+
+def clean_stop_base(col_name: str) -> str:
+    s = clean(col_name)
+    for suf in (" Kalkış", " KALKIŞ", " Varış", " VARIŞ", " Hareket", " HAREKET"):
+        if s.lower().endswith(suf.lower()):
+            s = s[: -len(suf)].strip()
+    return s
+
+
+# =============================================================================
+# HTTP İstemcisi (Standart Kütüphane, Keep-Alive + Gzip + Yeniden Denemeli)
+# =============================================================================
+
+_THREAD_LOCAL = threading.local()
+_SSL_CTX = ssl.create_default_context()
+
+
+def _get_host_conn(scheme: str, host: str, port: int | None, timeout: int) -> http.client.HTTPConnection:
+    conns: dict[tuple[str, str, int | None], http.client.HTTPConnection] = getattr(_THREAD_LOCAL, "conns", None)
+    if conns is None:
+        conns = {}
+        _THREAD_LOCAL.conns = conns
+    key = (scheme, host, port)
+    conn = conns.get(key)
+    if conn is None:
+        if scheme == "https":
+            conn = http.client.HTTPSConnection(host, port or 443, timeout=timeout, context=_SSL_CTX)
+        else:
+            conn = http.client.HTTPConnection(host, port or 80, timeout=timeout)
+        conns[key] = conn
+    return conn
+
+
+def _drop_host_conn(scheme: str, host: str, port: int | None) -> None:
+    conns = getattr(_THREAD_LOCAL, "conns", None)
+    if not conns:
+        return
+    conn = conns.pop((scheme, host, port), None)
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def fetch_text(url: str, timeout: int = 35, retries: int = 4) -> str:
+    last_err: Exception | None = None
+    cur_url = url
+    for attempt in range(1, retries + 1):
+        parsed = urllib.parse.urlsplit(cur_url)
+        scheme = parsed.scheme or "https"
+        host = parsed.hostname or ""
+        port = parsed.port
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+        try:
+            conn = _get_host_conn(scheme, host, port, timeout)
+            conn.request(
+                "GET",
+                path,
+                headers={
+                    "Host": parsed.netloc,
+                    "User-Agent": USER_AGENT,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.5",
+                    "Accept-Encoding": "gzip",
+                    "Connection": "keep-alive",
+                },
+            )
+            resp = conn.getresponse()
+            raw = resp.read()
+            status = resp.status
+            location = resp.getheader("Location")
+            encoding = (resp.getheader("Content-Encoding") or "").lower()
+            content_type = resp.getheader("Content-Type") or ""
+
+            if status in (301, 302, 303, 307, 308) and location:
+                cur_url = urllib.parse.urljoin(cur_url, location)
+                continue
+            if status != 200:
+                raise RuntimeError(f"HTTP {status}")
+            if "gzip" in encoding:
+                raw = gzip.decompress(raw)
+
+            m_cs = re.search(r"charset=([^\s;]+)", content_type, flags=re.IGNORECASE)
+            charset = m_cs.group(1).strip('"\'') if m_cs else "utf-8"
+            return raw.decode(charset, errors="replace")
+        except http.client.RemoteDisconnected as exc:
+            last_err = exc
+            _drop_host_conn(scheme, host, port)
+            if attempt < retries:
+                time.sleep(0.25)
+        except Exception as exc:
+            last_err = exc
+            _drop_host_conn(scheme, host, port)
+            print(f"İstek deneme {attempt}/{retries} başarısız ({cur_url}): {exc}", flush=True)
+            if attempt < retries:
+                time.sleep(1.2 * attempt)
+    assert last_err is not None
+    raise last_err
+
+
+# =============================================================================
+# Next.js App Router RSC Flight Ayrıştırıcı (self.__next_f.push)
+# =============================================================================
+
+def extract_rsc_stream(page_html: str) -> str:
+    """HTML içindeki tüm self.__next_f.push([1, "..."]) parçalarını güvenle birleştirir."""
+    decoder = json.JSONDecoder()
+    chunks: list[str] = []
+    n = len(page_html)
+
+    for m in re.finditer(r"(?:self|window)\.__next_f\.push\(", page_html):
+        start = m.end()
+        while start < n and page_html[start] in " \t\r\n":
+            start += 1
+        try:
+            arr, _ = decoder.raw_decode(page_html, start)
+            if isinstance(arr, list) and len(arr) >= 2 and arr[0] == 1 and isinstance(arr[1], str):
+                chunks.append(arr[1])
+        except ValueError:
+            continue
+
+    return "".join(chunks)
+
+
+def parse_rsc_records(rsc_stream: str) -> dict[str, Any]:
+    """
+    Next.js Flight satır çerçevesini (<hex_id>:<json> ve <hex_id>:T<hex_byte_len>,<metin>)
+    UTF-8 bayt uzunluklarına sadık kalarak ayrıştırır.
+    """
+    raw = rsc_stream.encode("utf-8")
+    n = len(raw)
+    pos = 0
+    records: dict[str, Any] = {}
+    id_re = re.compile(rb"([0-9a-fA-F]+):")
+    text_hdr_re = re.compile(rb"T([0-9a-fA-F]+),")
+
+    while pos < n:
+        while pos < n and raw[pos : pos + 1] in (b"\n", b"\r"):
+            pos += 1
+        if pos >= n:
+            break
+
+        m = id_re.match(raw, pos)
+        if not m:
+            nl = raw.find(b"\n", pos)
+            if nl < 0:
+                break
+            pos = nl + 1
+            continue
+
+        rec_id = m.group(1).decode("ascii").lower()
+        payload_start = m.end()
+
+        tm = text_hdr_re.match(raw, payload_start)
+        if tm:
+            byte_len = int(tm.group(1), 16)
+            data_start = tm.end()
+            data_end = min(n, data_start + byte_len)
+            records[rec_id] = raw[data_start:data_end].decode("utf-8", errors="replace")
+            pos = data_end
+            continue
+
+        nl = raw.find(b"\n", payload_start)
+        if nl < 0:
+            nl = n
+        payload_bytes = raw[payload_start:nl]
+        pos = nl + 1
+
+        if not payload_bytes:
+            continue
+        first = payload_bytes[:1]
+        if first in (b"{", b"[", b'"', b"-") or first.isdigit() or payload_bytes in (b"true", b"false", b"null"):
+            try:
+                records[rec_id] = json.loads(payload_bytes.decode("utf-8"))
+            except Exception:
+                pass
+
+    return records
+
+
+def resolve_rsc(val: Any, records: dict[str, Any], seen: frozenset[str] = frozenset()) -> Any:
+    """RSC '$1a' / '$@1a' satır referanslarını ve '$undefined' değerlerini özyinelemeli çözer."""
+    if isinstance(val, str):
+        if val in ("$undefined", "$NaN", "$Infinity", "$-Infinity"):
+            return None
+        m = re.fullmatch(r"\$@?([0-9a-fA-F]+)", val)
+        if m:
+            ref_id = m.group(1).lower()
+            if ref_id in records and ref_id not in seen:
+                return resolve_rsc(records[ref_id], records, seen | {ref_id})
+        if val.startswith("$$"):
+            return val[1:]
+        return val
+    if isinstance(val, list):
+        return [resolve_rsc(item, records, seen) for item in val]
+    if isinstance(val, dict):
+        return {k: resolve_rsc(v, records, seen) for k, v in val.items()}
+    return val
+
+
+def _find_matching_dict(obj: Any, predicate, records: dict[str, Any], depth: int = 0) -> dict[str, Any] | None:
+    if depth > 25:
+        return None
+    if isinstance(obj, dict):
+        if predicate(obj, records):
+            return resolve_rsc(obj, records)
+        for v in obj.values():
+            found = _find_matching_dict(v, predicate, records, depth + 1)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for item in obj:
+            found = _find_matching_dict(item, predicate, records, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def _scan_rsc_for_key(rsc_stream: str, key_name: str, records: dict[str, Any]) -> list[dict[str, Any]]:
+    """Satır çerçevesi yakalayamazsa ham RSC metninden '{"<key_name>":...}' nesnelerini kurtarır."""
+    needle = f'"{key_name}":'
+    decoder = json.JSONDecoder()
+    results: list[dict[str, Any]] = []
+    pos = 0
+    while True:
+        idx = rsc_stream.find(needle, pos)
+        if idx < 0:
+            break
+        # '"tipler":[{...}]' gibi öncül iç içe nesneleri aşmak için geriye doğru tüm '{' adaylarını dene
+        search_limit = max(0, idx - 6000)
+        cursor = idx
+        found_end = None
+        while cursor > search_limit:
+            brace = rsc_stream.rfind("{", search_limit, cursor)
+            if brace < 0:
+                break
+            try:
+                obj, end = decoder.raw_decode(rsc_stream, brace)
+                if isinstance(obj, dict) and key_name in obj and end > idx:
+                    results.append(resolve_rsc(obj, records))
+                    found_end = end
+                    break
+            except ValueError:
+                pass
+            cursor = brace
+        pos = max(found_end, idx + len(needle)) if found_end else idx + len(needle)
+    return results
+
+
+def extract_sefer_tablosu_props(page_html: str) -> dict[str, Any] | None:
+    """
+    /hatlar/{slug} sayfasından SeferTablosu bileşeni props'larını döndürür:
+      {"tablolar": [...], "tipler": [...], "renk": "#..."}
+    Sefer tablosu olmayan hatlarda (örn. OGR1/OGR2) None döner.
+    """
+    rsc_stream = extract_rsc_stream(page_html)
+    if not rsc_stream:
+        return None
+    records = parse_rsc_records(rsc_stream)
+
+    def is_timetable_props(d: dict[str, Any], recs: dict[str, Any]) -> bool:
+        if "tablolar" not in d:
+            return False
+        tbls = resolve_rsc(d["tablolar"], recs)
+        if not isinstance(tbls, list):
+            return False
+        if not tbls:
+            return "tipler" in d
+        return isinstance(tbls[0], dict) and "seferler" in tbls[0] and "duraklar" in tbls[0]
+
+    for rec_val in records.values():
+        found = _find_matching_dict(rec_val, is_timetable_props, records)
+        if found is not None:
+            return found
+
+    for candidate in _scan_rsc_for_key(rsc_stream, "tablolar", records):
+        if is_timetable_props(candidate, records):
+            return candidate
+
+    return None
+
+
+def discover_routes_from_hatlar(hatlar_html: str) -> list[dict[str, str]]:
+    """
+    /hatlar sayfasından tüm hatları (slug, kod, ad, renk, summary) sıralı biçimde çıkarır.
+    Hem Next.js RSC (DurakArama.hatlar) hem SSR HTML <a> kartlarını birleştirir.
+    """
+    summary_by_slug: dict[str, str] = {}
+    html_routes: list[dict[str, str]] = []
+    seen_html: set[str] = set()
+
+    for m in re.finditer(
+        r'<a\b[^>]*href=["\']/hatlar/([^/"\'#?]+)["\'][^>]*>(.*?)</a>',
+        hatlar_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        slug = m.group(1).strip()
+        if not slug or slug in seen_html:
+            continue
+        inner = m.group(2)
+        # Nav / alakasız linkleri atla; hat kartında renkli rozet <span> ve <p> başlık bulunur
+        span_m = re.search(
+            r'<span\b[^>]*background-color:\s*(#[0-9a-fA-F]{3,8})[^>]*>(.*?)</span>',
+            inner,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        p_texts = [
+            strip_html_tags(pm.group(1))
+            for pm in re.finditer(r"<p\b[^>]*>(.*?)</p>", inner, flags=re.IGNORECASE | re.DOTALL)
+        ]
+        p_texts = [t for t in p_texts if t]
+        if not span_m and not p_texts:
+            continue
+
+        kod = strip_html_tags(span_m.group(2)) if span_m else slug.upper()
+        renk = span_m.group(1) if span_m else ""
+        ad = p_texts[0] if p_texts else kod
+        summary = p_texts[1] if len(p_texts) >= 2 else ""
+        if summary:
+            summary_by_slug[slug] = summary
+        seen_html.add(slug)
+        html_routes.append({"slug": slug, "kod": kod, "ad": ad, "renk": renk, "summary": summary})
+
+    # RSC içindeki DurakArama.hatlar listesini oku (tam yapısal kaynak)
+    rsc_stream = extract_rsc_stream(hatlar_html)
+    rsc_routes: list[dict[str, str]] = []
+    if rsc_stream:
+        records = parse_rsc_records(rsc_stream)
+
+        def is_hatlar_props(d: dict[str, Any], recs: dict[str, Any]) -> bool:
+            if "hatlar" not in d:
+                return False
+            hl = resolve_rsc(d["hatlar"], recs)
+            return (
+                isinstance(hl, list)
+                and len(hl) >= 5
+                and isinstance(hl[0], dict)
+                and "slug" in hl[0]
+                and "kod" in hl[0]
+            )
+
+        found_props = None
+        for rec_val in records.values():
+            found_props = _find_matching_dict(rec_val, is_hatlar_props, records)
+            if found_props is not None:
+                break
+        if found_props is None:
+            for cand in _scan_rsc_for_key(rsc_stream, "hatlar", records):
+                if is_hatlar_props(cand, records):
+                    found_props = cand
+                    break
+
+        if found_props and isinstance(found_props.get("hatlar"), list):
+            for item in found_props["hatlar"]:
+                if not isinstance(item, dict):
+                    continue
+                slug = clean(item.get("slug"))
+                if not slug:
+                    continue
+                rsc_routes.append({
+                    "slug": slug,
+                    "kod": clean(item.get("kod")),
+                    "ad": clean(item.get("ad")),
+                    "renk": clean(item.get("renk")),
+                    "summary": summary_by_slug.get(slug, ""),
+                })
+
+    # SSR HTML sırası görsel sırayı korur; RSC alanlarıyla zenginleştir, eksik varsa ekle
+    if html_routes:
+        rsc_by_slug = {r["slug"]: r for r in rsc_routes}
+        merged: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for hr in html_routes:
+            rr = rsc_by_slug.get(hr["slug"])
+            merged.append({
+                "slug": hr["slug"],
+                "kod": (rr["kod"] if rr and rr["kod"] else hr["kod"]),
+                "ad": (rr["ad"] if rr and rr["ad"] else hr["ad"]),
+                "renk": (rr["renk"] if rr and rr["renk"] else hr["renk"]),
+                "summary": hr["summary"],
+            })
+            seen.add(hr["slug"])
+        for rr in rsc_routes:
+            if rr["slug"] not in seen:
+                merged.append(rr)
+                seen.add(rr["slug"])
+        return merged
+
+    return rsc_routes
+
+
+# =============================================================================
+# Hat Sayfası SSR Meta Verileri (Hat bilgisi, Gidiş/Dönüş Durak Listesi)
+# =============================================================================
+
+def extract_hat_bilgisi(page_html: str) -> str:
+    """/hatlar/{slug} sayfasındaki 'Hat bilgisi' bölümünün metnini çıkarır."""
+    heading_pat = r"<h[23]\b[^>]*>\s*Hat\s+b[iİıI]lg[iİıI]s[iİıI]\s*</h[23]>"
+    m = re.search(
+        heading_pat + r"(.*?)</section>",
+        page_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if not m:
+        m = re.search(
+            heading_pat + r"(.*?)(?:<h[23]\b|</main>)",
+            page_html,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+    if not m:
         return ""
+    body = m.group(1)
+    paras = [
+        strip_html_tags(pm.group(1))
+        for pm in re.finditer(r"<p\b[^>]*>(.*?)</p>", body, flags=re.IGNORECASE | re.DOTALL)
+    ]
+    paras = [p for p in paras if p]
+    if paras:
+        return " ".join(paras)
+    return strip_html_tags(body)
+
+
+def extract_stop_list_paths(page_html: str) -> list[str]:
+    """
+    /hatlar/{slug} sayfasındaki Gidiş ve Dönüş durak listesi kartlarından
+    tam durak dizilerini ('Durak A - Durak B - ...') çıkarır.
+    """
+    paths: list[str] = []
+    for heading in ("Gidiş", "Dönüş"):
+        pat = (
+            rf"<h[234]\b[^>]*>\s*{heading}\b[^<]*</h[234]>"
+            r"(?:(?!</section>).){0,600}?<(?:ol|ul)\b[^>]*>(.*?)</(?:ol|ul)>"
+        )
+        m = re.search(pat, page_html, flags=re.IGNORECASE | re.DOTALL)
+        if not m:
+            continue
+        items = []
+        for li in re.finditer(r"<li\b[^>]*>(.*?)</li>", m.group(1), flags=re.IGNORECASE | re.DOTALL):
+            raw_li = li.group(1)
+            # Başındaki sıra numarası span'ı varsa ayıkla
+            txt = strip_html_tags(raw_li)
+            txt = re.sub(r"^\d+\s+", "", txt).strip()
+            if txt and (not items or items[-1] != txt):
+                items.append(txt)
+        if len(items) >= 2:
+            paths.append(" - ".join(items))
+    return paths
+
+
+# =============================================================================
+# Dosya No, BLD / KPZ BLD ve Sefer Satırı Dönüşümü
+# =============================================================================
+
+def parse_no_field(raw_no: Any) -> tuple[str, str, str]:
+    """
+    Sitedeki 'no' hücresini (dosya, bld, extra_note) üçlüsüne ayrıştırır.
+
+    Örnekler:
+      '1 BLD'          -> ('1', 'BLD', '')
+      'BLD'            -> ('', 'BLD', '')
+      'KPZ BLD'        -> ('', 'KPZ BLD', '')
+      '2'              -> ('2', '', '')
+      'Ç10 3'          -> ('Ç10-3', '', '')
+      'Ç960 1'         -> ('Ç960-1', '', '')
+      'Ç3E 2'          -> ('Ç3E-2', '', '')
+      'Ç11K 2'/'Ç11K3' -> ('Ç11K-2'/'Ç11K-3', '', '')
+      'Ç11KE 7'/'11KE 7' -> ('11KE-7', '', '')
+      '2 ÇINARLI'      -> ('2', '', 'Çınarlı seferi')
+      '11KE 7 ÇINARLI' -> ('11KE-7', '', 'Çınarlı seferi')
+      '7 Kalabakl'     -> ('7', '', 'Kalabaklı seferi')
+      'İlave'          -> ('İlave', '', '')
+      'İlave 1'        -> ('İlave 1', '', '')
+    """
+    s = clean(raw_no)
+    if not s or s in ("—", "-", "–"):
+        return "", "", ""
+
+    u = norm_tr_upper(s)
+    bld = ""
+    extra_notes: list[str] = []
+
+    if re.search(r"\bKPZ\s*BLD\b", u):
+        bld = "KPZ BLD"
+        s = re.sub(r"\bKPZ\s*BLD\b", "", s, flags=re.IGNORECASE).strip(" -/")
+    elif re.search(r"\bBLD\b", u):
+        bld = "BLD"
+        s = re.sub(r"\bBLD\b", "", s, flags=re.IGNORECASE).strip(" -/")
+
+    # Çınarlı / Kalabaklı köy uzantılarını dosya numarasından ayırıp sefer notuna aktar
+    # (Türkçe İ/ı case-fold farkı için açık karakter sınıfı kullanılır)
+    cinarli_re = re.compile(r"\b[ÇCçc][Iİıi]NARL[Iİıi]\b", flags=re.IGNORECASE)
+    kalabakli_re = re.compile(r"\bKALABAKL[Iİıi]?\b", flags=re.IGNORECASE)
+    if cinarli_re.search(s):
+        extra_notes.append("Çınarlı")
+        s = cinarli_re.sub("", s).strip(" -/")
+    if kalabakli_re.search(s):
+        extra_notes.append("Kalabaklı")
+        s = kalabakli_re.sub("", s).strip(" -/")
+
+    s = " ".join(s.split()).strip()
+    su = norm_tr_upper(s)
+    extra_note = " • ".join(extra_notes)
+
+    if not s:
+        return "", bld, extra_note
+
     if re.fullmatch(r"\d{1,2}", s):
-        return s
-    # Örn: "11-K EKSPRES 7.DOSYA" -> "11KE-7"
-    m = re.match(r"^(?:Ç-?)?11-?K\s*EKSPRES\s*(\d+)\s*\.?\s*(?:DOSYA)?$", u)
+        return s, bld, extra_note
+
+    if su == "İLAVE":
+        return "İlave", bld, extra_note
+    m_ilave = re.fullmatch(r"İLAVE\s*(\d+)", su)
+    if m_ilave:
+        return f"İlave {m_ilave.group(1)}", bld, extra_note
+
+    # Ç11KE 7 / 11KE 7 / 11K-E 7 -> 11KE-7
+    m = re.fullmatch(r"(?:Ç-?)?11-?K\s*-?\s*E(?:KSPRES)?\s*(\d{1,2})\s*\.?\s*(?:DOSYA)?", su)
     if m:
-        return f"11KE-{m.group(1)}"
-    m = re.match(r"^Ç-?3\s*EKSPRES\s*(\d+)\s*\.?\s*(?:DOSYA)?$", u)
+        return f"11KE-{m.group(1)}", bld, extra_note
+
+    # Ç11K 2 / Ç11K3 / 11K 2 -> Ç11K-2
+    m = re.fullmatch(r"(?:Ç-?)?11-?K\s*(\d{1,2})\s*\.?\s*(?:DOSYA)?", su)
     if m:
-        return f"Ç3E-{m.group(1)}"
-    m = re.match(r"^(Ç\d+|ÇT\d+|960)\s*(\d+)\s*\.?\s*(?:DOSYA)?$", u)
+        return f"Ç11K-{m.group(1)}", bld, extra_note
+
+    # Ç3E 1 / Ç3 EKSPRES 1 -> Ç3E-1
+    m = re.fullmatch(r"Ç-?3\s*E(?:KSPRES)?\s*(\d{1,2})\s*\.?\s*(?:DOSYA)?", su)
     if m:
-        return f"{m.group(1)}-{m.group(2)}"
-    if len(s) <= 8:
-        return s
-    return s[:8]
+        return f"Ç3E-{m.group(1)}", bld, extra_note
+
+    # Ç10 3 / Ç960 1 / ÇT3 2 / 960 1 -> Ç10-3 / Ç960-1
+    m = re.fullmatch(r"(ÇT?\d+|960)\s*(\d{1,2})\s*\.?\s*(?:DOSYA)?", su)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}", bld, extra_note
+
+    return (s if len(s) <= 10 else s[:10]), bld, extra_note
 
 
-def format_dosya_note(raw_dosya, bld, text):
-    """Hat Notları için '11 nolu dosya: ...' biçiminde okunabilir not üretir."""
+def describe_11c_source(dosya: str, raw_no: str) -> str:
+    """11Ç 2. sütunu için hem kullanıcıya okunaklı hem DosyaEstimator/collect_trips ile uyumlu metin üretir."""
+    m = re.fullmatch(r"11KE-(\d+)", dosya)
+    if m:
+        return f"Ç-11K Ekspres - {m.group(1)}. dosya"
+    m = re.fullmatch(r"Ç?11K-(\d+)", dosya)
+    if m:
+        return f"Ç-11K Esenler - {m.group(1)}. dosya"
+    return clean(raw_no)
+
+
+def format_dosya_note(dosya: str, bld: str, text: str) -> str:
+    """Hat Notları için '1 nolu dosya (BLD): ...' biçiminde okunabilir not üretir."""
     body = clean(text).strip(" -:")
-    body = re.sub(r"(\d{1,2}:\d{2})\s*-\s*", r"\1 ", body)
-    body = re.sub(r"\s*-\s*", " - ", body)
+    if not body:
+        return ""
+    body = re.sub(r"(\d{1,2}:\d{2})\s*-\s*(?!\d)", r"\1 ", body)
     body = " ".join(body.split())
-    # Başındaki tekrarlı "6. DOSYA" / "1. DOSYA" ifadelerini standardize et
+
     m_lead = re.match(r"^(\d{1,2})\s*\.\s*DOSYA\b[\s:\-]*(.*)$", body, flags=re.IGNORECASE)
     if m_lead:
         num = m_lead.group(1)
@@ -158,1431 +779,414 @@ def format_dosya_note(raw_dosya, bld, text):
         bld_part = f" ({bld})" if bld else ""
         return f"{num} nolu dosya{bld_part}: {rest}" if rest else f"{num} nolu dosya{bld_part}"
 
-    d = clean(raw_dosya)
+    d = clean(dosya)
     du = norm_tr_upper(d)
     bld_part = f" ({bld})" if bld else ""
 
-    if not d or du in ("BLD", "KPZ BLD"):
-        if bld:
-            return f"{bld}: {body}"
-        return body
-
+    if not d:
+        return f"{bld}: {body}" if bld else body
     if re.fullmatch(r"\d{1,2}", d):
         return f"{d} nolu dosya{bld_part}: {body}"
-
-    if du == "İLAVE":
-        prefix = f"{bld} İlave" if bld else "İlave"
+    if du.startswith("İLAVE"):
+        prefix = f"{bld} {d}" if bld else d
         return f"{prefix}: {body}"
-
-    # Örn: "Ç10 1. DOSYA", "Ç4 2. DOSYA" -> "Ç10 1 nolu dosya"
-    m_other = re.match(r"^([A-ZÇĞİÖŞÜ0-9\-]+)\s+(\d{1,2})\s*\.?\s*(?:DOSYA)?$", du)
-    if m_other:
-        return f"{m_other.group(1)} {m_other.group(2)} nolu dosya{bld_part}: {body}"
-
     return f"{d}{bld_part}: {body}"
 
 
-def extract_rows_with_meta(page):
-    """
-    Sayfadaki ilk tablonun her satırını (cells, dosya_raw, bld_flag) olarak çıkarır.
-    BLD / KPZ BLD etiketleri tablonun sol çizgisi dışında kalsa bile satırın Y koordinatı
-    üzerinden %100 doğrulukla yakalanır.
-    """
-    tables = page.find_tables()
-    if not tables:
-        return []
-    tbl = tables[0]
-    raw_rows = tbl.extract()
-    words = page.extract_words()
+def merge_notes(primary: str, extra: str) -> str:
+    p = clean(primary)
+    e = clean(extra)
+    if not p:
+        return e
+    if not e:
+        return p
+    if norm_tr_key(e) in norm_tr_key(p):
+        return p
+    return f"{e} • {p}"
 
-    enriched = []
-    for row_obj, raw_cells in zip(tbl.rows, raw_rows):
-        cells = [clean(c) for c in raw_cells]
-        top, bottom = row_obj.bbox[1], row_obj.bbox[3]
 
-        # İlk saat sütununun (col 2) sol X sınırını bul
-        x_limit = 160.0
-        if len(row_obj.cells) > 2 and row_obj.cells[2] is not None:
-            x_limit = row_obj.cells[2][0]
-        elif len(row_obj.cells) > 1 and row_obj.cells[1] is not None:
-            x_limit = row_obj.cells[1][2]
+def build_direction_from_tablo(
+    tablo: dict[str, Any],
+    code: str,
+    route_notes_out: list[str],
+) -> dict[str, Any] | None:
+    """Tek bir (gun, yon) tablosunu timetables.json direction nesnesine dönüştürür."""
+    raw_duraklar = [clean_column_label(d) for d in (tablo.get("duraklar") or []) if clean(d)]
+    raw_seferler = tablo.get("seferler") or []
+    if not raw_duraklar or not raw_seferler:
+        return None
 
-        left_words = [
-            w["text"]
-            for w in words
-            if (w["top"] + w["bottom"]) / 2.0 >= top - 1.5
-            and (w["top"] + w["bottom"]) / 2.0 <= bottom + 1.5
-            and w["x0"] < x_limit - 1.0
-        ]
-        left_upper = norm_tr_upper(" ".join(left_words))
+    # Özel tek-sütunlu 11Ç (Çınarlı / Kalabaklı) tablosunu 2 sütunlu okunaklı forma çevir
+    if code == "11Ç" and len(raw_duraklar) == 1:
+        col0 = raw_duraklar[0]
+        is_from_village = norm_tr_key(col0).startswith(("CINARLI", "KALABAKLI", "KOY"))
+        has_any_no = any(clean(s.get("no")) for s in raw_seferler if isinstance(s, dict))
 
-        c0_u = norm_tr_upper(cells[0]) if len(cells) > 0 else ""
-        c1_u = norm_tr_upper(cells[1]) if len(cells) > 1 else ""
-
-        if ("KPZ" in left_upper and "BLD" in left_upper) or "KPZ BLD" in c0_u or "KPZ BLD" in c1_u:
-            bld = "KPZ BLD"
-        elif re.search(r"\bBLD\b", left_upper):
-            bld = "BLD"
+        if is_from_village:
+            title = "Çınarlı / Kalabaklı Kalkış → Çanakkale"
+            short_title = "→ Çanakkale"
+            col_time = "Köy Kalkış"
         else:
-            bld = ""
+            title = "Çanakkale Kalkış → Çınarlı / Kalabaklı"
+            short_title = "→ Çınarlı / Kalabaklı"
+            col_time = "Çanakkale Kalkış"
 
-        dosya_raw = cells[1] if len(cells) > 1 else ""
-        enriched.append({
-            "cells": cells,
-            "dosya_raw": dosya_raw,
-            "dosya": format_dosya_short(dosya_raw),
+        col_desc = "Görevi Yapan Hat / Dosya" if has_any_no else "Sefer Bilgisi"
+        trips: list[dict[str, Any]] = []
+
+        for row in raw_seferler:
+            if not isinstance(row, dict):
+                continue
+            saatler = row.get("saatler") or []
+            t0 = norm_time(saatler[0]) if saatler else ""
+            raw_no = clean(row.get("no"))
+            dosya, bld, extra_note = parse_no_field(raw_no)
+            row_note = merge_notes(clean(row.get("not")), extra_note)
+            if not t0:
+                if row_note:
+                    fn = format_dosya_note(dosya, bld, row_note)
+                    if fn and fn not in route_notes_out:
+                        route_notes_out.append(fn)
+                continue
+
+            if not row_note:
+                row_note = "Çınarlı kalkışlı" if is_from_village else "Çınarlı seferi"
+
+            if has_any_no:
+                desc = describe_11c_source(dosya, raw_no) or row_note
+                trips.append({
+                    "dosya": "",
+                    "bld": bld,
+                    "times": [t0, desc],
+                    "note": row_note,
+                })
+            else:
+                trips.append({
+                    "dosya": "",
+                    "bld": bld,
+                    "times": [t0, row_note],
+                    "note": "",
+                })
+
+        if not trips:
+            return None
+        return {
+            "title": title,
+            "shortTitle": short_title,
+            "columns": [col_time, col_desc],
+            "trips": trips,
+        }
+
+    # Standart çok sütunlu hatlar (2..5 durak sütunu)
+    first_stop = raw_duraklar[0]
+    last_stop = raw_duraklar[-1]
+    first_short = shorten_stop_for_tab(first_stop)
+    last_short = shorten_stop_for_tab(last_stop)
+
+    if norm_tr_key(first_short) == norm_tr_key(last_short) and len(raw_duraklar) >= 3:
+        mid_short = shorten_stop_for_tab(raw_duraklar[1])
+        title = f"{first_short} → {mid_short} → {last_short} (Ring)"
+        short_title = "Ring"
+    else:
+        title = f"{first_stop} → {last_stop}"
+        short_title = f"→ {last_short}"
+
+    col_count = len(raw_duraklar)
+    trips = []
+    for row in raw_seferler:
+        if not isinstance(row, dict):
+            continue
+        saatler = row.get("saatler") or []
+        times = [norm_time(saatler[i]) if i < len(saatler) else "" for i in range(col_count)]
+        dosya, bld, extra_note = parse_no_field(row.get("no"))
+        note = merge_notes(clean(row.get("not")), extra_note)
+
+        # Tüm saatleri '—' (boş) olan devam/aktarma satırlarını Hat Notları'na taşı
+        if not any(times):
+            if note:
+                fn = format_dosya_note(dosya, bld, note)
+                if fn and fn not in route_notes_out:
+                    route_notes_out.append(fn)
+            continue
+
+        trips.append({
+            "dosya": dosya,
             "bld": bld,
+            "times": times,
+            "note": note,
         })
-    return enriched
 
+    if not trips:
+        return None
 
-def make_trip(times, dosya="", bld="", note=""):
     return {
-        "dosya": dosya,
-        "bld": bld,
-        "times": times,
-        "note": note,
+        "title": title,
+        "shortTitle": short_title,
+        "columns": raw_duraklar,
+        "trips": trips,
     }
 
 
-def trip_sort_key(trip, allow_early_morning_order=False):
-    for t in trip["times"]:
-        if t and TIME_RE.fullmatch(t):
-            h, m = map(int, t.split(":"))
-            mins = h * 60 + m
-            if not allow_early_morning_order and h < 5:
-                mins += 24 * 60
-            return mins
-    return 99999
+def build_ogr_fallback_route(
+    code: str,
+    site_name: str,
+    color: str,
+    hat_bilgisi: str,
+    stop_paths: list[str],
+) -> dict[str, Any] | None:
+    """
+    OGR1 / OGR2 gibi henüz tabloya geçirilmemiş öğrenci servis hatlarında
+    'Hat bilgisi' metnindeki GİDİŞ / DÖNÜŞ saatlerinden geçerli sefer kartı üretir.
+    Belediye tabloyu eklediğinde bu yedek hiç çalışmaz.
+    """
+    if not hat_bilgisi:
+        return None
+    m_go = re.search(r"G[İIıi]D[İIıi][ŞSşs]\s*[:\-]?\s*(\d{1,2}[:.]\d{2})", hat_bilgisi, flags=re.IGNORECASE)
+    m_ret = re.search(r"D[ÖOöo]N[ÜUüu][ŞSşs]\s*[:\-]?\s*(\d{1,2}[:.]\d{2})", hat_bilgisi, flags=re.IGNORECASE)
+    go_time = norm_time(m_go.group(1)) if m_go else ""
+    ret_time = norm_time(m_ret.group(1)) if m_ret else ""
+    if not go_time and not ret_time:
+        return None
 
+    quoted = re.search(r'"([^"]{15,})"', hat_bilgisi)
+    path_txt = clean(quoted.group(1)) if quoted else ""
+    route_paths = stop_paths or ([path_txt] if path_txt else [])
 
-def find_header_row_idx(rows):
-    for idx, row in enumerate(rows[:6]):
-        joined = norm_tr_upper(" ".join(row["cells"]))
-        if "KALKIŞ" in joined or "VARIŞ" in joined or "HAREKET" in joined:
-            return idx
-    return min(3, max(0, len(rows) - 1))
-
-
-def extract_route_paths(rows, header_idx):
-    paths = []
-    for row in rows[:header_idx]:
-        txt = clean(row["cells"][0]) if row["cells"] else ""
-        u = norm_tr_upper(txt)
-        if not txt or "GÜZ DÖNEMİ" in u or "BAHAR DÖNEMİ" in u or "YAZ DÖNEMİ" in u or "HAFTA" in u:
-            continue
-        if "-" in txt and len(txt) > 15:
-            paths.append(txt)
-    return paths
-
-
-def parse_standard_two_way(
-    rows,
-    start_row,
-    left_cols,
-    right_cols,
-    left_idxs,
-    right_idxs,
-    code,
-    name,
-    summary,
-    route_paths,
-    left_title,
-    left_short,
-    right_title,
-    right_short,
-    extra_notes=None,
-    row_handler=None,
-    sort_trips=True,
-    preserve_night_order=False,
-):
-    left_trips = []
-    right_trips = []
-    notes = list(extra_notes or [])
-
-    for row in rows[start_row:]:
-        cells = row["cells"]
-        dosya_raw = row["dosya_raw"]
-        dosya = row["dosya"]
-        bld = row["bld"]
-
-        if not any(cells):
-            continue
-
-        if row_handler:
-            handled = row_handler(row, left_trips, right_trips, notes)
-            if handled:
-                continue
-
-        non_empty = [c for c in cells if c]
-        if any(
-            "DOSYA" in norm_tr_upper(c)
-            and any(k in norm_tr_upper(c) for k in ("DEVAM", "ÇT3", "Ç11G", "Ç960", "Ç8", "Ç1", "Ç3"))
-            for c in non_empty
-        ):
-            note_texts = [
-                c for c in non_empty
-                if "DOSYA" in norm_tr_upper(c) or "DEVAM" in norm_tr_upper(c)
-            ]
-            for nt in note_texts:
-                formatted = format_dosya_note(dosya_raw, bld, nt)
-                if formatted not in notes:
-                    notes.append(formatted)
-            has_left_time = any(
-                norm_time(cells[i])
-                for i in left_idxs
-                if i < len(cells) and "DOSYA" not in norm_tr_upper(cells[i]) and "DEVAM" not in norm_tr_upper(cells[i])
-            )
-            has_right_time = any(
-                norm_time(cells[i])
-                for i in right_idxs
-                if i < len(cells) and "DOSYA" not in norm_tr_upper(cells[i]) and "DEVAM" not in norm_tr_upper(cells[i])
-            )
-            if not has_left_time and not has_right_time:
-                continue
-
-        # Sol yön
-        l_times = []
-        l_notes = []
-        for idx in left_idxs:
-            val = cells[idx] if idx < len(cells) else ""
-            vu = norm_tr_upper(val)
-            if "DEVAM" in vu or "DOSYA" in vu:
-                l_times.append("")
-                continue
-            t, n = extract_time_and_note(val)
-            l_times.append(t)
-            if n:
-                l_notes.append(n)
-        if any(l_times):
-            left_trips.append(make_trip(l_times, dosya, bld, " • ".join(dict.fromkeys(l_notes))))
-
-        # Sağ yön
-        r_times = []
-        r_notes = []
-        for idx in right_idxs:
-            val = cells[idx] if idx < len(cells) else ""
-            vu = norm_tr_upper(val)
-            if "DEVAM" in vu or "DOSYA" in vu:
-                r_times.append("")
-                continue
-            t, n = extract_time_and_note(val)
-            r_times.append(t)
-            if n:
-                r_notes.append(n)
-        if any(r_times):
-            right_trips.append(make_trip(r_times, dosya, bld, " • ".join(dict.fromkeys(r_notes))))
-
-    if sort_trips:
-        left_trips.sort(key=lambda x: trip_sort_key(x, allow_early_morning_order=preserve_night_order))
-        right_trips.sort(key=lambda x: trip_sort_key(x, allow_early_morning_order=preserve_night_order))
-
-    directions = []
-    if left_trips:
-        directions.append({
-            "title": left_title,
-            "shortTitle": left_short,
-            "columns": left_cols,
-            "trips": left_trips,
-        })
-    if right_trips:
-        directions.append({
-            "title": right_title,
-            "shortTitle": right_short,
-            "columns": right_cols,
-            "trips": right_trips,
-        })
+    trips = []
+    if go_time:
+        desc = (
+            "Kepez → Esenler → Tacettin Aslan Lisesi"
+            if code == "OGR1"
+            else "Kepez → Piri Reis Cad. → Tacettin Aslan Lisesi"
+        )
+        trips.append({"dosya": "", "bld": "BLD", "times": [go_time, desc], "note": "Sabah Okul Gidişi"})
+    if ret_time:
+        desc = (
+            "Tacettin Aslan Lisesi → Esenler → Kepez"
+            if code == "OGR1"
+            else "Tacettin Aslan Lisesi → Stadyum → Kepez"
+        )
+        trips.append({"dosya": "", "bld": "BLD", "times": [ret_time, desc], "note": "Akşam Okul Çıkışı"})
 
     return {
         "code": code,
-        "name": name,
-        "color": ROUTE_COLORS.get(code, "#2563EB"),
-        "routeSummary": summary,
+        "name": f"BLD-{code} ÖĞRENCİ SERVİSİ",
+        "color": color,
+        "routeSummary": site_name or "Kepez TOKİ ↔ Tacettin Aslan Lisesi",
         "routePaths": route_paths,
-        "notes": list(dict.fromkeys(notes)),
-        "directions": directions,
+        "notes": ["Sadece eğitim-öğretim dönemi hafta içi günlerde çalışır."],
+        "directions": [
+            {
+                "title": "Okul Gidiş & Dönüş Seferleri",
+                "shortTitle": "Öğrenci Seferleri",
+                "columns": ["Kalkış", "Güzergâh"],
+                "trips": trips,
+            }
+        ],
     }
 
 
-def detect_page_route_key(rows, prev_key=None):
-    """Sayfadaki tablonun hangi hatta ait olduğunu başlık hücresinden dinamik tespit eder."""
-    if not rows or len(rows[0]["cells"]) < 3:
-        return None
-
-    h_idx = find_header_row_idx(rows)
-    # 11K-E devam sayfası (örn. Cuma Kepez Ekspres 3. sayfa: 8 sütunlu akşam tablosu)
-    if h_idx < len(rows):
-        hdr_joined = norm_tr_upper(" ".join(rows[h_idx]["cells"]))
-        if prev_key == "11K-E" and "GAZİ OKULU" in hdr_joined and ("144 TOKİ" in hdr_joined or "KEPEZ EXP" in hdr_joined or "KEPEZ MEYDAN" in hdr_joined):
-            return "11K-E"
-
-    # Öncelikle gerçek başlık satırındaki (KALKIŞ/VARIŞ) 0. hücreye, sonra kısa başlıklara bak
-    candidate_indices = [h_idx] + [i for i in range(min(5, len(rows))) if i != h_idx]
-    for idx in candidate_indices:
-        if idx >= len(rows):
-            continue
-        c0 = norm_tr_upper(rows[idx]["cells"][0]) if rows[idx]["cells"] else ""
-        if not c0:
-            continue
-        # Uzun güzergâh satırlarını (3+ tire içeren) atla
-        if c0.count("-") >= 3 and "ÖĞRENCİ" not in c0:
-            continue
-        if "ÖĞRENCİ" in c0 and "SEFER" in c0:
-            return "OGR"
-        if "Ç-1 ESENLER" in c0 or c0 == "Ç1 ESENLER":
-            return "Ç1"
-        if "Ç-3 EKSPRES" in c0 or "Ç3 EKSPRES" in c0:
-            return "Ç3EKS"
-        if "Ç-3 ESENLER" in c0 or c0 == "Ç3 ESENLER":
-            return "Ç3"
-        if "Ç-4" in c0 or c0.startswith("Ç4 "):
-            return "Ç4"
-        if "Ç-5" in c0 or c0.startswith("Ç5 "):
-            return "Ç5"
-        if "Ç-7" in c0 or c0.startswith("Ç7 "):
-            return "Ç7"
-        if "Ç-8" in c0 or c0.startswith("Ç8 "):
-            return "Ç8"
-        if "Ç-9 OTOGAR" in c0 or c0 == "Ç9 OTOGAR":
-            return "Ç9"
-        if "Ç-10" in c0 or c0.startswith("Ç10 "):
-            return "Ç10"
-        if "960" in c0 and "TOKİ" in c0:
-            return "960"
-        if "ÇT-3 EKSPRES" in c0 or "ÇT3 EKSPRES" in c0:
-            return "ÇT3E"
-        if "ÇT-3 ESENLER" in c0 or "ÇT3 ESENLER" in c0:
-            return "ÇT3"
-        if ("11K" in c0 or "11-K" in c0) and "EKSPRES" in c0:
-            return "11K-E"
-        if "11K" in c0 or "11-K" in c0:
-            return "11K"
-        if "11G" in c0 or "11-G" in c0:
-            return "11G"
-        if "11Ç" in c0 or "11-Ç" in c0 or "ÇINARLI" in c0:
-            return "11Ç"
-        if "ÇT-1" in c0 or "ÇT1" in c0:
-            return "ÇT1"
-        if "ÇT-2" in c0 or "ÇT2" in c0:
-            return "ÇT2"
-    return None
-
-
-def parse_period_label(pdf, source_url):
-    """PDF başlık satırından ve dosya adından dönem/tarih etiketini otomatik üretir."""
-    season = "Güz Dönemi"
-    year = str(datetime.date.today().year)
-    for page in pdf.pages[:4]:
-        txt = norm_tr_upper(page.extract_text() or "")
-        if "BAHAR DÖNEMİ" in txt:
-            season = "Bahar Dönemi"
-        elif "YAZ DÖNEMİ" in txt:
-            season = "Yaz Dönemi"
-        elif "GÜZ DÖNEMİ" in txt:
-            season = "Güz Dönemi"
-        m_y = re.search(r"\b(20\d{2})\b", txt)
-        if m_y:
-            year = m_y.group(1)
-            break
-
-    filename = urllib.parse.unquote(os.path.basename(urllib.parse.urlparse(source_url).path))
-    fname_u = norm_tr_upper(filename)
-    m_date = re.search(r"(\d{1,2})[\-_.\s]+([A-ZÇĞİÖŞÜ]+)", fname_u)
-    if m_date:
-        day = int(m_date.group(1))
-        mon_word = m_date.group(2)
-        mon = TR_MONTHS.get(mon_word)
-        if mon:
-            return f"{season} • {day:02d}.{mon}.{year}"
-    return f"{season} • {year}"
-
-
-def extract_page_header_paths(page):
-    """Tablo üstünde düz metin olarak yer alan güzergâh satırlarını çıkarır (örn. Ç4 Cuma)."""
-    txt = page.extract_text() or ""
-    lines = [clean(ln) for ln in txt.splitlines() if clean(ln)]
-    buf = []
-    for ln in lines[:8]:
-        u = norm_tr_upper(ln)
-        if "KALKIŞ" in u or "VARIŞ" in u or "Ç-4 ESENLER" in u:
-            break
-        if "GÜZ DÖNEMİ" in u or "BAHAR DÖNEMİ" in u or "YAZ DÖNEMİ" in u or "HAFTA" in u:
-            continue
-        if "-" in ln and len(ln) > 15:
-            buf.append(ln)
-    if not buf:
-        return []
-    merged = " ".join(buf)
-    merged = re.sub(r"\s*-\s*", " - ", merged)
-    return [" ".join(merged.split())]
-
-
-def parse_pdf(pdf_path, is_weekday, source_url, is_friday=False):
-    routes = []
-
-    with pdfplumber.open(pdf_path) as pdf:
-        period = parse_period_label(pdf, source_url)
-
-        # Önce tüm sayfaları route_key bazında grupla (11K-E gibi 2 sayfaya taşan tablolar otomatik birleşir)
-        page_entries = []
-        for page in pdf.pages:
-            rows = extract_rows_with_meta(page)
-            if not rows:
-                continue
-            prev_key = page_entries[-1][0] if page_entries else None
-            key = detect_page_route_key(rows, prev_key=prev_key)
-            if not key:
-                continue
-            if page_entries and page_entries[-1][0] == key:
-                # Devam sayfası (başlık satırını atla, sütun sayısı 1 eksikse sola hizala)
-                cont_h_idx = find_header_row_idx(rows)
-                cont_hdr_u = norm_tr_upper(" ".join(rows[cont_h_idx]["cells"]))
-                prev_cols = len(page_entries[-1][1][find_header_row_idx(page_entries[-1][1])]["cells"])
-                cont_cols = len(rows[cont_h_idx]["cells"])
-                cont_rows = rows[cont_h_idx + 1:]
-
-                if key == "11K-E" and cont_cols == prev_cols - 1:
-                    # Cuma 11K-E sayfa 3: 8 sütun (col 0 = dosya, col 1..7 = saatler) -> 9 sütuna hizala
-                    if "144 TOKİ" in cont_hdr_u or "KEPEZ TOKİ" in cont_hdr_u:
-                        page_entries[-1][1].append({
-                            "cells": ["", "", "KEPEZ TOKİ"] + [""] * (prev_cols - 3),
-                            "dosya_raw": "",
-                            "dosya": "",
-                            "bld": "",
-                        })
-                    aligned = []
-                    for r in cont_rows:
-                        c0 = r["cells"][0] if r["cells"] else ""
-                        # Tam genişlikli dipnot satırlarını koru
-                        if len(c0) > 20 and not any(r["cells"][1:]):
-                            aligned.append({
-                                "cells": [c0] + [""] * (prev_cols - 1),
-                                "dosya_raw": "",
-                                "dosya": "",
-                                "bld": "",
-                            })
-                        else:
-                            new_cells = [""] + r["cells"]
-                            aligned.append({
-                                "cells": new_cells,
-                                "dosya_raw": c0,
-                                "dosya": format_dosya_short(c0),
-                                "bld": r["bld"],
-                            })
-                    page_entries[-1][1].extend(aligned)
-                else:
-                    page_entries[-1][1].extend(cont_rows)
-            else:
-                page_entries.append((key, rows, extract_page_header_paths(page)))
-
-        for key, rows, page_paths in page_entries:
-            h_idx = find_header_row_idx(rows)
-            start = h_idx + 1
-            paths = extract_route_paths(rows, h_idx) or page_paths
-
-            if key == "OGR":
-                routes.append({
-                    "code": "OGR1",
-                    "name": "BLD-OGR1 ÖĞRENCİ SERVİSİ",
-                    "color": ROUTE_COLORS["OGR1"],
-                    "routeSummary": "Kepez TOKİ ↔ Esenler ↔ Tacettin Aslan Lisesi",
-                    "routePaths": [
-                        "KEPEZ TOKİ - ATATÜRK CADDESİ - EĞİTİM FAKÜLTESİ - ESENLER - SSK - ESENLER - EĞİTİM FAKÜLTESİ - ESKİ HASTANE - ATATÜRK CADDESİ - KEPEZ TOKİ"
-                    ],
-                    "notes": ["Sadece eğitim-öğretim dönemi hafta içi günlerde çalışır."],
-                    "directions": [{
-                        "title": "Okul Gidiş & Dönüş Seferleri",
-                        "shortTitle": "Öğrenci Seferleri",
-                        "columns": ["Kalkış", "Güzergâh"],
-                        "trips": [
-                            make_trip(["07:30", "Kepez → Esenler → Tacettin Aslan & İbn-i Sina Lisesi"], "", "BLD", "Sabah Okul Gidişi"),
-                            make_trip(["17:10", "Tacettin Aslan Lisesi → SSK → Kepez"], "", "BLD", "Akşam Okul Çıkışı"),
-                        ],
-                    }],
-                })
-                routes.append({
-                    "code": "OGR2",
-                    "name": "BLD-OGR2 ÖĞRENCİ SERVİSİ",
-                    "color": ROUTE_COLORS["OGR2"],
-                    "routeSummary": "Devlet Hst. / Kepez ↔ Tacettin Aslan Lisesi",
-                    "routePaths": [
-                        "KEPEZ TOKİ - ATATÜRK CADDESİ - PİRİ REİS CADDESİ - ATİKHİSAR CADDESİ - ORGANİZE SANAYİ - TACETTİN ASLAN OKULU - STADYUM - ATATÜRK CADDESİ - KEPEZ TOKİ"
-                    ],
-                    "notes": ["Sadece eğitim-öğretim dönemi hafta içi günlerde çalışır."],
-                    "directions": [{
-                        "title": "Okul Gidiş & Dönüş Seferleri",
-                        "shortTitle": "Öğrenci Seferleri",
-                        "columns": ["Kalkış", "Güzergâh"],
-                        "trips": [
-                            make_trip(["07:35", "Devlet Hastanesi → Rauf Denktaş Cad. → Kepez → Okullar"], "", "BLD", "Sabah Okul Gidişi"),
-                            make_trip(["17:10", "Tacettin Aslan & İbn-i Sina Sağlık Meslek Lisesi → Kepez"], "", "BLD", "Akşam Okul Çıkışı"),
-                        ],
-                    }],
-                })
-
-            elif key == "Ç1":
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "İskele", "Gazi Meclisi Varış"],
-                    ["Gazi Meclisi Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                    [2, 3, 4, 5], [6, 7, 8],
-                    "Ç1", "Ç-1 ESENLER", "Terzioğlu Kampüs ↔ Esenler (Gazi Meclisi)",
-                    paths,
-                    "Hüseyin Elbi Kalkış → Gazi Meclisi Varış", "→ Gazi Meclisi",
-                    "Gazi Meclisi Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                ))
-
-            elif key == "Ç3":
-                def c3_handler(row, lt, rt, notes):
-                    cells = row["cells"]
-                    if not cells[2] and norm_time(cells[3]) and "Ç10" in norm_tr_upper(row["dosya_raw"]):
-                        lt.append(make_trip(
-                            ["", norm_time(cells[3]), norm_time(cells[4]), norm_time(cells[5])],
-                            row["dosya"], row["bld"], "Araştırma Hst. kalkışlı"
-                        ))
-                        if norm_time(cells[6]):
-                            rt.append(make_trip(
-                                [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8])],
-                                row["dosya"], row["bld"], ""
-                            ))
-                        return True
-                    return False
-
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "İskele", "SSK Varış"],
-                    ["SSK Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                    [2, 3, 4, 5], [6, 7, 8],
-                    "Ç3", "Ç-3 ESENLER", "Terzioğlu Kampüs ↔ Esenler (Eski SSK)",
-                    paths,
-                    "Hüseyin Elbi Kalkış → Eski SSK Varış", "→ Eski SSK",
-                    "Eski SSK Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                    row_handler=c3_handler,
-                ))
-
-            elif key == "Ç3EKS":
-                def c3e_handler(row, lt, rt, notes):
-                    cells = row["cells"]
-                    if "960 TOKİ" in norm_tr_upper(cells[2]):
-                        notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
-                        return True
-                    return False
-
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "Eski Hst. Varış"],
-                    ["Eski Hst. Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                    [2, 3, 4], [5, 6, 7],
-                    "Ç3EKS", "Ç-3 EKSPRES", "Terzioğlu Kampüs ↔ Eski Hastane",
-                    paths,
-                    "Hüseyin Elbi Kalkış → Eski Hastane Varış", "→ Eski Hastane",
-                    "Eski Hastane Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                    row_handler=c3e_handler,
-                ))
-
-            elif key == "Ç4":
-                num_cols = len(rows[h_idx]["cells"])
-                c4_ev = {"flag": False}
-
-                if num_cols >= 10:
-                    # Hafta İçi (10 sütun)
-                    def c4_wd_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        c2u = norm_tr_upper(cells[2])
-                        if "HÜSEYİN ELBİ" in c2u and "KALKIŞ" in c2u:
-                            c4_ev["flag"] = True
-                            return True
-                        if "JANDARMA" in c2u or "ÇATALTEPE" in c2u:
-                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
-                            return True
-                        if "KEPEZ MEYDAN" in c2u:
-                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
-                            if norm_time(cells[6]):
-                                rt.append(make_trip(
-                                    [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8]), norm_time(cells[9])],
-                                    row["dosya"], row["bld"], ""
-                                ))
-                            return True
-                        if c4_ev["flag"]:
-                            l_t0 = norm_time(cells[2])
-                            l_t1 = norm_time(cells[3])
-                            l_t2 = norm_time(cells[4])
-                            l_t3, l_n3 = extract_time_and_note(cells[5])
-                            if l_t0:
-                                note = "Bahriye Üçok Cad. varışlı" if "BAHRİYE" in norm_tr_upper(l_n3) else "Eski Hastane varışlı"
-                                lt.append(make_trip([l_t0, l_t1, l_t2, l_t3], row["dosya"], row["bld"], note))
-                            r_t0 = norm_time(cells[6])
-                            r_t1 = norm_time(cells[7])
-                            r_t3 = norm_time(cells[9])
-                            if r_t0:
-                                rt.append(make_trip(["", r_t0, r_t1, r_t3], row["dosya"], row["bld"], "Eski Hastane kalkışlı"))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "İskele", "B.Üçok / E.Hst. Varış"],
-                        ["B.Üçok Kalkış", "Eski Hst.", "İskele", "Hüseyin Elbi Varış"],
-                        [2, 3, 4, 5], [6, 7, 8, 9],
-                        "Ç4", "Ç-4 ESENLER", "Terzioğlu Kampüs ↔ Bahriye Üçok / Eski Hastane",
-                        paths,
-                        "Hüseyin Elbi Kalkış → B.Üçok / E.Hst. Varış", "→ B.Üçok / E.Hst.",
-                        "B.Üçok / E.Hst. Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                        extra_notes=["18:20 itibarıyla seferler Eski Hastane kalkış/varışlıdır (işaretliler Bahriye Üçok'a devam eder)."],
-                        row_handler=c4_wd_handler,
-                    ))
-                elif is_friday:
-                    # Cuma günü Ç4 (9 sütun: 2..5 = Hüseyin Elbi -> B.Üçok/E.Hst., 6..8 = Dönüş)
-                    def c4_fri_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        c2u = norm_tr_upper(cells[2])
-                        if "HÜSEYİN ELBİ" in c2u and "KALKIŞ" in c2u:
-                            c4_ev["flag"] = True
-                            return True
-                        if "JANDARMA" in c2u or "ÇATALTEPE" in c2u or "GAZİ OKULU" in c2u:
-                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
-                            return True
-                        if "KEPEZ MEYDAN" in c2u:
-                            arr_hint = f" (B.Üçok varış {norm_time(cells[5])})" if len(cells) > 5 and norm_time(cells[5]) else ""
-                            notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2] + arr_hint))
-                            if len(cells) > 6 and norm_time(cells[6]):
-                                rt.append(make_trip(
-                                    [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8])],
-                                    row["dosya"], row["bld"], ""
-                                ))
-                            return True
-                        if c4_ev["flag"]:
-                            l_t0 = norm_time(cells[2])
-                            l_t1 = norm_time(cells[3])
-                            l_t2 = norm_time(cells[4])
-                            l_t3, l_n3 = extract_time_and_note(cells[5])
-                            is_bahriye = "BAHRİYE" in norm_tr_upper(l_n3) or "BAHRİYE" in norm_tr_upper(cells[5])
-                            if l_t0:
-                                note_l = "Bahriye Üçok Cad. varışlı" if is_bahriye else "Eski Hastane varışlı"
-                                lt.append(make_trip([l_t0, l_t1, l_t2, l_t3], row["dosya"], row["bld"], note_l))
-                            r_t0 = norm_time(cells[6])
-                            if r_t0:
-                                note_r = "Bahriye Üçok Cad." if is_bahriye else "Eski Hastane kalkışlı"
-                                rt.append(make_trip(
-                                    [r_t0, norm_time(cells[7]), norm_time(cells[8])],
-                                    row["dosya"], row["bld"], note_r
-                                ))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "İskele", "B.Üçok / E.Hst. Varış"],
-                        ["B.Üçok / E.Hst. Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                        [2, 3, 4, 5], [6, 7, 8],
-                        "Ç4", "Ç-4 ESENLER", "Terzioğlu Kampüs ↔ Bahriye Üçok / Eski Hastane",
-                        paths,
-                        "Hüseyin Elbi Kalkış → B.Üçok / E.Hst. Varış", "→ B.Üçok / E.Hst.",
-                        "B.Üçok / E.Hst. Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                        extra_notes=["18:20 itibarıyla seferler Eski Hastane kalkış/varışlıdır (işaretliler Bahriye Üçok'a devam eder)."],
-                        row_handler=c4_fri_handler,
-                    ))
-                else:
-                    # Hafta Sonu (9 sütun)
-                    def c4_we_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        c2u = norm_tr_upper(cells[2])
-                        if "HÜSEYİN ELBİ" in c2u and "KALKIŞ" in c2u:
-                            c4_ev["flag"] = True
-                            return True
-                        if c4_ev["flag"]:
-                            is_bahriye = "BAHRİYE" in norm_tr_upper(cells[5])
-                            note_l = "Bahriye Üçok Cad. uzatmalı" if is_bahriye else "Eski Hastane varışlı"
-                            note_r = "Bahriye Üçok Cad." if is_bahriye else "Eski Hastane kalkışlı"
-                            if norm_time(cells[2]):
-                                lt.append(make_trip(
-                                    [norm_time(cells[2]), norm_time(cells[3]), norm_time(cells[4]), ""],
-                                    row["dosya"], row["bld"], note_l
-                                ))
-                            if norm_time(cells[6]):
-                                rt.append(make_trip(
-                                    [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8])],
-                                    row["dosya"], row["bld"], note_r
-                                ))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "Eski Hst.", "B.Üçok Varış"],
-                        ["B.Üçok / E.Hst. Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                        [2, 3, 4, 5], [6, 7, 8],
-                        "Ç4", "Ç-4 EKSPRES / ESENLER", "Terzioğlu Kampüs ↔ Bahriye Üçok / Eski Hastane",
-                        paths,
-                        "Hüseyin Elbi Kalkış → B.Üçok / E.Hst. Varış", "→ B.Üçok / E.Hst.",
-                        "B.Üçok / E.Hst. Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                        extra_notes=["18:10 itibarıyla seferler Eski Hastane kalkış/varışlıdır (işaretli seferler Bahriye Üçok'a gider)."],
-                        row_handler=c4_we_handler,
-                    ))
-
-            elif key == "Ç5":
-                c5_trips = []
-                c5_notes = []
-                afternoon = False
-                for row in rows[start:]:
-                    cells = row["cells"]
-                    c1u = norm_tr_upper(cells[1])
-                    if "KARACAÖREN" in c1u:
-                        c5_notes.append(format_dosya_note("", row["bld"] or "BLD", cells[1]))
-                        continue
-                    if "15:30" in c1u and "NUSRAT" in c1u:
-                        afternoon = True
-                        continue
-                    t0 = norm_time(cells[2]) if len(cells) > 2 else ""
-                    if t0:
-                        c5_trips.append(make_trip(
-                            [t0, norm_time(cells[3]), norm_time(cells[4])],
-                            row["dosya"] or "1",
-                            row["bld"] or "BLD",
-                            "Cezaevi-Belediye-Esenler ringi" if afternoon else "Sabah ringi",
-                        ))
-                routes.append({
-                    "code": "Ç5",
-                    "name": "Ç-5 NUSRAT YURDU",
-                    "color": ROUTE_COLORS["Ç5"],
-                    "routeSummary": "Nusrat Yurdu ↔ Eğitim Fakültesi (Ring)",
-                    "routePaths": [
-                        "NUSRAT YURDU - AHMET PİRİŞTİNA CAD. - GAZİ MECLİSİ - ESENLER - EĞİTİM FAKÜLTESİ - PİRİ REİS - TUĞSAVUL - ATİKHİSAR - NUSRAT YURDU",
-                        "15:30 İTİBARİYLE: NUSRAT YURDU - CEZAEVİ - TUĞSAVUL - CUMA PAZARI - BELEDİYE - EĞİTİM FAKÜLTESİ - ESENLER - GAZİ MECLİSİ - NUSRAT YURDU"
-                    ],
-                    "notes": c5_notes or ["BLD: 07:00 Karacaören Caddesi - Nusrat Yurdu ek hareketi vardır."],
-                    "directions": [{
-                        "title": "Nusrat Yurdu Kalkış → Nusrat Yurdu Varış (Ring)",
-                        "shortTitle": "Nusrat Yurdu (Ring)",
-                        "columns": ["Nusrat Yurdu Kalkış", "Eğitim Fak.", "Nusrat Yurdu Varış"],
-                        "trips": c5_trips,
-                    }],
-                })
-
-            elif key == "Ç7":
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Park 17 Kalkış", "M.A.E. Hst.", "Eski Hst.", "Gazi Meclisi Varış"],
-                    ["Gazi Meclisi Kalkış", "Eski Hst.", "Park 17 Varış"],
-                    [2, 3, 4, 5], [6, 7, 8],
-                    "Ç7", "Ç-7 ESENLER", "Park 17 Evleri ↔ Esenler (Gazi Meclisi)",
-                    paths,
-                    "Park 17 Kalkış → Gazi Meclisi Varış", "→ Gazi Meclisi",
-                    "Gazi Meclisi Kalkış → Park 17 Varış", "→ Park 17",
-                ))
-
-            elif key == "Ç8":
-                def c8_handler(row, lt, rt, notes):
-                    cells = row["cells"]
-                    if not cells[2] and norm_time(cells[3]) and "DOSYA" not in norm_tr_upper(row["dosya_raw"]):
-                        lt.append(make_trip(
-                            ["", norm_time(cells[3]), norm_time(cells[4])],
-                            row["dosya"], row["bld"], "Araştırma Hst. kalkışlı"
-                        ))
-                        if norm_time(cells[5]):
-                            rt.append(make_trip(
-                                [norm_time(cells[5]), norm_time(cells[6]), norm_time(cells[7])],
-                                row["dosya"], row["bld"], ""
-                            ))
-                        return True
-                    return False
-
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Hüseyin Elbi Kalkış", "Araştırma Hst.", "Nusrat Yurdu Varış"],
-                    ["Nusrat Yurdu Kalkış", "İskele", "Hüseyin Elbi Varış"],
-                    [2, 3, 4], [5, 6, 7],
-                    "Ç8", "Ç-8 NUSRAT YURDU", "Terzioğlu Kampüs ↔ Araştırma Hst. ↔ Nusrat Yurdu",
-                    paths,
-                    "Hüseyin Elbi Kalkış → Nusrat Yurdu Varış", "→ Nusrat Yurdu",
-                    "Nusrat Yurdu Kalkış → Hüseyin Elbi Varış", "→ Hüseyin Elbi",
-                    row_handler=c8_handler,
-                ))
-
-            elif key == "Ç9":
-                c9_l, c9_r = [], []
-                for row in rows[start:]:
-                    cells = row["cells"]
-                    t_oto = norm_time(cells[2]) if len(cells) > 2 else ""
-                    t_osb = norm_time(cells[3]) if len(cells) > 3 else ""
-                    t_eh = norm_time(cells[4]) if len(cells) > 4 else ""
-                    t_var = norm_time(cells[5]) if len(cells) > 5 else ""
-                    if t_oto:
-                        note = "Organize Sanayi uğramalı" if t_osb else ("Gece seferi" if int(t_oto[:2]) < 7 else "")
-                        c9_l.append(make_trip([t_oto, t_osb or "—", t_eh or "—"], row["dosya"], row["bld"], note))
-                    if t_eh:
-                        note = "Gece seferi" if int(t_eh[:2]) < 7 else ""
-                        c9_r.append(make_trip([t_eh, t_var or "—"], row["dosya"], row["bld"], note))
-                routes.append({
-                    "code": "Ç9",
-                    "name": "Ç-9 OTOGAR",
-                    "color": ROUTE_COLORS["Ç9"],
-                    "routeSummary": "Otogar ↔ Eski Hastane / Belediye (Gece Seferli)",
-                    "routePaths": paths,
-                    "notes": ["00:00 – 06:30 arası gece seferleri düzenlenmektedir. İşaretli seferler Organize Sanayi'ye uğrar."],
-                    "directions": [
-                        {
-                            "title": "Otogar Kalkış → Eski Hastane Varış",
-                            "shortTitle": "→ Eski Hastane",
-                            "columns": ["Otogar Kalkış", "Org. Sanayi", "Eski Hst. Varış"],
-                            "trips": c9_l,
-                        },
-                        {
-                            "title": "Eski Hastane Kalkış → Otogar Varış",
-                            "shortTitle": "→ Otogar",
-                            "columns": ["Eski Hst. Kalkış", "Otogar Varış"],
-                            "trips": c9_r,
-                        },
-                    ],
-                })
-
-            elif key == "Ç10":
-                c10_morning, c10_a2n, c10_n2a, c10_notes = [], [], [], []
-                mode = "morning"
-                for row in rows[start:]:
-                    cells = row["cells"]
-                    if not any(cells):
-                        continue
-                    joined_u = norm_tr_upper(" ".join(cells))
-                    if "ARDES YURDU KALKIŞ" in joined_u:
-                        mode = "midday"
-                        continue
-                    if "DOSYA" in norm_tr_upper(row["dosya_raw"]):
-                        c10_notes.append(format_dosya_note("", row["bld"] or "BLD", row["dosya_raw"]))
-                        continue
-
-                    if mode == "morning":
-                        if "ÇT3E" in norm_tr_upper(cells[2]) or "DEVAM" in norm_tr_upper(cells[2]):
-                            c10_notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[2]))
-                            continue
-                        t0 = norm_time(cells[2])
-                        t1 = norm_time(cells[5])
-                        if t0:
-                            c10_morning.append(make_trip([t0, t1], row["dosya"], row["bld"], ""))
-                    else:
-                        c2, c4, c5, c6 = cells[2], cells[4], cells[5], cells[6]
-                        if "DEVAM" in norm_tr_upper(c2):
-                            full_txt = " / ".join(x for x in (c2, c5) if x)
-                            c10_notes.append(format_dosya_note(row["dosya_raw"], row["bld"], full_txt))
-                        elif norm_time(c2):
-                            nt = c5 if "DEVAM" in norm_tr_upper(c5) else ""
-                            c10_a2n.append(make_trip([norm_time(c2), norm_time(c4) or "—"], row["dosya"], row["bld"], nt))
-                        if norm_time(c5) and "DEVAM" not in norm_tr_upper(c5):
-                            c10_n2a.append(make_trip([norm_time(c5), norm_time(c6) or "—"], row["dosya"], row["bld"], ""))
-                        elif "DEVAM" in norm_tr_upper(c5) and not norm_time(c2) and "DEVAM" not in norm_tr_upper(c2):
-                            c10_notes.append(format_dosya_note(row["dosya_raw"], row["bld"], c5))
-
-                routes.append({
-                    "code": "Ç10",
-                    "name": "Ç-10 NUSRAT YURDU",
-                    "color": ROUTE_COLORS["Ç10"],
-                    "routeSummary": "Nusrat Yurdu ↔ Terzioğlu Kampüs (Çevre Yolu)",
-                    "routePaths": paths,
-                    "notes": list(dict.fromkeys(c10_notes)),
-                    "directions": [
-                        {
-                            "title": "Nusrat Yurdu Kalkış → Mühendislik Varış (Sabah)",
-                            "shortTitle": "Sabah → Kampüs",
-                            "columns": ["Nusrat Yurdu Kalkış", "Mühendislik Varış"],
-                            "trips": c10_morning,
-                        },
-                        {
-                            "title": "Ardes Yurdu Kalkış → Nusrat Yurdu Varış",
-                            "shortTitle": "→ Nusrat Yurdu",
-                            "columns": ["Ardes Yurdu Kalkış", "Nusrat Yurdu Varış"],
-                            "trips": c10_a2n,
-                        },
-                        {
-                            "title": "Nusrat Yurdu Kalkış → Ardes Yurdu Varış",
-                            "shortTitle": "→ Ardes Yurdu",
-                            "columns": ["Nusrat Yurdu Kalkış", "Ardes Yurdu Varış"],
-                            "trips": c10_n2a,
-                        },
-                    ],
-                })
-
-            elif key == "960":
-                hdr_u = norm_tr_upper(" ".join(rows[h_idx]["cells"]))
-                if len(rows[h_idx]["cells"]) >= 10 and "ARAŞTIRMA" in hdr_u:
-                    # Hafta sonu düzeni: col 2..4 = Nusrat->Park17, col 5..9 = Park17->Nusrat
-                    def r960_we_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        if "ARAŞTIRMA HASTANESİNDEN" in norm_tr_upper(cells[2]):
-                            lt.append(make_trip(
-                                ["", "", norm_time(cells[7]), norm_time(cells[8]), norm_time(cells[9])],
-                                row["dosya"], row["bld"], "Araştırma Hst. kalkışlı"
-                            ))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Park 17 Kalkış", "Devlet Hst.", "Araştırma Hst.", "Cuma Pazarı", "Nusrat Yurdu Varış"],
-                        ["Nusrat Yurdu Kalkış", "Cuma Pazarı", "Park 17 Varış"],
-                        [5, 6, 7, 8, 9], [2, 3, 4],
-                        "960", "Ç-960 TOKİ", "Park 17 Evleri ↔ Araştırma Hst. ↔ Nusrat Yurdu",
-                        paths,
-                        "Park 17 Kalkış → Nusrat Yurdu Varış", "→ Nusrat Yurdu",
-                        "Nusrat Yurdu Kalkış → Park 17 Varış", "→ Park 17",
-                        row_handler=r960_we_handler,
-                    ))
-                else:
-                    def r960_wd_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        if "SSK-HÜSEYİN ELBİ" in norm_tr_upper(cells[6]):
-                            lt.append(make_trip(
-                                [norm_time(cells[2]), norm_time(cells[3]), norm_time(cells[4]), norm_time(cells[5])],
-                                row["dosya"], row["bld"], ""
-                            ))
-                            notes.append(format_dosya_note(
-                                row["dosya_raw"], row["bld"], f"{cells[6]} olarak devam eder."
-                            ))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Park 17 Kalkış", "Devlet Hst.", "Cuma Pazarı", "Nusrat Yurdu Varış"],
-                        ["Nusrat Yurdu Kalkış", "Cuma Pazarı", "Park 17 Varış"],
-                        [2, 3, 4, 5], [6, 7, 8],
-                        "960", "Ç-960 TOKİ", "Park 17 Evleri ↔ Devlet Hst. ↔ Nusrat Yurdu",
-                        paths,
-                        "Park 17 Kalkış → Nusrat Yurdu Varış", "→ Nusrat Yurdu",
-                        "Nusrat Yurdu Kalkış → Park 17 Varış", "→ Park 17",
-                        row_handler=r960_wd_handler,
-                    ))
-
-            elif key == "ÇT3":
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Devlet Hst. Kalkış", "Araştırma Hst.", "İskele", "Gazi Meclisi Varış"],
-                    ["Gazi Meclisi Kalkış", "İskele", "Devlet Hst. Varış"],
-                    [2, 3, 4, 5], [6, 7, 8],
-                    "ÇT3", "ÇT-3 ESENLER", "M.A.E. Devlet Hst. ↔ Araştırma Hst. ↔ Gazi Meclisi",
-                    paths,
-                    "Devlet Hst. Kalkış → Gazi Meclisi Varış", "→ Gazi Meclisi",
-                    "Gazi Meclisi Kalkış → Devlet Hst. Varış", "→ Devlet Hst.",
-                ))
-
-            elif key == "ÇT3E":
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Devlet Hst. Kalkış", "Araştırma Hst.", "Eski Hst. Varış"],
-                    ["Eski Hst. Kalkış", "Cuma Pazarı", "Devlet Hst. Varış"],
-                    [2, 3, 4], [5, 6, 7],
-                    "ÇT3E", "ÇT-3 EKSPRES", "M.A.E. Devlet Hst. ↔ Araştırma Hst. ↔ Eski Hastane",
-                    paths,
-                    "Devlet Hst. Kalkış → Eski Hastane Varış", "→ Eski Hastane",
-                    "Eski Hastane Kalkış → Devlet Hst. Varış", "→ Devlet Hst.",
-                ))
-
-            elif key == "11K":
-                if len(rows[h_idx]["cells"]) >= 10:
-                    # Hafta İçi (Dardanos + 144 TOKİ)
-                    k11_ev = {"flag": False}
-
-                    def k11_wd_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        if "KEPEZ 144 TOKİ KALKIŞ" in norm_tr_upper(cells[2]):
-                            k11_ev["flag"] = True
-                            return True
-                        if "16:50 ESKİ HASTANE" in norm_tr_upper(cells[6]):
-                            notes.append(format_dosya_note(
-                                row["dosya_raw"], row["bld"], "16:50 Eski Hastane kalkışlı ek sefer."
-                            ))
-                            return True
-                        if k11_ev["flag"]:
-                            t0, n0 = extract_time_and_note(cells[2])
-                            if t0:
-                                note_parts = [p for p in [n0, "144 TOKİ kalkışlı"] if p]
-                                lt.append(make_trip(
-                                    ["", t0, norm_time(cells[4]), norm_time(cells[5])],
-                                    row["dosya"], row["bld"], " • ".join(note_parts)
-                                ))
-                            t6, n6 = extract_time_and_note(cells[6])
-                            if t6:
-                                note_parts = [p for p in [n6, "144 TOKİ varışlı"] if p]
-                                rt.append(make_trip(
-                                    [t6, norm_time(cells[7]), norm_time(cells[8]), ""],
-                                    row["dosya"], row["bld"], " • ".join(note_parts)
-                                ))
-                            return True
-                        if cells[2] == cells[3] and norm_time(cells[2]) == "06:50":
-                            lt.append(make_trip(
-                                ["", "06:50", norm_time(cells[4]), norm_time(cells[5])],
-                                row["dosya"], row["bld"], "144 TOKİ kalkışlı"
-                            ))
-                            if norm_time(cells[6]):
-                                rt.append(make_trip(
-                                    [norm_time(cells[6]), norm_time(cells[7]), norm_time(cells[8]), norm_time(cells[9])],
-                                    row["dosya"], row["bld"], ""
-                                ))
-                            return True
-                        return False
-
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Dardanos Kalkış", "144 TOKİ", "İskele", "SSK Varış"],
-                        ["SSK Kalkış", "İskele", "144 TOKİ", "Dardanos Varış"],
-                        [2, 3, 4, 5], [6, 7, 8, 9],
-                        "11K", "Ç-11K KEPEZ ESENLER", "Dardanos / Kepez ↔ İskele ↔ Eski SSK",
-                        paths,
-                        "Dardanos / Kepez Kalkış → Eski SSK Varış", "→ Eski SSK",
-                        "Eski SSK Kalkış → Kepez / Dardanos Varış", "→ Kepez / Dardanos",
-                        extra_notes=[
-                            "Çınarlı / Kalabaklı seferlerini gerçekleştiren araçlar Dardanos Yerleşkesi'ne uğramamaktadır.",
-                            "20:25 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır." if is_friday
-                            else "19:00 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır."
-                        ],
-                        row_handler=k11_wd_handler,
-                    ))
-                else:
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Kepez TOKİ Kalkış", "Kepez Meydan", "İskele", "SSK Varış"],
-                        ["SSK Kalkış", "İskele", "Kepez TOKİ Varış"],
-                        [2, 3, 4, 5], [6, 7, 8],
-                        "11K", "Ç-11K KEPEZ ESENLER", "Kepez TOKİ ↔ İskele ↔ Eski SSK",
-                        paths,
-                        "Kepez TOKİ Kalkış → Eski SSK Varış", "→ Eski SSK",
-                        "Eski SSK Kalkış → Kepez TOKİ Varış", "→ Kepez TOKİ",
-                    ))
-
-            elif key == "11K-E":
-                if len(rows[h_idx]["cells"]) >= 9:
-                    k11e_ev = {"flag": False}
-
-                    def k11e_wd_handler(row, lt, rt, notes):
-                        cells = row["cells"]
-                        c0u = norm_tr_upper(cells[0])
-                        c2u = norm_tr_upper(cells[2])
-                        c3u = norm_tr_upper(cells[3]) if len(cells) > 3 else ""
-                        c4u = norm_tr_upper(cells[4]) if len(cells) > 4 else ""
-                        c5u = norm_tr_upper(cells[5]) if len(cells) > 5 else ""
-                        if "YERLEŞKEYE UĞRAMAMAKTADIR" in c0u:
-                            return True
-                        if c2u == "KEPEZ TOKİ":
-                            k11e_ev["flag"] = True
-                            return True
-                        if (
-                            "GÜZERGAHINDAN" in c3u
-                            or "GÜZERGAHINDAN" in c4u
-                            or "EKSPRES OLARAK" in c3u
-                            or ("SSK" in c2u and "ÇINARLI" in c2u)
-                        ):
-                            desc = " ".join(c for c in cells[2:8] if c)
-                            if desc:
-                                notes.append(format_dosya_note(row["dosya_raw"], row["bld"], desc))
-                            return True
-                        if "Ç8 RİNG" in c5u:
-                            lt.append(make_trip(
-                                [norm_time(cells[2]), norm_time(cells[3]), norm_time(cells[4])],
-                                row["dosya"], row["bld"], "Kepez TOKİ • Sonrası Ç8 Ring"
-                            ))
-                            return True
-                        if k11e_ev["flag"]:
-                            t2 = norm_time(cells[2])
-                            if t2:
-                                lt.append(make_trip(
-                                    [t2, norm_time(cells[3]), norm_time(cells[4])],
-                                    row["dosya"], row["bld"], "144 TOKİ kalkışlı" if is_friday else "Kepez TOKİ kalkışlı"
-                                ))
-                            t5 = norm_time(cells[5])
-                            if t5:
-                                if is_friday:
-                                    t7 = norm_time(cells[7])
-                                    t8 = norm_time(cells[8])
-                                    rt.append(make_trip(
-                                        [t5, norm_time(cells[6]), t7, t8],
-                                        row["dosya"], row["bld"], "144 TOKİ varışlı" if t8 else "Kepez Meydan varışlı"
-                                    ))
-                                else:
-                                    rt.append(make_trip(
-                                        [t5, norm_time(cells[6]), norm_time(cells[8]), ""],
-                                        row["dosya"], row["bld"], "Kepez TOKİ varışlı"
-                                    ))
-                            return True
-                        return False
-
-                    k11e_right_cols = (
-                        ["Gazi Okulu Kalkış", "İskele", "Kepez Meydan", "Dardanos / TOKİ Varış"]
-                        if is_friday else
-                        ["Gazi Okulu Kalkış", "İskele", "Kepez TOKİ", "Dardanos Varış"]
-                    )
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Dardanos / TOKİ Kalkış", "Kepez Meydan", "Gazi Okulu Varış"],
-                        k11e_right_cols,
-                        [2, 3, 4], [5, 6, 7, 8],
-                        "11K-E", "Ç-11K EKSPRES", "Dardanos / Kepez ↔ Gazi Okulu / İskele",
-                        paths or [
-                            "DARDANOS / KEPEZ - ATATÜRK CAD. - CUMA PAZARI - GAZİ OKULU",
-                            "GAZİ OKULU - İSKELE - CUMA PAZARI - ATATÜRK CAD. - KEPEZ TOKİ - DARDANOS"
-                        ],
-                        "Dardanos / Kepez Kalkış → Gazi Okulu Varış", "→ Gazi Okulu",
-                        "Gazi Okulu Kalkış → Kepez / Dardanos Varış", "→ Kepez / Dardanos",
-                        extra_notes=[
-                            "Çınarlı / Kalabaklı seferlerini gerçekleştiren araçlar Dardanos Yerleşkesi'ne uğramamaktadır.",
-                            "18:12 itibarıyla seferler Kepez 144 TOKİ kalkış/varışlıdır." if is_friday
-                            else "18:10 itibarıyla seferler Kepez TOKİ kalkış/varışlıdır."
-                        ],
-                        row_handler=k11e_wd_handler,
-                    ))
-                else:
-                    routes.append(parse_standard_two_way(
-                        rows, start,
-                        ["Kepez TOKİ Kalkış", "Kepez Meydan", "Gazi Okulu Varış"],
-                        ["Gazi Okulu Kalkış", "İskele", "Kepez TOKİ Varış"],
-                        [2, 3, 4], [5, 6, 7],
-                        "11K-E", "Ç-11K EKSPRES", "Kepez TOKİ ↔ Gazi Okulu / İskele",
-                        paths,
-                        "Kepez TOKİ Kalkış → Gazi Okulu Varış", "→ Gazi Okulu",
-                        "Gazi Okulu Kalkış → Kepez TOKİ Varış", "→ Kepez TOKİ",
-                    ))
-
-            elif key == "11G":
-                def g11_handler(row, lt, rt, notes):
-                    cells = row["cells"]
-                    if "Ç8 EKSPRES" in norm_tr_upper(cells[5]):
-                        lt.append(make_trip(
-                            [norm_time(cells[2]), norm_time(cells[3]), norm_time(cells[4])],
-                            row["dosya"], row["bld"], ""
-                        ))
-                        notes.append(format_dosya_note(row["dosya_raw"], row["bld"], cells[5]))
-                        return True
-                    return False
-
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["Güzelyalı Kalkış", "Kepez Meydan", "Eski Hst. Varış"],
-                    ["Eski Hst. Kalkış", "Cuma Pazarı", "Güzelyalı Varış"],
-                    [2, 3, 4], [5, 6, 7],
-                    "11G", "Ç-11G GÜZELYALI", "Güzelyalı Plajı ↔ Kepez ↔ Eski Hastane",
-                    paths,
-                    "Güzelyalı Kalkış → Eski Hastane Varış", "→ Eski Hastane",
-                    "Eski Hastane Kalkış → Güzelyalı Varış", "→ Güzelyalı",
-                    row_handler=g11_handler,
-                ))
-
-            elif key == "11Ç":
-                c11c_city, c11c_vill = [], []
-                kal = False
-                for row in rows[start:]:
-                    cells = row["cells"]
-                    if not any(cells):
-                        continue
-                    if "KALABAKLI" in norm_tr_upper(cells[0]):
-                        kal = True
-                        continue
-                    if len(cells) > 1 and norm_time(cells[1]):
-                        c11c_city.append(make_trip(
-                            [norm_time(cells[1]), cells[0]],
-                            "", "",
-                            "Kalabaklı seferi" if kal else "Çınarlı seferi",
-                        ))
-                    if len(cells) > 4 and norm_time(cells[4]):
-                        c11c_vill.append(make_trip(
-                            [norm_time(cells[4]), cells[3]],
-                            "", "",
-                            "Kalabaklı kalkışlı" if kal else "Çınarlı kalkışlı",
-                        ))
-                    elif kal and len(cells) > 3 and norm_time(cells[3]):
-                        c11c_vill.append(make_trip(
-                            [norm_time(cells[3]), "11K-Ekspres 4. Dosya"],
-                            "", "",
-                            "Kalabaklı kalkışlı",
-                        ))
-                c11c_city.sort(key=trip_sort_key)
-                c11c_vill.sort(key=trip_sort_key)
-                routes.append({
-                    "code": "11Ç",
-                    "name": "Ç-11Ç ÇINARLI / KALABAKLI",
-                    "color": ROUTE_COLORS["11Ç"],
-                    "routeSummary": "Çanakkale ↔ Kepez ↔ Çınarlı / Kalabaklı Köyü",
-                    "routePaths": paths,
-                    "notes": ["Seferler belirtilen Ç-11K Esenler / Ekspres araçları ile gerçekleştirilmektedir."],
-                    "directions": [
-                        {
-                            "title": "Çanakkale Kalkış → Çınarlı / Kalabaklı",
-                            "shortTitle": "→ Çınarlı / Kalabaklı",
-                            "columns": ["Çanakkale Kalkış", "Görevi Yapan Hat / Dosya"],
-                            "trips": c11c_city,
-                        },
-                        {
-                            "title": "Çınarlı / Kalabaklı Kalkış → Çanakkale",
-                            "shortTitle": "→ Çanakkale",
-                            "columns": ["Köy Kalkış", "Görevi Yapan Hat / Dosya"],
-                            "trips": c11c_vill,
-                        },
-                    ],
-                })
-
-            elif key == "ÇT1":
-                def ct1_handler(row, lt, rt, notes):
-                    cells = row["cells"]
-                    if norm_tr_upper(row["dosya_raw"]) == "İLAVE":
-                        notes.append(format_dosya_note("İLAVE", row["bld"], f"{cells[2]} {cells[3]}"))
-                        return True
-                    if norm_tr_upper(cells[0]).startswith("İLAVE"):
-                        notes.append(format_dosya_note("", row["bld"], cells[0]))
-                        return True
-                    return False
-
-                routes.append(parse_standard_two_way(
-                    rows, start,
-                    ["144 TOKİ Kalkış", "Araştırma Hst.", "Kampüs", "Devlet Hst. Varış"],
-                    ["Kale Center Kalkış", "Devlet Hst.", "Kampüs", "Araştırma Hst.", "144 TOKİ Varış"],
-                    [2, 3, 4, 5], [6, 7, 8, 9, 10],
-                    "ÇT1", "ÇT-1 144 TOKİ", "Kepez 144 TOKİ ↔ Kampüs ↔ Devlet Hst. ↔ Kale Center",
-                    ["144 TOKİ - KEPEZ ATATÜRK CADDESİ - ARAŞTIRMA HASTANESİ - KAMPÜS - DEVLET HASTANESİ - KALE CENTER"],
-                    "144 TOKİ Kalkış → Devlet Hst. / Kale Center", "→ Kale Center",
-                    "Kale Center Kalkış → 144 TOKİ Varış", "→ 144 TOKİ",
-                    row_handler=ct1_handler,
-                ))
-
-            elif key == "ÇT2":
-                to_campus, to_kepez = [], []
-                for row in rows[1:]:
-                    cells = row["cells"]
-                    if len(cells) >= 6 and norm_time(cells[4]) and norm_time(cells[5]):
-                        to_campus.append(make_trip(
-                            [norm_time(cells[4]), norm_time(cells[5])],
-                            row["dosya"] or "1", row["bld"] or "KPZ BLD", ""
-                        ))
-                    if len(cells) >= 5 and norm_time(cells[2]):
-                        to_kepez.append(make_trip(
-                            [norm_time(cells[2]), norm_time(cells[3]), norm_time(cells[4])],
-                            row["dosya"] or "1", row["bld"] or "KPZ BLD", ""
-                        ))
-                routes.append({
-                    "code": "ÇT2",
-                    "name": "ÇT-2 144 TOKİ",
-                    "color": ROUTE_COLORS["ÇT2"],
-                    "routeSummary": "Kepez 144 TOKİ ↔ Terzioğlu Kampüs",
-                    "routePaths": ["144 TOKİ - KEPEZ ATATÜRK CADDESİ - ARAŞTIRMA HASTANESİ - KAMPÜS - DEVLET HASTANESİ - KALE CENTER"],
-                    "notes": [],
-                    "directions": [
-                        {
-                            "title": "Kepez 144 TOKİ Kalkış → Hüseyin Elbi Varış",
-                            "shortTitle": "→ Kampüs",
-                            "columns": ["144 TOKİ Kalkış", "Hüseyin Elbi Varış"],
-                            "trips": to_campus,
-                        },
-                        {
-                            "title": "Hüseyin Elbi Kalkış → 144 TOKİ Varış",
-                            "shortTitle": "→ 144 TOKİ",
-                            "columns": ["Hüseyin Elbi Kalkış", "Adliye", "144 TOKİ Varış"],
-                            "trips": to_kepez,
-                        },
-                    ],
-                })
-
-    with open(pdf_path, "rb") as fh:
-        pdf_hash = hashlib.sha256(fh.read()).hexdigest()[:16]
-
-    return {
-        "title": "Cuma Günü Sefer Saatleri" if is_friday else (
-            "Hafta İçi Sefer Saatleri" if is_weekday else "Hafta Sonu Sefer Saatleri"
-        ),
-        "period": period,
-        "sourceUrl": source_url,
-        "pdfHash": pdf_hash,
-        "routes": routes,
-    }
-
-
-def parse_friday_pdfs(pdf_pairs):
-    """Birden fazla Cuma PDF'ini (Ç4 Cuma + Kepez Cuma vb.) tek Cuma sekmesinde birleştirir."""
-    merged_routes = []
-    seen_codes = set()
-    hasher = hashlib.sha256()
-    periods = []
-    urls = []
-
-    for pdf_path, src_url in pdf_pairs:
-        res = parse_pdf(pdf_path, is_weekday=True, source_url=src_url, is_friday=True)
-        hasher.update(res["pdfHash"].encode("utf-8"))
-        urls.append(src_url)
-        if res["period"] and res["period"] not in periods:
-            periods.append(res["period"])
-        for r in res["routes"]:
-            if r["code"] in seen_codes:
-                continue
-            seen_codes.add(r["code"])
-            merged_routes.append(r)
-
-    period_label = periods[0] if periods else f"Güz Dönemi • {datetime.date.today().year}"
-    return {
-        "title": "Cuma Günü Sefer Saatleri",
-        "period": f"Cuma Özel • {period_label}",
-        "sourceUrl": urls[0] if urls else MUNICIPALITY_URL,
-        "pdfHash": hasher.hexdigest()[:16],
-        "routes": merged_routes,
-    }
-
-
-def fetch_municipality_content():
-    """Belediyenin hatlar-otobus-saatleri içerik HTML'ini WP REST API (veya fallback HTML) ile çeker."""
-    last_err = None
-    for attempt in range(1, 4):
-        try:
-            req = urllib.request.Request(MUNICIPALITY_WP_API, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=35) as resp:
-                data = json.loads(resp.read().decode("utf-8", "ignore"))
-            if isinstance(data, list) and data and data[0].get("content", {}).get("rendered"):
-                return data[0]["content"]["rendered"]
-        except Exception as exc:
-            last_err = exc
-            print(f"WP API okuma deneme {attempt}/3 başarısız: {exc}", flush=True)
-
-        try:
-            req = urllib.request.Request(MUNICIPALITY_URL, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=45) as resp:
-                return resp.read().decode("utf-8", "ignore")
-        except Exception as exc:
-            last_err = exc
-            print(f"HTML okuma deneme {attempt}/3 başarısız: {exc}", flush=True)
-            if attempt < 3:
-                time.sleep(3)
-    raise last_err
-
-
-def _clean_html_text(raw_html):
-    txt = re.sub(r"<br\s*/?>", " ", raw_html, flags=re.I)
-    txt = re.sub(r"<[^>]+>", " ", txt)
-    txt = html_mod.unescape(txt).replace("\xa0", " ")
-    txt = " ".join(txt.split())
-    # Tipografi düzeltmeleri: "14:45 'te" -> "14:45'te", "Sokağı,Mehmetçik" -> "Sokağı, Mehmetçik"
-    txt = re.sub(r"\s+([‘’'])\s*(te|ta|de|da|ten|tan|den|dan|ye|ya|e|a|i|ı|u|ü|nin|nın|nun|nün)\b", r"'\2", txt, flags=re.I)
-    txt = re.sub(r",(?=[A-Za-zÇĞİÖŞÜçğıöşü])", ", ", txt)
-    txt = txt.replace("‘", "'").replace("’", "'")
-    return txt.strip()
-
-
-def extract_site_announcements(content_html):
+def fetch_and_parse_route(meta: dict[str, str]) -> tuple[str, dict[str, dict[str, Any]]]:
     """
-    hatlar-otobus-saatleri sayfasındaki büyük başlık / kırmızı uyarı duyurularını
-    (PDF linkleri ve sabit alt bilgi hariç) temiz paragraflar halinde çıkarır.
+    Tek bir hattın /hatlar/{slug} sayfasını indirir ve
+    {'weekday': route_obj, 'friday': route_obj, 'weekend': route_obj} sözlüğünü döndürür.
     """
-    # PDF linklerinin başladığı ilk konumu bul (duyurular PDF linklerinin üstünde yer alır)
-    first_pdf = re.search(r"<a[^>]+href=[\"'][^\"']+\.pdf[\"']", content_html, re.I)
-    region_html = content_html[: first_pdf.start()] if first_pdf else content_html
+    slug = meta["slug"]
+    url = f"{BASE_URL}/hatlar/{slug}"
+    page_html = fetch_text(url)
 
-    skip_phrases = (
-        "GÜNCEL SEFER SAATLERİ AŞAĞIDA",
-        "OTOBÜSÜM NEREDE",
-        "M.KENTKART.COM",
-        "KENT KART UYGULAMASI İÇİN SEFER SAATLERİ DÜZENLEMESİ",
-        "LÜTFEN TOPLU TAŞIMA SEFER SAATLERİNİ",
-        "TOPLU TAŞIMA SEFER SAATLERİNDE İLK KALKIŞ",
-        "BİLGİ İÇİN:",
+    code = SLUG_TO_CANONICAL_CODE.get(slug.lower(), meta["kod"] or slug.upper())
+    props = extract_sefer_tablosu_props(page_html)
+    hat_bilgisi = extract_hat_bilgisi(page_html)
+    stop_paths = extract_stop_list_paths(page_html)
+
+    site_color = (props.get("renk") if isinstance(props, dict) else "") or meta.get("renk") or ""
+    color = ROUTE_COLORS.get(code, site_color if re.fullmatch(r"#[0-9a-fA-F]{6}", site_color) else "#2563EB")
+
+    # Hat adı & kısa özet
+    site_name = clean(meta.get("ad")) or code
+    route_summary = clean(meta.get("summary")) or site_name
+
+    per_section: dict[str, dict[str, Any]] = {}
+
+    if not props or not props.get("tablolar"):
+        # Tablosu henüz eklenmemiş öğrenci servisleri (OGR1 / OGR2)
+        ogr = build_ogr_fallback_route(code, site_name, color, hat_bilgisi, stop_paths)
+        if ogr is not None:
+            per_section["weekday"] = ogr
+        return slug, per_section
+
+    tablolar = props.get("tablolar") or []
+    by_section: dict[str, list[dict[str, Any]]] = {}
+    for tbl in tablolar:
+        if not isinstance(tbl, dict):
+            continue
+        gun = clean(tbl.get("gun")).lower()
+        sec_key = GUN_TO_SECTION.get(gun)
+        if not sec_key:
+            continue
+        by_section.setdefault(sec_key, []).append(tbl)
+
+    yon_order = {"gidis": 0, "donus": 1}
+
+    for sec_key, sec_tables in by_section.items():
+        sec_tables.sort(key=lambda t: yon_order.get(clean(t.get("yon")).lower(), 99))
+        route_notes: list[str] = []
+        if hat_bilgisi:
+            route_notes.append(hat_bilgisi)
+        if code == "11Ç":
+            note_11c = "Seferler belirtilen Ç-11K Esenler / Ekspres araçları ile gerçekleştirilmektedir."
+            if note_11c not in route_notes:
+                route_notes.append(note_11c)
+
+        directions: list[dict[str, Any]] = []
+        fallback_paths: list[str] = []
+        for tbl in sec_tables:
+            d_obj = build_direction_from_tablo(tbl, code, route_notes)
+            if d_obj is not None:
+                directions.append(d_obj)
+            raw_d = [clean_stop_base(x) for x in (tbl.get("duraklar") or []) if clean(x)]
+            if len(raw_d) >= 2:
+                fp = " - ".join(raw_d)
+                if fp not in fallback_paths:
+                    fallback_paths.append(fp)
+
+        if not directions:
+            continue
+
+        # Dedup notes sırayı koruyarak
+        dedup_notes = list(dict.fromkeys(n for n in route_notes if n))
+
+        per_section[sec_key] = {
+            "code": code,
+            "name": site_name,
+            "color": color,
+            "routeSummary": route_summary,
+            "routePaths": stop_paths if stop_paths else fallback_paths,
+            "notes": dedup_notes,
+            "directions": directions,
+        }
+
+    return slug, per_section
+
+
+# =============================================================================
+# Duyurular & Güncel Hat Uyarıları (/ ve /duyurular)
+# =============================================================================
+
+def extract_homepage_alerts(home_html: str) -> list[dict[str, Any]]:
+    """Ana sayfadaki 'Güncel hat uyarıları' bandındaki yaklaşan sefer değişikliklerini çıkarır."""
+    alerts: list[dict[str, Any]] = []
+    m = re.search(
+        r"G[üuÜU]ncel\s+hat\s+uyar[ıiIİ]lar[ıiIİ].*?<ul\b[^>]*>(.*?)</ul>",
+        home_html,
+        flags=re.IGNORECASE | re.DOTALL,
     )
+    if not m:
+        return alerts
 
-    blocks = []
-    for m in re.finditer(r"<(h1|h2|h3|p)\b([^>]*)>(.*?)</\1>", region_html, re.I | re.S):
-        tag = m.group(1).lower()
-        inner = m.group(3)
-        if ".pdf" in inner.lower():
-            continue
-        txt = _clean_html_text(inner)
-        if not txt:
-            blocks.append(None)  # boş ayraç
-            continue
-        u = norm_tr_upper(txt)
-        if any(p in u for p in skip_phrases):
-            blocks.append(None)
-            continue
-        is_red = bool(re.search(r"color\s*:\s*(?:#ff0000|#f00|red)", m.group(2) + " " + inner, re.I))
-        blocks.append({"tag": tag, "text": txt, "red": is_red})
+    seen_ids: set[str] = set()
+    for li_m in re.finditer(r"<li\b[^>]*>(.*?)</li>", m.group(1), flags=re.IGNORECASE | re.DOTALL):
+        li = li_m.group(1)
+        badge_m = re.search(r"<span\b[^>]*>(.*?)</span>", li, flags=re.IGNORECASE | re.DOTALL)
+        badge = strip_html_tags(badge_m.group(1)) if badge_m else ""
 
-    # Ardışık ilgili blokları tek duyuru kartında grupla
-    groups = []
-    cur = None
-    for blk in blocks:
-        if blk is None:
-            if cur:
-                groups.append(cur)
-                cur = None
-            continue
-        if cur is None:
-            cur = {"tag": blk["tag"], "red": blk["red"], "lines": [blk["text"]]}
-        elif cur["tag"] == blk["tag"] and cur["red"] == blk["red"]:
-            cur["lines"].append(blk["text"])
-        else:
-            groups.append(cur)
-            cur = {"tag": blk["tag"], "red": blk["red"], "lines": [blk["text"]]}
-    if cur:
-        groups.append(cur)
-
-    announcements = []
-    seen_texts = set()
-    for g in groups:
-        # Cümle ortasından bölünmüş başlık satırlarını tek boşlukla, tam cümleleri yeni satırla birleştir
-        merged_parts = []
-        for line in g["lines"]:
-            if not merged_parts:
-                merged_parts.append(line)
-            else:
-                prev = merged_parts[-1]
-                ends_sentence = prev.endswith((".", "!", "?", ":"))
-                starts_lower = bool(line) and line[0].islower()
-                if not ends_sentence or starts_lower:
-                    merged_parts[-1] = f"{prev} {line}"
-                else:
-                    merged_parts.append(line)
-
-        full_text = "\n\n".join(merged_parts).strip()
-        if len(full_text) < 15 or full_text in seen_texts:
-            continue
-        seen_texts.add(full_text)
-
-        fu = norm_tr_upper(full_text)
-        is_urgent = g["red"] or any(
-            k in fu for k in ("KAPALI", "HİZMET VEREMEYECEK", "TATBİKAT", "GÜZERGÂH", "GÜZERGAH", "ÖNEMLE RİCA")
+        # İlk /hatlar/{slug} (PDF olmayan) linki ana uyarı metnini taşır
+        link_m = re.search(
+            r'<a\b[^>]*href=["\'](/hatlar/[^/"\'#?]+)["\'][^>]*>(.*?)</a>',
+            li,
+            flags=re.IGNORECASE | re.DOTALL,
         )
-        announcements.append({
-            "id": hashlib.sha256(full_text.encode("utf-8")).hexdigest()[:12],
+        if not link_m:
+            continue
+        href = urllib.parse.urljoin(BASE_URL, link_m.group(1))
+        msg = strip_html_tags(link_m.group(2))
+        if not msg:
+            continue
+
+        full_text = f"{badge} — {msg}" if badge else msg
+        aid = hashlib.sha256(f"alert:{full_text}".encode("utf-8")).hexdigest()[:12]
+        if aid in seen_ids:
+            continue
+        seen_ids.add(aid)
+        alerts.append({
+            "id": aid,
             "text": full_text,
-            "urgent": is_urgent,
-            "sourceUrl": MUNICIPALITY_URL,
+            "urgent": True,
+            "sourceUrl": href,
         })
 
-    return announcements
+    return alerts
 
 
-def discover_municipality_data():
-    content_html = fetch_municipality_content()
+def extract_duyurular(duyurular_html: str, limit: int = 6) -> list[dict[str, Any]]:
+    """
+    /duyurular sayfasındaki şehir içi ulaşım duyurularını çıkarır.
+    Şehirler arası rayiç bedel listelerini filtreler.
+    """
+    out: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
 
-    weekday_urls = []
-    weekend_urls = []
-    friday_urls = []
-    for m in re.finditer(r"<a[^>]+href=[\"']([^\"']+\.pdf)[\"'][^>]*>(.*?)</a>", content_html, re.I | re.S):
-        href = urllib.parse.urljoin(MUNICIPALITY_URL, m.group(1).strip())
-        label = norm_tr_upper(" ".join(re.sub(r"<[^>]+>", " ", m.group(2)).split()))
-        if "CUMA" in label:
-            if href not in friday_urls:
-                friday_urls.append(href)
+    for m in re.finditer(
+        r'<a\b[^>]*href=["\'](/duyurular/[^/"\'#?]+)["\'][^>]*>(.*?)</a>',
+        duyurular_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        slug = m.group(1)
+        inner = m.group(2)
+        h3_m = re.search(r"<h3\b[^>]*>(.*?)</h3>", inner, flags=re.IGNORECASE | re.DOTALL)
+        if not h3_m:
             continue
-        if "HAFTA İÇİ" in label or "HAFTA ICI" in label:
-            if href not in weekday_urls:
-                weekday_urls.append(href)
-        elif "HAFTA SONU" in label:
-            if href not in weekend_urls:
-                weekend_urls.append(href)
+        title = strip_html_tags(h3_m.group(1))
+        if not title:
+            continue
 
-    if not weekday_urls or not weekend_urls:
-        raise RuntimeError(f"PDF linkleri bulunamadı: weekday={weekday_urls}, weekend={weekend_urls}")
+        before_h3 = inner[: h3_m.start()]
+        after_h3 = inner[h3_m.end() :]
+        date_m = re.search(r"<p\b[^>]*>(.*?)</p>", before_h3, flags=re.IGNORECASE | re.DOTALL)
+        exc_m = re.search(r"<p\b[^>]*>(.*?)</p>", after_h3, flags=re.IGNORECASE | re.DOTALL)
+        date_str = strip_html_tags(date_m.group(1)) if date_m else ""
+        excerpt = strip_html_tags(exc_m.group(1)) if exc_m else ""
 
-    weekday_url = weekday_urls[-1]
-    prev_weekday_url = weekday_urls[-2] if len(weekday_urls) >= 2 else None
-    weekend_url = weekend_urls[-1]
-    prev_weekend_url = weekend_urls[-2] if len(weekend_urls) >= 2 else None
-    announcements = extract_site_announcements(content_html)
-    return weekday_url, prev_weekday_url, friday_urls, weekend_url, prev_weekend_url, announcements
+        check_u = norm_tr_upper(f"{slug} {title} {excerpt}")
+        if "RAYİÇ" in check_u or "RAYIC" in check_u:
+            continue
+
+        header = f"{title} ({date_str})" if date_str else title
+        full_text = f"{header}\n\n{excerpt}" if excerpt else header
+        if len(full_text) < 15:
+            continue
+
+        aid = hashlib.sha256(f"duyuru:{slug}:{title}".encode("utf-8")).hexdigest()[:12]
+        if aid in seen_ids:
+            continue
+        seen_ids.add(aid)
+
+        is_urgent = any(
+            k in check_u
+            for k in (
+                "GÜZERGAH", "GÜZERGÂH", "KAPALI", "İPTAL", "DEĞİŞİKLİĞİ",
+                "DEGISIKLIGI", "SEFER SAAT", "HİZMET VEREMEYECEK", "TATBİKAT",
+            )
+        )
+        out.append({
+            "id": aid,
+            "text": full_text,
+            "urgent": is_urgent,
+            "sourceUrl": urllib.parse.urljoin(BASE_URL, slug),
+        })
+        if len(out) >= limit:
+            break
+
+    return out
 
 
-def _clock_to_mins(t):
-    if not t or not TIME_RE.fullmatch(t):
+# =============================================================================
+# Sefer Saati Değişiklik Karşılaştırması (scheduleChanges)
+# =============================================================================
+
+def _clock_to_mins(t: str) -> int | None:
+    if not t or not re.fullmatch(r"\d{1,2}:\d{2}", t):
         return None
     h, m = map(int, t.split(":"))
     if h < 5:
@@ -1590,40 +1194,81 @@ def _clock_to_mins(t):
     return h * 60 + m
 
 
-def _first_time_and_col(trip):
+def _first_time_and_col(trip: dict[str, Any]) -> tuple[str, int]:
     for idx, t in enumerate(trip.get("times") or []):
-        if t and TIME_RE.fullmatch(t):
-            return t, idx
+        if t and re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
+            return str(t), idx
     return "", 0
 
 
-def _clean_stop_label(col_name):
-    s = (col_name or "").strip()
-    for suf in (" Kalkış", " KALKIŞ", " Varış", " VARIŞ", " Hareket", " HAREKET"):
-        if s.endswith(suf):
-            s = s[: -len(suf)].strip()
-    return s
+def _direction_stop_signature(d: dict[str, Any]) -> tuple[str, str]:
+    cols = d.get("columns") or []
+    if not cols:
+        return "", ""
+    first = norm_tr_key(shorten_stop_for_tab(str(cols[0])))
+    last = norm_tr_key(shorten_stop_for_tab(str(cols[-1])))
+    return first, last
 
 
-def _diff_direction(old_dir, new_dir):
+def _match_old_direction(
+    old_dirs: list[dict[str, Any]],
+    new_dir: dict[str, Any],
+    used_old_indices: set[int],
+    fallback_idx: int,
+) -> dict[str, Any] | None:
+    """
+    Yön sırası değişse bile (örn. eski PDF'te Dönüş önce, yeni sitede Gidiş önce)
+    kalkış/varış durak adına göre doğru eski yönü eşleştirerek sahte farkları önler.
+    """
+    if not old_dirs:
+        return None
+    n_first, n_last = _direction_stop_signature(new_dir)
+    best_idx = -1
+    best_score = -1
+
+    for idx, od in enumerate(old_dirs):
+        if idx in used_old_indices:
+            continue
+        o_first, o_last = _direction_stop_signature(od)
+        score = 0
+        if n_first and o_first and (n_first in o_first or o_first in n_first):
+            score += 2
+        if n_last and o_last and (n_last in o_last or o_last in n_last):
+            score += 2
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+
+    if best_idx >= 0 and best_score >= 2:
+        used_old_indices.add(best_idx)
+        return old_dirs[best_idx]
+
+    if 0 <= fallback_idx < len(old_dirs) and fallback_idx not in used_old_indices:
+        used_old_indices.add(fallback_idx)
+        return old_dirs[fallback_idx]
+
+    return None
+
+
+def _diff_direction(old_dir: dict[str, Any], new_dir: dict[str, Any]) -> list[str]:
     old_cols = old_dir.get("columns") or []
     new_cols = new_dir.get("columns") or []
     old_trips = old_dir.get("trips") or []
     new_trips = new_dir.get("trips") or []
 
-    def dep_prefix(cols, col_idx):
+    def dep_prefix(cols: list[str], col_idx: int) -> str:
         if 0 <= col_idx < len(cols):
-            lbl = _clean_stop_label(cols[col_idx])
+            lbl = clean_stop_base(cols[col_idx])
             if lbl:
                 return f"{lbl} kalkışlı "
         if cols:
-            lbl = _clean_stop_label(cols[0])
+            lbl = clean_stop_base(cols[0])
             if lbl:
                 return f"{lbl} kalkışlı "
         return ""
 
-    used_old = set()
-    used_new = set()
+    used_old: set[int] = set()
+    used_new: set[int] = set()
 
     # 1) Birebir aynı seferleri eşleştir
     for ni, nt in enumerate(new_trips):
@@ -1635,9 +1280,9 @@ def _diff_direction(old_dir, new_dir):
                 used_new.add(ni)
                 break
 
-    changes = []
+    changes: list[tuple[int, str]] = []
 
-    # 2) Kalkış saati aynı kalıp kalkış durağı / ara-varış saati / notu değişenler
+    # 2) Kalkış saati aynı kalıp ara/varış saati veya notu değişenler
     for ni, nt in enumerate(new_trips):
         if ni in used_new:
             continue
@@ -1651,26 +1296,19 @@ def _diff_direction(old_dir, new_dir):
             if oft == nft:
                 used_old.add(oi)
                 used_new.add(ni)
-                o_stop = _clean_stop_label(old_cols[o_col]) if o_col < len(old_cols) else ""
-                n_stop = _clean_stop_label(new_cols[n_col]) if n_col < len(new_cols) else ""
-                if o_stop and n_stop and o_stop != n_stop:
-                    changes.append((
-                        _clock_to_mins(nft) or 9999,
-                        f"{nft} seferi {o_stop} yerine {n_stop} kalkışlı yapılmıştır."
-                    ))
-                else:
+                pref = dep_prefix(new_cols, n_col)
+                if len(ot.get("times") or []) == len(nt.get("times") or []):
                     col_diffs = []
                     for ci in range(min(len(ot["times"]), len(nt["times"]), len(new_cols))):
                         if ot["times"][ci] != nt["times"][ci]:
-                            cname = _clean_stop_label(new_cols[ci])
+                            cname = clean_stop_base(new_cols[ci])
                             ov = ot["times"][ci] or "—"
                             nv = nt["times"][ci] or "—"
                             col_diffs.append(f"{cname} {ov} → {nv}")
-                    pref = dep_prefix(new_cols, n_col)
                     if col_diffs:
                         changes.append((
                             _clock_to_mins(nft) or 9999,
-                            f"{pref}{nft} seferinde ara/varış saati güncellenmiştir ({', '.join(col_diffs)})."
+                            f"{pref}{nft} seferinde ara/varış saati güncellenmiştir ({', '.join(col_diffs)}).",
                         ))
                     elif (ot.get("note") or "") != (nt.get("note") or ""):
                         onote = (ot.get("note") or "").strip()
@@ -1684,7 +1322,7 @@ def _diff_direction(old_dir, new_dir):
     rem_old = [(oi, old_trips[oi]) for oi in range(len(old_trips)) if oi not in used_old]
     rem_new = [(ni, new_trips[ni]) for ni in range(len(new_trips)) if ni not in used_new]
 
-    # 3) Saati kaydırılan seferleri (örn. 17:20 -> 17:35) en yakın zaman + aynı dosya önceliğiyle eşleştir
+    # 3) Saati kaydırılan seferleri eşleştir
     candidates = []
     for oi, ot in rem_old:
         oft, _ = _first_time_and_col(ot)
@@ -1704,8 +1342,8 @@ def _diff_direction(old_dir, new_dir):
                 candidates.append((score, delta, oi, ni))
     candidates.sort()
 
-    paired_old = set()
-    paired_new = set()
+    paired_old: set[int] = set()
+    paired_new: set[int] = set()
     for _, _, oi, ni in candidates:
         if oi in paired_old or ni in paired_new:
             continue
@@ -1717,7 +1355,7 @@ def _diff_direction(old_dir, new_dir):
         changes.append((_clock_to_mins(oft) or 9999, f"{pref}{oft} seferi {nft} yapılmıştır."))
 
     # 4) Kaldırılan ve yeni eklenen seferler
-    removed_by_pref = {}
+    removed_by_pref: dict[str, list[str]] = {}
     for oi, ot in rem_old:
         if oi in paired_old:
             continue
@@ -1733,7 +1371,7 @@ def _diff_direction(old_dir, new_dir):
             head = ", ".join(times_list[:6]) + ("..." if len(times_list) > 6 else "")
             changes.append((_clock_to_mins(times_list[0]) or 9999, f"{pref}{head} ({len(times_list)} sefer) kaldırılmıştır."))
 
-    added_by_pref = {}
+    added_by_pref: dict[str, list[str]] = {}
     for ni, nt in rem_new:
         if ni in paired_new:
             continue
@@ -1753,8 +1391,13 @@ def _diff_direction(old_dir, new_dir):
     return [c[1] for c in changes]
 
 
-def compute_section_changes(old_sec, new_sec, day_key, day_label, detected_at):
-    """İki tarife bölümü arasındaki sefer saat değişikliklerini insan okunur cümlelere çevirir."""
+def compute_section_changes(
+    old_sec: dict[str, Any] | None,
+    new_sec: dict[str, Any] | None,
+    day_key: str,
+    day_label: str,
+    detected_at: str,
+) -> dict[str, Any] | None:
     if not old_sec or not new_sec:
         return None
     old_hash = old_sec.get("pdfHash") or ""
@@ -1776,9 +1419,11 @@ def compute_section_changes(old_sec, new_sec, day_key, day_label, detected_at):
                 "items": [f"{nr['name']} hattı {day_label} tarifesine eklenmiştir."],
             })
             continue
-        items = []
+        items: list[str] = []
+        used_old_dirs: set[int] = set()
+        old_dirs = or_.get("directions") or []
         for di, nd in enumerate(nr.get("directions") or []):
-            od = (or_.get("directions") or [])[di] if di < len(or_.get("directions") or []) else None
+            od = _match_old_direction(old_dirs, nd, used_old_dirs, di)
             if not od:
                 items.append(f"{nd['title']} yönü eklenmiştir.")
             else:
@@ -1814,37 +1459,51 @@ def compute_section_changes(old_sec, new_sec, day_key, day_label, detected_at):
     }
 
 
-def download_file(url, dest_path):
-    last_err = None
-    for attempt in range(1, 4):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=120) as resp, open(dest_path, "wb") as out:
-                while True:
-                    chunk = resp.read(65536)
-                    if not chunk:
-                        break
-                    out.write(chunk)
-            return
-        except Exception as exc:
-            last_err = exc
-            print(f"İndirme deneme {attempt}/3 başarısız ({url}): {exc}", flush=True)
-            if attempt < 3:
-                time.sleep(3)
-    raise last_err
+# =============================================================================
+# Doğrulama & Ana Akış
+# =============================================================================
+
+def compute_routes_hash(routes: list[dict[str, Any]]) -> str:
+    payload = json.dumps(routes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def validate_database(db):
-    errors = []
+def build_section(
+    sec_key: str,
+    routes: list[dict[str, Any]],
+    existing_sec: dict[str, Any] | None,
+    today_label: str,
+) -> dict[str, Any]:
+    content_hash = compute_routes_hash(routes)
+    # İçerik değişmemişse önceki period etiketini koruyarak gereksiz günlük commit'i önle
+    if (
+        isinstance(existing_sec, dict)
+        and existing_sec.get("pdfHash") == content_hash
+        and existing_sec.get("period")
+    ):
+        period = existing_sec["period"]
+    else:
+        prefix = "Cuma Özel" if sec_key == "friday" else "Güncel Tarife"
+        period = f"{prefix} • {today_label}"
+
+    return {
+        "title": SECTION_TITLES[sec_key],
+        "period": period,
+        "sourceUrl": HATLAR_URL,
+        "pdfHash": content_hash,
+        "routes": routes,
+    }
+
+
+def validate_database(db: dict[str, Any]) -> None:
+    errors: list[str] = []
     if len(db["weekday"]["routes"]) < 10:
         errors.append(f"Hafta içi hat sayısı beklenenden az: {len(db['weekday']['routes'])}")
     if len(db["weekend"]["routes"]) < 8:
         errors.append(f"Hafta sonu hat sayısı beklenenden az: {len(db['weekend']['routes'])}")
-    if len(db.get("friday", {}).get("routes", [])) < 2:
-        errors.append(f"Cuma hat sayısı beklenenden az: {len(db.get('friday', {}).get('routes', []))}")
 
     for sec_key in ("weekday", "friday", "weekend"):
-        seen_codes = set()
+        seen_codes: set[str] = set()
         for r in db[sec_key]["routes"]:
             if r["code"] in seen_codes:
                 errors.append(f"{sec_key}/{r['code']}: tekrarlayan hat kodu")
@@ -1864,37 +1523,15 @@ def validate_database(db):
         raise ValueError("Doğrulama hataları:\n  " + "\n  ".join(errors[:20]))
 
 
-def strip_timestamp(obj):
+def strip_timestamp(obj: dict[str, Any]) -> dict[str, Any]:
     copy = dict(obj)
     copy.pop("generatedAt", None)
     return copy
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Çanakkale Belediyesi PDF sefer saatleri güncelleyici")
-    parser.add_argument("--local-weekday", help="Yerel hafta içi PDF yolu (test için)")
-    parser.add_argument("--local-prev-weekday", help="Karşılaştırma için önceki yerel hafta içi PDF yolu")
-    parser.add_argument("--local-friday", nargs="*", help="Yerel Cuma PDF yolları (test için)")
-    parser.add_argument("--local-weekend", help="Yerel hafta sonu PDF yolu (test için)")
-    parser.add_argument(
-        "--weekday-url",
-        default="https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/3-ARALIK-7.pdf",
-    )
-    parser.add_argument(
-        "--prev-weekday-url",
-        default="https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/1-ARALIK.pdf",
-    )
-    parser.add_argument(
-        "--friday-urls",
-        nargs="*",
-        default=[
-            "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/C4-HATTI-CUMA-SEFERLERI.pdf",
-            "https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/CUMA-SAATLERI-1.pdf",
-        ],
-    )
-    parser.add_argument(
-        "--weekend-url",
-        default="https://ulasim.canakkale.bel.tr/wp-content/uploads/2018/02/28-KASIM-5.pdf",
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Çanakkale Belediyesi (ulasim.canakkale.bel.tr) sefer saatleri otomatik güncelleyici"
     )
     parser.add_argument(
         "--out",
@@ -1905,11 +1542,20 @@ def main():
         ],
         help="Yazılacak JSON hedef yolları",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=3,
+        help="Eşzamanlı hat sayfası indirme iş parçacığı sayısı",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Dosyalara yazmadan yalnızca çekim ve doğrulama sonucunu raporlar",
+    )
     args = parser.parse_args()
 
-    # Önceki timetables.json varsa oku (hem geçmiş değişiklikleri korumak hem yeni PDF ile kıyaslamak için)
-    existing = None
-    primary_out = args.out[0]
+    existing: dict[str, Any] | None = None
     for candidate in args.out:
         if os.path.exists(candidate):
             try:
@@ -1919,134 +1565,136 @@ def main():
             except Exception:
                 pass
 
-    now_iso = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).isoformat(timespec="seconds")
-    announcements = []
-    prev_wd_sec = None
-    prev_we_sec = None
+    now_dt = datetime.datetime.now(TRT)
+    now_iso = now_dt.isoformat(timespec="seconds")
+    today_label = now_dt.strftime("%d.%m.%Y")
 
-    with tempfile.TemporaryDirectory() as tmp:
-        if args.local_weekday and args.local_weekend:
-            wd_path, we_path = args.local_weekday, args.local_weekend
-            wd_url, we_url = args.weekday_url, args.weekend_url
-            local_fris = args.local_friday or []
-            fri_pairs = [
-                (p, args.friday_urls[i] if i < len(args.friday_urls) else p)
-                for i, p in enumerate(local_fris)
-            ]
-            if args.local_prev_weekday and os.path.exists(args.local_prev_weekday):
-                prev_wd_sec = parse_pdf(args.local_prev_weekday, is_weekday=True, source_url=args.prev_weekday_url)
-            if existing:
-                announcements = existing.get("announcements") or []
-        else:
-            wd_url, prev_wd_url, fri_urls, we_url, prev_we_url, announcements = discover_municipality_data()
-            print(f"Bulunan Hafta İçi PDF : {wd_url}", flush=True)
-            if prev_wd_url:
-                print(f"Önceki Hafta İçi PDF  : {prev_wd_url}", flush=True)
-            print(f"Bulunan Cuma PDF'leri : {fri_urls}", flush=True)
-            print(f"Bulunan Hafta Sonu PDF: {we_url}", flush=True)
-            print(f"Bulunan Ulaşım Duyurusu: {len(announcements)} adet", flush=True)
+    print(f"Hat listesi çekiliyor: {HATLAR_URL}", flush=True)
+    hatlar_html = fetch_text(HATLAR_URL)
+    route_metas = discover_routes_from_hatlar(hatlar_html)
+    if len(route_metas) < 10:
+        raise RuntimeError(f"/hatlar sayfasında beklenen sayıda hat bulunamadı: {len(route_metas)}")
+    print(f"Tespit edilen hat sayısı: {len(route_metas)} ({', '.join(r['kod'] for r in route_metas)})", flush=True)
 
-            wd_path = os.path.join(tmp, "hafta_ici.pdf")
-            we_path = os.path.join(tmp, "hafta_sonu.pdf")
-            download_file(wd_url, wd_path)
-            print("Hafta içi PDF indirildi.", flush=True)
+    # Tüm hat sayfalarını paralel indirip ayrıştır
+    results_by_slug: dict[str, dict[str, dict[str, Any]]] = {}
+    failed_slugs: list[tuple[str, str]] = []
 
-            fri_pairs = []
-            for idx, furl in enumerate(fri_urls):
-                fpath = os.path.join(tmp, f"cuma_{idx}.pdf")
-                download_file(furl, fpath)
-                fri_pairs.append((fpath, furl))
-                print(f"Cuma PDF #{idx + 1} indirildi.", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        future_map = {pool.submit(fetch_and_parse_route, meta): meta for meta in route_metas}
+        for fut in concurrent.futures.as_completed(future_map):
+            meta = future_map[fut]
+            try:
+                slug, per_sec = fut.result()
+                results_by_slug[slug] = per_sec
+            except Exception as exc:
+                failed_slugs.append((meta["slug"], str(exc)))
 
-            download_file(we_url, we_path)
-            print("Hafta sonu PDF indirildi.", flush=True)
+    if failed_slugs:
+        raise RuntimeError(f"Bazı hat sayfaları okunamadı: {failed_slugs}")
 
-            new_wd_preview_hash = hashlib.sha256(open(wd_path, "rb").read()).hexdigest()[:16]
-            existing_changes_ids = {c.get("id", "") for c in (existing.get("scheduleChanges") or [])} if existing else set()
-            has_diff_for_new_wd = any(cid.endswith(f"->{new_wd_preview_hash}") and cid.startswith("weekday:") for cid in existing_changes_ids)
-            if prev_wd_url and not has_diff_for_new_wd and (
-                not existing or (existing.get("weekday") or {}).get("pdfHash") == new_wd_preview_hash
-            ):
-                try:
-                    prev_wd_path = os.path.join(tmp, "prev_hafta_ici.pdf")
-                    download_file(prev_wd_url, prev_wd_path)
-                    prev_wd_sec = parse_pdf(prev_wd_path, is_weekday=True, source_url=prev_wd_url)
-                    print("Önceki hafta içi PDF karşılaştırma için indirildi.", flush=True)
-                except Exception as exc:
-                    print(f"Önceki hafta içi PDF kıyaslaması atlandı: {exc}", flush=True)
+    # /hatlar görsel sırasını koruyarak gün bölümlerini oluştur
+    section_routes: dict[str, list[dict[str, Any]]] = {"weekday": [], "friday": [], "weekend": []}
+    seen_per_sec: dict[str, set[str]] = {"weekday": set(), "friday": set(), "weekend": set()}
 
-            new_we_preview_hash = hashlib.sha256(open(we_path, "rb").read()).hexdigest()[:16]
-            has_diff_for_new_we = any(cid.endswith(f"->{new_we_preview_hash}") and cid.startswith("weekend:") for cid in existing_changes_ids)
-            if prev_we_url and not has_diff_for_new_we and (
-                not existing or (existing.get("weekend") or {}).get("pdfHash") == new_we_preview_hash
-            ):
-                try:
-                    prev_we_path = os.path.join(tmp, "prev_hafta_sonu.pdf")
-                    download_file(prev_we_url, prev_we_path)
-                    prev_we_sec = parse_pdf(prev_we_path, is_weekday=False, source_url=prev_we_url)
-                    print("Önceki hafta sonu PDF karşılaştırma için indirildi.", flush=True)
-                except Exception as exc:
-                    print(f"Önceki hafta sonu PDF kıyaslaması atlandı: {exc}", flush=True)
+    for meta in route_metas:
+        per_sec = results_by_slug.get(meta["slug"], {})
+        for sec_key, route_obj in per_sec.items():
+            code = route_obj["code"]
+            if code in seen_per_sec[sec_key]:
+                continue
+            seen_per_sec[sec_key].add(code)
+            section_routes[sec_key].append(route_obj)
 
-        new_weekday = parse_pdf(wd_path, is_weekday=True, source_url=wd_url)
-        new_friday = parse_friday_pdfs(fri_pairs)
-        new_weekend = parse_pdf(we_path, is_weekday=False, source_url=we_url)
+    new_weekday = build_section("weekday", section_routes["weekday"], existing.get("weekday") if existing else None, today_label)
+    new_friday = build_section("friday", section_routes["friday"], existing.get("friday") if existing else None, today_label)
+    new_weekend = build_section("weekend", section_routes["weekend"], existing.get("weekend") if existing else None, today_label)
 
-        # Sefer saati değişiklik geçmişini güncelle
-        schedule_changes = list((existing.get("scheduleChanges") or []) if existing else [])
-        seen_batch_ids = {c.get("id") for c in schedule_changes}
+    # Ana sayfa hat uyarıları + /duyurular (geçici hata olursa mevcut duyuruları koru)
+    announcements: list[dict[str, Any]] = []
+    try:
+        home_html = fetch_text(BASE_URL)
+        announcements.extend(extract_homepage_alerts(home_html))
+    except Exception as exc:
+        print(f"Ana sayfa hat uyarıları okunamadı (atlanıyor): {exc}", flush=True)
 
-        comparisons = [
-            ("weekday", "Hafta İçi", prev_wd_sec or (existing.get("weekday") if existing else None), new_weekday),
-            ("friday", "Cuma", existing.get("friday") if existing else None, new_friday),
-            ("weekend", "Hafta Sonu", prev_we_sec or (existing.get("weekend") if existing else None), new_weekend),
-        ]
-        new_batches = []
-        for day_key, day_label, old_sec, new_sec in comparisons:
-            batch = compute_section_changes(old_sec, new_sec, day_key, day_label, now_iso)
-            if batch and batch["id"] not in seen_batch_ids:
-                seen_batch_ids.add(batch["id"])
-                new_batches.append(batch)
-                print(
-                    f"Sefer değişikliği tespit edildi ({day_label}): "
-                    f"{batch['fromPeriod']} -> {batch['toPeriod']} ({len(batch['routes'])} hat)",
-                    flush=True,
-                )
+    try:
+        duyurular_html = fetch_text(DUYURULAR_URL)
+        existing_ids = {a["id"] for a in announcements}
+        for item in extract_duyurular(duyurular_html, limit=6):
+            if item["id"] not in existing_ids:
+                announcements.append(item)
+                existing_ids.add(item["id"])
+    except Exception as exc:
+        print(f"/duyurular sayfası okunamadı (atlanıyor): {exc}", flush=True)
+        if not announcements and existing:
+            announcements = list(existing.get("announcements") or [])
 
-        if new_batches:
-            schedule_changes = (new_batches + schedule_changes)[:15]
+    # Sefer saati değişiklik geçmişini güncelle
+    # Not: Eski WordPress PDF kaynağından yeni web kaynağına ilk geçişte toplu sahte fark
+    # oluşturmamak için yalnızca aynı kaynaktan (ulasim.canakkale.bel.tr/hatlar) gelen
+    # önceki bölümlerle kıyasla.
+    schedule_changes = list((existing.get("scheduleChanges") or []) if existing else [])
+    seen_batch_ids = {c.get("id") for c in schedule_changes}
 
-        output = {
-            "schemaVersion": 4,
-            "generatedAt": now_iso,
-            "weekday": new_weekday,
-            "friday": new_friday,
-            "weekend": new_weekend,
-            "scheduleChanges": schedule_changes,
-            "announcements": announcements,
-        }
+    comparisons = [
+        ("weekday", "Hafta İçi", existing.get("weekday") if existing else None, new_weekday),
+        ("friday", "Cuma", existing.get("friday") if existing else None, new_friday),
+        ("weekend", "Hafta Sonu", existing.get("weekend") if existing else None, new_weekend),
+    ]
+    new_batches = []
+    for day_key, day_label, old_sec, new_sec in comparisons:
+        if not old_sec or (old_sec.get("sourceUrl") or "") != HATLAR_URL:
+            continue
+        batch = compute_section_changes(old_sec, new_sec, day_key, day_label, now_iso)
+        if batch and batch["id"] not in seen_batch_ids:
+            seen_batch_ids.add(batch["id"])
+            new_batches.append(batch)
+            print(
+                f"Sefer değişikliği tespit edildi ({day_label}): "
+                f"{batch['fromPeriod']} -> {batch['toPeriod']} ({len(batch['routes'])} hat)",
+                flush=True,
+            )
+
+    if new_batches:
+        schedule_changes = (new_batches + schedule_changes)[:15]
+
+    output = {
+        "schemaVersion": 4,
+        "generatedAt": now_iso,
+        "weekday": new_weekday,
+        "friday": new_friday,
+        "weekend": new_weekend,
+        "scheduleChanges": schedule_changes,
+        "announcements": announcements,
+    }
 
     validate_database(output)
 
-    # Eğer içerik değişmemişse boş commit atmamak için generatedAt'i koru
-    if existing is not None:
-        try:
-            if strip_timestamp(existing) == strip_timestamp(output):
-                print("Değişiklik yok — mevcut timetables.json zaten güncel.")
-                for target in args.out:
-                    if not os.path.exists(target):
-                        os.makedirs(os.path.dirname(target), exist_ok=True)
-                        with open(target, "w", encoding="utf-8") as wf:
-                            json.dump(existing, wf, ensure_ascii=False, indent=2)
-                return
-        except Exception:
-            pass
+    if args.dry_run:
+        print("\n[DRY-RUN] Doğrulama başarıyla geçti, dosyalara yazılmadı.")
+    else:
+        # İçerik değişmemişse boş commit atmamak için mevcut dosyayı koru
+        if existing is not None:
+            try:
+                if strip_timestamp(existing) == strip_timestamp(output):
+                    print("Değişiklik yok — mevcut timetables.json zaten güncel.")
+                    for target in args.out:
+                        if not os.path.exists(target):
+                            os.makedirs(os.path.dirname(target), exist_ok=True)
+                            with open(target, "w", encoding="utf-8") as wf:
+                                json.dump(existing, wf, ensure_ascii=False, indent=2)
+                    return
+            except Exception:
+                pass
 
-    for target in args.out:
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "w", encoding="utf-8") as f:
-            json.dump(output, f, ensure_ascii=False, indent=2)
-        print(f"Yazıldı: {target}")
+        for target in args.out:
+            parent = os.path.dirname(target)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                json.dump(output, f, ensure_ascii=False, indent=2)
+            print(f"Yazıldı: {target}")
 
     for sec_key in ("weekday", "friday", "weekend"):
         sec = output[sec_key]
@@ -2054,15 +1702,14 @@ def main():
         for r in sec["routes"]:
             bld_cnt = sum(1 for d in r["directions"] for tr in d["trips"] if tr["bld"])
             tot_cnt = sum(len(d["trips"]) for d in r["directions"])
-            print(f"  {r['code']:6s} | {r['name']:26s} | {tot_cnt:3d} sefer (BLD: {bld_cnt:3d}) | not: {len(r['notes'])}")
-
-    print(f"\n=== Sefer Saati Değişiklikleri: {len(output['scheduleChanges'])} kayıt ===")
-    for b in output["scheduleChanges"]:
-        print(f"  [{b['dayLabel']}] {b['fromPeriod']} -> {b['toPeriod']}: {[r['code'] for r in b['routes']]}")
+            print(
+                f"  {r['code']:6s} | {r['name'][:34]:34s} | "
+                f"{len(r['directions'])} yön | {tot_cnt:3d} sefer (BLD: {bld_cnt:3d}) | not: {len(r['notes'])}"
+            )
 
     print(f"\n=== Ulaşım Duyuruları: {len(output['announcements'])} kayıt ===")
     for a in output["announcements"]:
-        print(f"  [urgent={a['urgent']}] {a['text'][:120]}")
+        print(f"  [urgent={a['urgent']}] {a['text'].splitlines()[0][:110]}")
 
 
 if __name__ == "__main__":
