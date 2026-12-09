@@ -90,6 +90,31 @@ class DosyaEstimator(private val context: Context) {
         private const val SERVICE_DAY_CUTOFF_MIN = SERVICE_DAY_CUTOFF_HOURS * 60
 
         private val TR_TIME_ZONE = TimeZone.getTimeZone("Europe/Istanbul")
+        private val EXPLICIT_OHO_PLATE_RE = Regex("^17HO?\\d+$")
+
+        private fun isExplicitOhoPlate(normPlate: String, isBld: Boolean): Boolean =
+            !isBld && EXPLICIT_OHO_PLATE_RE.matches(normPlate)
+
+        private fun isStrictBldCrossDosya(dosyaKey: String): Boolean {
+            val nd = normalizeTr(dosyaKey)
+            return nd.startsWith("C10") || nd.startsWith("C960")
+        }
+
+        private fun isForbiddenOpForBus(
+            isBld: Boolean,
+            isKepezBld: Boolean,
+            isExplicitOho: Boolean,
+            hasKpzDosya: Boolean,
+            dosyaKey: String,
+            op: String,
+            isVerifiedRemoteLock: Boolean
+        ): Boolean {
+            if (op == "KPZ_BLD" && !isKepezBld) return true
+            if (isStrictBldCrossDosya(dosyaKey) && !isBld) return true
+            if (hasKpzDosya && isKepezBld && op != "KPZ_BLD" && !isVerifiedRemoteLock) return true
+            if (isExplicitOho && op == "BLD" && !isVerifiedRemoteLock) return true
+            return false
+        }
 
         private val NOTE_DOSYA_RE = Regex("^(\\d{1,2})\\s*nolu\\s*dosya", RegexOption.IGNORE_CASE)
         private val CROSS_C14_RE = Regex("(\\d{1,2}:\\d{2})(?:\\s*['’]?(?:da|de|ta|te))?(?:[^0-9\\n]{0,25})\\(?\\s*[ÇC]-?14\\s*\\)?", RegexOption.IGNORE_CASE)
@@ -456,6 +481,7 @@ class DosyaEstimator(private val context: Context) {
         val isAtTripEnd: Boolean,
         val isBld: Boolean,
         val isKepezBld: Boolean,
+        val isExplicitOho: Boolean,
         val lockedDosya: String?,
         val lockedFromRemote: Boolean,
         val lockedRemoteTrips: Int,
@@ -807,6 +833,7 @@ class DosyaEstimator(private val context: Context) {
                         fleetInfo.operator.contains("Belediye", ignoreCase = true)
                     )
                 val normPlate = normalizeTr(bus.plate)
+                val isExplicitOho = isExplicitOhoPlate(normPlate, isBld)
                 val lockKey = if (normPlate.isNotEmpty()) "$normPlate|$normLine" else ""
 
                 // İlk duraktan net ve çakışmasız canlı kalkış gözlemi -> gün boyu kilitle
@@ -836,6 +863,7 @@ class DosyaEstimator(private val context: Context) {
                                 estDepEff,
                                 isBld,
                                 isKepezBld,
+                                isExplicitOho,
                                 hasMixedBld,
                                 hasKpzDosya,
                                 dosyaOpMap
@@ -852,9 +880,22 @@ class DosyaEstimator(private val context: Context) {
 
                 val (locked, lockedRemote, lockedRemoteTrips, prevConfirmed) = if (lockKey.isNotEmpty()) {
                     synchronized(lock) {
-                        val dl = dailyLocks[lockKey]
+                        val rawDl = dailyLocks[lockKey]
+                        val dl = if (rawDl != null) {
+                            val dlOp = dosyaOpMap[rawDl.dosya]
+                            if (dlOp != null && isForbiddenOpForBus(isBld, isKepezBld, isExplicitOho, hasKpzDosya, rawDl.dosya, dlOp, rawDl.fromRemote)) {
+                                dailyLocks.remove(lockKey)
+                                locksDirty = true
+                                null
+                            } else rawDl
+                        } else null
                         val lastPair = lastConfirmedByKey[normPlate]
-                        val prevC = if (lastPair != null && lastPair.first == normLine) lastPair.second else null
+                        val prevC = if (lastPair != null && lastPair.first == normLine) {
+                            val pOp = dosyaOpMap[lastPair.second]
+                            if (pOp != null && isForbiddenOpForBus(isBld, isKepezBld, isExplicitOho, hasKpzDosya, lastPair.second, pOp, false)) {
+                                null
+                            } else lastPair.second
+                        } else null
                         if (dl != null) {
                             QuadLockState(dl.dosya, dl.fromRemote, dl.remoteTrips, prevC)
                         } else {
@@ -907,6 +948,7 @@ class DosyaEstimator(private val context: Context) {
                     isAtTripEnd = isAtEnd,
                     isBld = isBld,
                     isKepezBld = isKepezBld,
+                    isExplicitOho = isExplicitOho,
                     lockedDosya = locked,
                     lockedFromRemote = lockedRemote,
                     lockedRemoteTrips = lockedRemoteTrips,
@@ -973,8 +1015,7 @@ class DosyaEstimator(private val context: Context) {
                 for ((otherKey, otherCands) in candsByDosya) {
                     if (otherKey == lockedKey) continue
                     val op = dosyaOpMap[otherKey] ?: "OHO"
-                    if (op == "KPZ_BLD" && !bf.isKepezBld) continue
-                    if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD") continue
+                    if (isForbiddenOpForBus(bf.isBld, bf.isKepezBld, bf.isExplicitOho, bf.hasKpzDosya, otherKey, op, false)) continue
                     if (bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")) continue
                     val err = otherCands.minOfOrNull { computeBusCandidateError(bf, it, nowEff, lockedKey) } ?: continue
                     if (err < bestOtherErr) bestOtherErr = err
@@ -1017,7 +1058,7 @@ class DosyaEstimator(private val context: Context) {
             val bf = features[bi]
             val lk = effectiveLocks[bi] ?: continue
             val op = dosyaOpMap[lk] ?: continue
-            val matchesOp = when {
+            val matchesOp = !isForbiddenOpForBus(bf.isBld, bf.isKepezBld, bf.isExplicitOho, bf.hasKpzDosya, lk, op, false) && when {
                 bf.hasKpzDosya && bf.isKepezBld -> op == "KPZ_BLD"
                 op == "KPZ_BLD" -> bf.isKepezBld
                 bf.hasMixedBld -> bf.isBld == (op == "BLD" || op == "KPZ_BLD")
@@ -1056,19 +1097,19 @@ class DosyaEstimator(private val context: Context) {
             for (di in 0 until nD) {
                 val dosya = dosyaList[di]
                 val op = dosyaOpMap[dosya] ?: "OHO"
-                // ÖHO / Çanakkale BLD aracı asla KPZ BLD seferini çalamaz!
-                if (op == "KPZ_BLD" && !bf.isKepezBld) continue
-
                 val lockedMatches = effectiveLocked != null && effectiveLocked == dosya
-                // Kepez BLD aracı kendi KPZ BLD seferleri varken ÖHO dosyasını çalamaz
-                // (yalnızca buluttan doğrulanmış gerçek takviye kilidi varsa izin ver)
-                if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD" && !(lockedMatches && bf.lockedFromRemote)) {
+                // İşletmeci katı sınırları:
+                // - ÖHO (17 H / 17 HO) asla KPZ BLD, Ç10-x, Ç960-x veya BLD dosyasını çalamaz
+                //   (yalnızca buluttan doğrulanmış takviye kilidi varsa normal BLD dosyasına izin ver)
+                // - Kepez BLD kendi KPZ BLD seferleri varken ÖHO dosyasını çalamaz
+                if (isForbiddenOpForBus(bf.isBld, bf.isKepezBld, bf.isExplicitOho, bf.hasKpzDosya, dosya, op, lockedMatches && bf.lockedFromRemote)) {
                     continue
                 }
 
                 val opMatchesBus = when {
                     bf.hasKpzDosya && bf.isKepezBld -> op == "KPZ_BLD"
                     bf.hasMixedBld -> bf.isBld == (op == "BLD" || op == "KPZ_BLD")
+                    bf.isExplicitOho && (op == "BLD" || op == "KPZ_BLD") -> false
                     else -> true
                 }
                 // Başka bir doğru-işletmecili aracın kilitli olduğu dosyayı yanlış-işletmecili kilitsiz araç çalamaz!
@@ -1297,12 +1338,12 @@ class DosyaEstimator(private val context: Context) {
                 val d = cand.effectiveKey
                 if (d.isEmpty() || normalizeTr(d) == "ILAVE" || d in usedDosyas) continue
                 val op = dosyaOpMap[d] ?: "OHO"
-                if (op == "KPZ_BLD" && !bf.isKepezBld) continue
-                if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD") continue
+                if (isForbiddenOpForBus(bf.isBld, bf.isKepezBld, bf.isExplicitOho, bf.hasKpzDosya, d, op, false)) continue
 
                 val err = computeBusCandidateError(bf, cand, nowEff, effectiveLocks[bi])
                 if (err > FALLBACK_MAX_ERR_MIN) continue
-                val opMismatch = bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")
+                val opMismatch = (bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")) ||
+                    (bf.isExplicitOho && (op == "BLD" || op == "KPZ_BLD"))
                 if (opMismatch && err > 8.0) continue
                 var score = err + if (opMismatch) 20.0 else 0.0
                 if (score < bestScore) {
@@ -1763,6 +1804,7 @@ class DosyaEstimator(private val context: Context) {
         estDepEff: Double,
         isBld: Boolean,
         isKepezBld: Boolean,
+        isExplicitOho: Boolean,
         hasMixedBld: Boolean,
         hasKpzDosya: Boolean,
         dosyaOpMap: Map<String, String>
@@ -1773,8 +1815,7 @@ class DosyaEstimator(private val context: Context) {
         for (c in candidates) {
             if (c.effectiveKey.isEmpty()) continue
             val op = dosyaOpMap[c.effectiveKey] ?: "OHO"
-            if (op == "KPZ_BLD" && !isKepezBld) continue
-            if (hasKpzDosya && isKepezBld && op != "KPZ_BLD") continue
+            if (isForbiddenOpForBus(isBld, isKepezBld, isExplicitOho, hasKpzDosya, c.effectiveKey, op, false)) continue
 
             val diff = abs(estDepEff - c.startEffMin.toDouble())
             if (diff > 4.5) continue

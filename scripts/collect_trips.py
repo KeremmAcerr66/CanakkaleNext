@@ -1021,6 +1021,17 @@ CROSS_SRC_LINE_MAP: dict[str, str] = {
     "C960": "960",
 }
 
+EXPLICIT_OHO_PLATE_RE = re.compile(r"^17HO?\d+$")
+
+
+def is_explicit_oho_plate(plate: str, is_bld: bool) -> bool:
+    return (not is_bld) and bool(EXPLICIT_OHO_PLATE_RE.match(normalize_tr(plate)))
+
+
+def is_strict_bld_cross_dosya(dosya: str) -> bool:
+    nd = normalize_tr(dosya)
+    return nd.startswith("C10") or nd.startswith("C960")
+
 
 def parse_cross_line_source(dosya: str) -> tuple[str, str] | None:
     if "-" not in dosya:
@@ -1147,6 +1158,7 @@ def solve_unique_dosyas_for_line(
                 p_trips = trips_by_plate[plate]
                 p_is_kpz = fleet.is_kepez_bld(plate)
                 p_is_bld = fleet.is_bld(plate)
+                p_is_explicit_oho = is_explicit_oho_plate(plate, p_is_bld)
 
                 resolved_trips: list[tuple[int, list[int]]] = []
                 for t in p_trips:
@@ -1204,16 +1216,19 @@ def solve_unique_dosyas_for_line(
 
                     # İşletmeci uyumu cezası / ödülü
                     op = dosya_op[dosya]
+                    if (op == "KPZ_BLD" and not p_is_kpz) or (is_strict_bld_cross_dosya(dosya) and not p_is_bld):
+                        row_costs.append(INF_COST)
+                        row_slots.append(set())
+                        continue
                     op_adj = 0.0
                     if has_kpz_dosya and p_is_kpz:
                         op_adj = -14.0 if op == "KPZ_BLD" else 35.0
-                    elif op == "KPZ_BLD" and not p_is_kpz:
-                        op_adj = 80.0
-                    elif has_mixed_bld:
-                        if p_is_bld and op == "OHO":
-                            op_adj = 22.0
-                        elif not p_is_bld and op in ("BLD", "KPZ_BLD"):
-                            op_adj = 26.0
+                    elif has_mixed_bld and p_is_bld and op == "OHO":
+                        op_adj = 22.0
+                    elif p_is_explicit_oho and op in ("BLD", "KPZ_BLD"):
+                        op_adj = 40.0
+                    elif has_mixed_bld and (not p_is_bld) and op in ("BLD", "KPZ_BLD"):
+                        op_adj = 26.0
                     cross_adj = -14.0 if cross_matches else (18.0 if cross_conflicts else 0.0)
 
                     # Her tekil eşleşen sefer yakınlığına göre güçlü ödül verir; 1 seferlik aday hafif ödül alır
@@ -1287,6 +1302,7 @@ def solve_unique_dosyas_for_line(
                 continue
             p_is_kpz = fleet.is_kepez_bld(plate)
             p_is_bld = fleet.is_bld(plate)
+            p_is_explicit_oho = is_explicit_oho_plate(plate, p_is_bld)
 
             best_backup_dosya = ""
             best_backup_score = 1e9
@@ -1296,12 +1312,14 @@ def solve_unique_dosyas_for_line(
                 op = dosya_op[dosya]
                 if op == "KPZ_BLD" and not p_is_kpz:
                     continue
+                if is_strict_bld_cross_dosya(dosya) and not p_is_bld:
+                    continue
                 cross_src = parse_cross_line_source(dosya) if source_hints else None
                 cross_known = source_hints.get((plate, cross_src[0])) if (source_hints and cross_src) else None
                 if cross_known and cross_src and cross_known != cross_src[1]:
                     continue
-                op_mismatch = has_mixed_bld and (
-                    (p_is_bld and op == "OHO") or (not p_is_bld and op in ("BLD", "KPZ_BLD"))
+                op_mismatch = (has_mixed_bld and p_is_bld and op == "OHO") or (
+                    (not p_is_bld) and op in ("BLD", "KPZ_BLD") and (has_mixed_bld or p_is_explicit_oho)
                 )
 
                 sched_by_dir = dosya_sched[dosya]

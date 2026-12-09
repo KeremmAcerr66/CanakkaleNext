@@ -55,6 +55,15 @@ object TripHistoryRepository {
 
     private val trLocale = TR_LOCALE
     private val trTimeZone = TimeZone.getTimeZone("Europe/Istanbul")
+    private val explicitOhoPlateRe = Regex("^17HO?\\d+$")
+
+    private fun isExplicitOhoPlate(plate: String, isBld: Boolean): Boolean =
+        !isBld && explicitOhoPlateRe.matches(normalizeTr(plate))
+
+    private fun isStrictBldCrossDosya(dosya: String): Boolean {
+        val nd = normalizeTr(dosya)
+        return nd.startsWith("C10") || nd.startsWith("C960")
+    }
 
     private val stopAliases: Map<String, Set<String>> = mapOf(
         "ELBI" to setOf("ELBI", "HUSEYIN", "KAMPUS", "TERZIOGLU", "ARDES", "MUHENDISLIK"),
@@ -572,6 +581,7 @@ object TripHistoryRepository {
                     val pTrips = tripsByPlate[plate].orEmpty()
                     val pIsKpz = isKepezBldPlate(plate)
                     val pIsBld = isBelediyePlate(plate)
+                    val pIsExplicitOho = isExplicitOhoPlate(plate, pIsBld)
 
                     val resolved = ArrayList<Pair<Int, List<Int>>>(pTrips.size)
                     for (t in pTrips) {
@@ -617,10 +627,12 @@ object TripHistoryRepository {
                         if (avgErr > overallMaxErr) continue
 
                         val op = dosyaOp[dosya] ?: "OHO"
+                        if (op == "KPZ_BLD" && !pIsKpz) continue
+                        if (isStrictBldCrossDosya(dosya) && !pIsBld) continue
                         val opAdj = when {
                             hasKpzDosya && pIsKpz -> if (op == "KPZ_BLD") -14.0 else 35.0
-                            op == "KPZ_BLD" && !pIsKpz -> 80.0
                             hasMixedBld && pIsBld && op == "OHO" -> 22.0
+                            pIsExplicitOho && (op == "BLD" || op == "KPZ_BLD") -> 40.0
                             hasMixedBld && !pIsBld && (op == "BLD" || op == "KPZ_BLD") -> 26.0
                             else -> 0.0
                         }
@@ -696,6 +708,7 @@ object TripHistoryRepository {
                 if (resolved.isEmpty()) continue
                 val pIsKpz = isKepezBldPlate(plate)
                 val pIsBld = isBelediyePlate(plate)
+                val pIsExplicitOho = isExplicitOhoPlate(plate, pIsBld)
 
                 var bestBackupDosya = ""
                 var bestBackupScore = Double.POSITIVE_INFINITY
@@ -704,12 +717,12 @@ object TripHistoryRepository {
                 for (dosya in dosyaList) {
                     val op = dosyaOp[dosya] ?: "OHO"
                     if (op == "KPZ_BLD" && !pIsKpz) continue
+                    if (isStrictBldCrossDosya(dosya) && !pIsBld) continue
                     val crossSrc = if (sourceHints.isNotEmpty()) parseCrossLineSource(dosya) else null
                     val crossKnown = if (crossSrc != null) sourceHints[plate to crossSrc.first] else null
                     if (crossKnown != null && crossSrc != null && crossKnown != crossSrc.second) continue
-                    val opMismatch = hasMixedBld && (
-                        (pIsBld && op == "OHO") || (!pIsBld && (op == "BLD" || op == "KPZ_BLD"))
-                    )
+                    val opMismatch = (hasMixedBld && pIsBld && op == "OHO") ||
+                        (!pIsBld && (op == "BLD" || op == "KPZ_BLD") && (hasMixedBld || pIsExplicitOho))
 
                     val schedByDir = dosyaSched[dosya] ?: continue
                     val res = matchTripsUnique(resolved, schedByDir, minOf(maxDiff, 16))
