@@ -981,6 +981,7 @@ def solve_unique_dosyas_for_line(
                 row_costs: list[float] = []
                 row_slots: list[set[tuple[int, int]]] = []
 
+                is_single_dosya = len(dosya_list) == 1
                 for dosya in dosya_list:
                     sched_by_dir = dosya_sched[dosya]
                     matched, err_sum, gain_sum, matched_slots = _match_trips_unique(resolved_trips, sched_by_dir, max_diff)
@@ -998,11 +999,13 @@ def solve_unique_dosyas_for_line(
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
-                    if matched == 1 and avg_err > min(10.0, float(max_diff)):
+                    single_match_max_err = 18.0 if is_single_dosya else min(10.0, float(max_diff))
+                    if matched == 1 and avg_err > single_match_max_err:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
-                    if avg_err > 14.5:
+                    overall_max_err = 18.0 if is_single_dosya else 14.5
+                    if avg_err > overall_max_err:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
@@ -1022,11 +1025,17 @@ def solve_unique_dosyas_for_line(
 
                     # Her tekil eşleşen sefer yakınlığına göre güçlü ödül verir; 1 seferlik aday hafif ödül alır
                     if matched == 1:
-                        gain = max(0.5, 6.0 - avg_err * 0.55)
+                        if is_single_dosya:
+                            gain = max(4.5, 14.0 - avg_err * 0.45)
+                        else:
+                            gain = max(0.5, 6.0 - avg_err * 0.55)
                     else:
                         gain = gain_sum
 
-                    unmatched_pen = unmatched_cnt * 2.2 + unmatched_ratio * 8.0
+                    if is_single_dosya:
+                        unmatched_pen = unmatched_cnt * 0.8 + unmatched_ratio * 2.0
+                    else:
+                        unmatched_pen = unmatched_cnt * 2.2 + unmatched_ratio * 8.0
                     cost = UNASSIGNED - gain + unmatched_pen + op_adj
 
                     if cost < UNASSIGNED - 0.5:
@@ -1376,31 +1385,35 @@ class TripHistoryCollector:
             if sid_d > 400.0 and best_d + 220.0 < sid_d:
                 idx = best_i
 
-        offset_sec = geom["offsets"].get(stop_id)
-        if offset_sec is None or (idx > 0 and offset_sec <= 0):
-            sid_at_idx = stops[idx]["id"] if 0 <= idx < stop_count else ""
-            cand = geom["offsets"].get(sid_at_idx)
-            if cand is not None and (idx == 0 or cand > 0):
-                offset_sec = cand
-            else:
-                offset_sec = None
-        if offset_sec is not None and idx > 0:
-            # Kentkart'ın bozuk arrival_offset ölçeğini düzelt (örn. Ç7 dir=1: 22 dk vs gerçek 60 dk!)
-            last_sid = stops[-1]["id"] if stops else ""
-            last_off = geom["offsets"].get(last_sid) or (max(geom["offsets"].values()) if geom["offsets"] else 0)
-            if last_off and last_off > 120 and route_dur_min >= 15:
-                ratio = (last_off / 60.0) / float(route_dur_min)
-                if ratio < 0.75 or ratio > 1.15:
-                    offset_sec = int(round((offset_sec / float(last_off)) * route_dur_min * 60.0))
+        offset_sec: int | None = None
+        if geom.get("offsets_valid", False):
+            cand_off = geom["offsets"].get(stop_id)
+            if cand_off is None or (idx > 0 and cand_off <= 0):
+                sid_at_idx = stops[idx]["id"] if 0 <= idx < stop_count else ""
+                cand = geom["offsets"].get(sid_at_idx)
+                if cand is not None and (idx == 0 or cand > 0):
+                    cand_off = cand
+                else:
+                    cand_off = None
+            if cand_off is not None and idx > 0:
+                last_sid = stops[-1]["id"] if stops else ""
+                last_off = geom["offsets"].get(last_sid) or (max(geom["offsets"].values()) if geom["offsets"] else 0)
+                if last_off and last_off > 120 and route_dur_min >= 15:
+                    ratio = (last_off / 60.0) / float(route_dur_min)
+                    if ratio < 0.75 or ratio > 1.15:
+                        cand_off = int(round((cand_off / float(last_off)) * route_dur_min * 60.0))
+            offset_sec = cand_off
         if offset_sec is None:
             if idx <= 0:
                 offset_sec = 0
             elif stop_count > 1:
+                idx_frac = min(1.0, max(0.0, idx / float(stop_count - 1)))
                 cum = geom.get("cum_dist")
                 if cum and len(cum) == stop_count and cum[-1] > 50.0:
-                    progress = min(1.0, max(0.0, cum[idx] / cum[-1]))
+                    dist_frac = min(1.0, max(0.0, cum[idx] / cum[-1]))
+                    progress = 0.70 * dist_frac + 0.30 * idx_frac
                 else:
-                    progress = min(1.0, idx / float(stop_count - 1))
+                    progress = idx_frac
                 offset_sec = max(60, int(round(progress * route_dur_min * 60)))
             else:
                 offset_sec = 0
@@ -1457,15 +1470,39 @@ class TripHistoryCollector:
                             if raw_off.isdigit():
                                 offset_map[sid] = int(raw_off)
                         if parsed_stops:
-                            cum_dist = [0.0]
-                            for ci in range(1, len(parsed_stops)):
-                                seg = haversine_m(
+                            # Kentkart bozuk durak koordinat sıçramalarını (örn. Ç4 dir=1 +9.4km, ÇT2 +11.7km) kırp!
+                            raw_segs = [
+                                haversine_m(
                                     parsed_stops[ci - 1]["lat"],
                                     parsed_stops[ci - 1]["lng"],
                                     parsed_stops[ci]["lat"],
                                     parsed_stops[ci]["lng"],
                                 )
-                                cum_dist.append(cum_dist[-1] + max(30.0, seg))
+                                for ci in range(1, len(parsed_stops))
+                            ]
+                            non_zero_segs = [seg for seg in raw_segs if seg > 30.0]
+                            med_seg = sorted(non_zero_segs)[len(non_zero_segs) // 2] if non_zero_segs else 350.0
+                            seg_cap = max(900.0, min(1800.0, med_seg * 4.5))
+                            cum_dist = [0.0]
+                            for seg in raw_segs:
+                                cum_dist.append(cum_dist[-1] + max(30.0, min(seg, seg_cap)))
+                            tot_dist = max(1.0, cum_dist[-1])
+
+                            # Kentkart arrival_offset iç tutarlılık testi (11K-E Cuma Pazarı 15 dk sıçraması vb. elenir)
+                            last_off_val = offset_map.get(parsed_stops[-1]["id"], 0)
+                            offsets_valid = False
+                            if last_off_val > 120 and tot_dist > 100.0 and len(parsed_stops) >= 4:
+                                max_dev = 0.0
+                                sample_cnt = 0
+                                for oi in range(1, len(parsed_stops)):
+                                    ost_id = parsed_stops[oi]["id"]
+                                    if ost_id in offset_map:
+                                        dev = abs((offset_map[ost_id] / float(last_off_val)) - (cum_dist[oi] / tot_dist))
+                                        if dev > max_dev:
+                                            max_dev = dev
+                                        sample_cnt += 1
+                                offsets_valid = sample_cnt >= 3 and max_dev <= 0.16
+
                             # Yalnızca Çanakkale/Kepez garaj çeperine 260m içindeki güzergâh noktalarını sakla (yol koruması için)
                             near_garage_pts: list[tuple[float, float]] = []
                             for pt in p.get("pointList") or []:
@@ -1485,6 +1522,7 @@ class TripHistoryCollector:
                                 "stops": parsed_stops,
                                 "stop_idx": stop_idx_map,
                                 "offsets": offset_map,
+                                "offsets_valid": offsets_valid,
                                 "cum_dist": cum_dist,
                                 "near_garage_pts": near_garage_pts,
                                 "start_name": parsed_stops[0]["name"],
@@ -1664,8 +1702,13 @@ class TripHistoryCollector:
                     g_rec.pop("garageAt", None)
                     g_rec.pop("garageLat", None)
                     g_rec.pop("garageLng", None)
-            is_parked = (stop_idx == 0 and offset_sec <= 30 and dist_start < 140.0)
             prev = self.bus_state.get(plate)
+            # İlk durak bekleme cebi (150-320m) içindeki araçlara sahte erken kalkış (:13/:43) yazma!
+            is_parked = (
+                stop_idx == 0
+                and offset_sec <= 60
+                and (dist_start < 320.0 or (prev is None and dist_start < 500.0))
+            )
 
             if is_parked:
                 same_line_dir = (
@@ -1688,14 +1731,22 @@ class TripHistoryCollector:
                 }
                 continue
 
-            just_departed = (
+            # Park hâlinden ayrılış her zaman yeni sefer başlatır; ancak offset_sec'i sıkıştırma yalnızca
+            # son <= 210 sn içinde durakta park hâlinde görüldüyse yapılır (bayat GitHub Actions boşluğunda ezme!)
+            prev_age_sec = (now_ts - float(prev.get("lastSeenTs", 0.0))) if prev is not None else 99999.0
+            left_parked = (
                 prev is not None
                 and prev.get("line") == line
                 and prev.get("dir") == direction
                 and bool(prev.get("isParked", False))
             )
+            just_departed = left_parked and 0.0 < prev_age_sec <= 210.0
 
-            eff_offset_sec = min(offset_sec, 180) if just_departed else min(offset_sec, 95 * 60)
+            eff_offset_sec = (
+                min(offset_sec, max(120, int(prev_age_sec) + 30))
+                if just_departed
+                else min(offset_sec, 95 * 60)
+            )
             dep_dt = now_dt - timedelta(seconds=eff_offset_sec)
             trip_date = service_date_str(dep_dt)
             raw_start_min = dep_dt.hour * 60 + dep_dt.minute
@@ -1722,7 +1773,7 @@ class TripHistoryCollector:
             is_new_trip = False
             if prev is None:
                 is_new_trip = True
-            elif just_departed:
+            elif left_parked:
                 is_new_trip = True
             elif prev.get("line") != line or prev.get("dir") != direction:
                 is_new_trip = True

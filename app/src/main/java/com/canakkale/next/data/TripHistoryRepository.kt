@@ -13,8 +13,6 @@ import com.canakkale.next.model.TripHistoryDayData
 import com.canakkale.next.model.TripHistoryEntry
 import com.canakkale.next.model.TripHistoryIndex
 import com.canakkale.next.model.haversineMeters
-import com.canakkale.next.model.isFridayToday
-import com.canakkale.next.model.isWeekdayToday
 import com.canakkale.next.model.normalizeTr
 import com.canakkale.next.model.parseClockMinutes
 import kotlinx.coroutines.Dispatchers
@@ -548,6 +546,7 @@ object TripHistoryRepository {
                     resolvedByPlate[plate] = resolved
                     if (resolved.isEmpty()) continue
 
+                    val isSingleDosya = dosyaList.size == 1
                     for (di in dosyaList.indices) {
                         val dosya = dosyaList[di]
                         val schedByDir = dosyaSched[dosya] ?: continue
@@ -560,8 +559,10 @@ object TripHistoryRepository {
                         val unmatchedRatio = unmatchedCnt.toDouble() / totalObs.toDouble()
 
                         if (unmatchedRatio > 0.70 && !(res.matched >= 3 && avgErr <= 9.0)) continue
-                        if (res.matched == 1 && avgErr > minOf(10.0, maxDiff.toDouble())) continue
-                        if (avgErr > 14.5) continue
+                        val singleMatchMaxErr = if (isSingleDosya) 18.0 else minOf(10.0, maxDiff.toDouble())
+                        if (res.matched == 1 && avgErr > singleMatchMaxErr) continue
+                        val overallMaxErr = if (isSingleDosya) 18.0 else 14.5
+                        if (avgErr > overallMaxErr) continue
 
                         val op = dosyaOp[dosya] ?: "OHO"
                         val opAdj = when {
@@ -573,11 +574,15 @@ object TripHistoryRepository {
                         }
 
                         val gain = if (res.matched == 1) {
-                            maxOf(0.5, 6.0 - avgErr * 0.55)
+                            if (isSingleDosya) maxOf(4.5, 14.0 - avgErr * 0.45) else maxOf(0.5, 6.0 - avgErr * 0.55)
                         } else {
                             res.gainSum
                         }
-                        val unmatchedPen = unmatchedCnt * 2.2 + unmatchedRatio * 8.0
+                        val unmatchedPen = if (isSingleDosya) {
+                            unmatchedCnt * 0.8 + unmatchedRatio * 2.0
+                        } else {
+                            unmatchedCnt * 2.2 + unmatchedRatio * 8.0
+                        }
                         val cost = unassignedCost - gain + unmatchedPen + opAdj
 
                         if (cost < unassignedCost - 0.5) {
@@ -870,8 +875,10 @@ object TripHistoryRepository {
                 } else {
                     999
                 }
-                val isParked = stopIdx == 0 && offsetSec <= 30 && distFromStart < 140
                 val prev = busStates[plate]
+                val isParked = stopIdx == 0 &&
+                    offsetSec <= 60 &&
+                    (distFromStart < 320 || (prev == null && distFromStart < 500))
 
                 if (isParked) {
                     val sameLineDir = prev != null && prev.line == bus.line && prev.dir == bus.dir
@@ -889,13 +896,15 @@ object TripHistoryRepository {
                     continue
                 }
 
-                val justDeparted = prev != null &&
+                val prevAgeMs = if (prev != null) nowMs - prev.lastSeenMs else Long.MAX_VALUE
+                val leftParked = prev != null &&
                     prev.line == bus.line &&
                     prev.dir == bus.dir &&
                     prev.isParked
+                val justDeparted = leftParked && prevAgeMs in 1L..180_000L
 
                 val effOffsetSec = if (justDeparted) {
-                    offsetSec.coerceAtMost(180)
+                    offsetSec.coerceAtMost(maxOf(120, (prevAgeMs / 1000L).toInt() + 30))
                 } else {
                     offsetSec.coerceAtMost(95 * 60)
                 }
@@ -911,7 +920,7 @@ object TripHistoryRepository {
 
                 val isNewTrip = when {
                     prev == null -> true
-                    justDeparted -> true
+                    leftParked -> true
                     prev.line != bus.line || prev.dir != bus.dir -> true
                     (nowMs - prev.lastSeenMs) > 25 * 60 * 1000L -> true
                     stopCount >= 6 &&
@@ -1405,6 +1414,31 @@ object TripHistoryRepository {
         return if (bestDist <= 1500) bestIdx else 1
     }
 
+    private fun buildClampedCumDist(lineData: LineDirectionData): Pair<DoubleArray, Double> {
+        val stops = lineData.stops
+        val arr = DoubleArray(stops.size)
+        if (stops.size < 2) return arr to 1.0
+        val rawSegs = DoubleArray(stops.size - 1)
+        val nonZero = ArrayList<Double>(stops.size - 1)
+        for (i in 1 until stops.size) {
+            val d = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i].lat, stops[i].lng).toDouble()
+            rawSegs[i - 1] = d
+            if (d > 30.0) nonZero.add(d)
+        }
+        val medSeg = if (nonZero.isNotEmpty()) {
+            nonZero.sort()
+            nonZero[nonZero.size / 2]
+        } else {
+            350.0
+        }
+        val segCap = (medSeg * 4.5).coerceIn(900.0, 1800.0)
+        for (i in 1 until stops.size) {
+            arr[i] = arr[i - 1] + rawSegs[i - 1].coerceIn(30.0, segCap)
+        }
+        val total = arr.lastOrNull()?.takeIf { it > 10.0 } ?: 1.0
+        return arr to total
+    }
+
     private fun resolveOffsetSec(
         bus: LiveBus,
         lineData: LineDirectionData,
@@ -1412,26 +1446,45 @@ object TripHistoryRepository {
         stopCount: Int,
         routeDurMin: Int = 35
     ): Int {
-        var rawOff: Int? = null
-        if (stopIdx in 0 until stopCount) {
-            val sid = lineData.stops[stopIdx].id
-            lineData.stopOffsetsSec[sid]?.let { off ->
-                if (stopIdx == 0 || off > 0) rawOff = off.coerceAtLeast(0)
+        if (stopIdx <= 0) return 0
+        val (cumDist, totalDist) = buildClampedCumDist(lineData)
+        val lastSid = lineData.stops.lastOrNull()?.id.orEmpty()
+        val lastOff = lineData.stopOffsetsSec[lastSid]
+            ?: lineData.stopOffsetsSec.values.maxOrNull()
+            ?: 0
+
+        // Kentkart'ın bozuk arrival_offset eğrisini (örn. 11K-E, Ç8 dir=1, Ç9) kümülatif mesafeyle doğrula
+        var offsetsValid = false
+        if (lastOff > 120 && totalDist > 100.0 && stopCount >= 4) {
+            var maxDev = 0.0
+            var sampleCnt = 0
+            for (i in 1 until lineData.stops.size) {
+                val off = lineData.stopOffsetsSec[lineData.stops[i].id] ?: continue
+                val offFrac = (off.toDouble() / lastOff.toDouble()).coerceIn(0.0, 1.0)
+                val distFrac = (cumDist[i] / totalDist).coerceIn(0.0, 1.0)
+                val dev = abs(offFrac - distFrac)
+                if (dev > maxDev) maxDev = dev
+                sampleCnt++
             }
+            offsetsValid = sampleCnt >= 3 && maxDev <= 0.16
         }
-        if (rawOff == null) {
-            lineData.stopOffsetsSec[bus.stopId]?.let { off ->
-                if (stopIdx == 0 || off > 0) rawOff = off.coerceAtLeast(0)
+
+        if (offsetsValid) {
+            var rawOff: Int? = null
+            if (stopIdx in 0 until stopCount) {
+                val sid = lineData.stops[stopIdx].id
+                lineData.stopOffsetsSec[sid]?.let { off ->
+                    if (off > 0) rawOff = off
+                }
             }
-        }
-        if (rawOff != null) {
-            val off = rawOff!!
-            if (stopIdx > 0 && routeDurMin >= 15) {
-                val lastSid = lineData.stops.lastOrNull()?.id.orEmpty()
-                val lastOff = lineData.stopOffsetsSec[lastSid]
-                    ?: lineData.stopOffsetsSec.values.maxOrNull()
-                    ?: 0
-                if (lastOff > 120) {
+            if (rawOff == null) {
+                lineData.stopOffsetsSec[bus.stopId]?.let { off ->
+                    if (off > 0) rawOff = off
+                }
+            }
+            if (rawOff != null) {
+                val off = rawOff!!
+                if (routeDurMin >= 15 && lastOff > 120) {
                     val ratio = (lastOff / 60.0) / routeDurMin.toDouble()
                     if (ratio < 0.75 || ratio > 1.15) {
                         return ((off.toDouble() / lastOff.toDouble()) * routeDurMin.toDouble() * 60.0)
@@ -1439,12 +1492,13 @@ object TripHistoryRepository {
                             .coerceAtLeast(60)
                     }
                 }
+                return off
             }
-            return off
         }
-        if (stopIdx <= 0) return 0
-        if (stopCount > 1) {
-            val progress = (stopIdx.toDouble() / (stopCount - 1).toDouble()).coerceIn(0.0, 1.0)
+        if (stopCount > 1 && stopIdx in cumDist.indices) {
+            val distFrac = (cumDist[stopIdx] / totalDist).coerceIn(0.0, 1.0)
+            val idxFrac = (stopIdx.toDouble() / (stopCount - 1).toDouble()).coerceIn(0.0, 1.0)
+            val progress = (0.70 * distFrac + 0.30 * idxFrac).coerceIn(0.0, 1.0)
             return (progress * routeDurMin.toDouble() * 60.0).roundToInt().coerceAtLeast(60)
         }
         return 0
@@ -1452,11 +1506,16 @@ object TripHistoryRepository {
 
     private fun buildTodayRouteMap(db: TimetableDatabase): Map<String, TimetableRoute> {
         val routeMap = LinkedHashMap<String, TimetableRoute>()
-        val primary = if (isWeekdayToday()) db.weekday else db.weekend
+        val serviceCal = Calendar.getInstance(trTimeZone).apply {
+            add(Calendar.HOUR_OF_DAY, -SERVICE_DAY_CUTOFF_HOURS)
+        }
+        val dow = serviceCal.get(Calendar.DAY_OF_WEEK)
+        val isWeekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+        val primary = if (isWeekend) db.weekend else db.weekday
         for (r in primary.routes) {
             routeMap[normalizeTr(r.code)] = r
         }
-        if (isFridayToday()) {
+        if (dow == Calendar.FRIDAY) {
             for (r in db.friday.routes) {
                 routeMap[normalizeTr(r.code)] = r
             }

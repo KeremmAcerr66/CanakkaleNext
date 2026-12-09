@@ -916,8 +916,20 @@ class TripHistoryActivity : AppCompatActivity() {
     }
 
     private fun dosyaSortNumber(dosyaLabel: String): Int {
-        if (dosyaLabel.isBlank()) return 9999
-        return Regex("\\d+").findAll(dosyaLabel).lastOrNull()?.value?.toIntOrNull() ?: 9998
+        val clean = dosyaLabel.trim()
+        if (clean.isEmpty()) return 9999
+        val norm = normalizeTr(clean)
+        if (norm.startsWith("KPZBLD")) return 200
+        if (norm.startsWith("BLD")) return 201
+        if (norm.startsWith("ILAVE")) return 210
+        val regularMatch = Regex("^(\\d+)\\s*nolu\\s*dosya$", RegexOption.IGNORE_CASE).find(clean)
+        if (regularMatch != null) {
+            return regularMatch.groupValues[1].toIntOrNull() ?: 99
+        }
+        val crossNum = Regex("(\\d+)\\s*nolu\\s*dosya", RegexOption.IGNORE_CASE).find(clean)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()
+        if (crossNum != null) return 100 + crossNum
+        return Regex("\\d+").findAll(clean).lastOrNull()?.value?.toIntOrNull()?.let { 300 + it } ?: 9998
     }
 
     private fun lineSortTuple(line: String): Pair<Int, Int> {

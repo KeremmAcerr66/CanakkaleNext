@@ -8,7 +8,6 @@ import com.canakkale.next.model.TimetableDirection
 import com.canakkale.next.model.TimetableRoute
 import com.canakkale.next.model.TimetableTrip
 import com.canakkale.next.model.TransitSnapshot
-import com.canakkale.next.model.currentNowMinutes
 import com.canakkale.next.model.haversineMeters
 import com.canakkale.next.model.normalizeTr
 import com.canakkale.next.model.parseClockMinutes
@@ -402,7 +401,8 @@ class DosyaEstimator(private val context: Context) {
     private data class PrevBusPos(
         val normLine: String,
         val dir: String,
-        val stopIdx: Int
+        val stopIdx: Int,
+        val observedMs: Long
     )
 
     private data class DailyLock(
@@ -448,6 +448,7 @@ class DosyaEstimator(private val context: Context) {
         val progress: Double,
         val offsetElapsedMins: Double?,
         val lastOffsetMins: Double?,
+        val typicalDurMins: Double,
         val isParkedAtStart: Boolean,
         val isAtTripEnd: Boolean,
         val isBld: Boolean,
@@ -465,7 +466,10 @@ class DosyaEstimator(private val context: Context) {
         val stopCount: Int,
         val cumDist: DoubleArray,
         val totalDist: Double,
-        val stopIdToIdx: Map<String, Int>
+        val stopIdToIdx: Map<String, Int>,
+        val offsetsValid: Boolean,
+        val offsetSampleCount: Int,
+        val lastOffsetSec: Int
     )
 
     private val lock = Any()
@@ -542,13 +546,15 @@ class DosyaEstimator(private val context: Context) {
         estimatesByKey[bus.stableKey]?.let { return it }
         if (timetableDb == null) return null
 
+        GarageRepository.ensurePreloaded(context)
+
         val normLine = normalizeTr(bus.line)
         val routeDirs = snapshot.lines.values.filter {
             normalizeTr(it.line) == normLine && it.buses.isNotEmpty() && it.stops.size >= 2
         }
         if (routeDirs.isEmpty()) return null
 
-        val nowRaw = currentNowMinutes()
+        val nowRaw = currentTrNowMinutes()
         val nowEff = if (nowRaw < SERVICE_DAY_CUTOFF_MIN) nowRaw + 1440 else nowRaw
         val routeLookup = buildTodayRouteMap(timetableDb)
         val ttRoute = resolveTimetableRoute(routeLookup, bus.line) ?: return null
@@ -566,11 +572,13 @@ class DosyaEstimator(private val context: Context) {
     fun update(snapshot: TransitSnapshot, timetableDb: TimetableDatabase?, recordObservations: Boolean = true) {
         if (timetableDb == null || snapshot.allBuses.isEmpty()) return
 
+        GarageRepository.ensurePreloaded(context)
+
         synchronized(lock) {
             ensureTodayLocksLoaded()
         }
 
-        val nowRaw = currentNowMinutes()
+        val nowRaw = currentTrNowMinutes()
         val nowEff = if (nowRaw < SERVICE_DAY_CUTOFF_MIN) nowRaw + 1440 else nowRaw
         val routeLookup = buildTodayRouteMap(timetableDb)
         if (routeLookup.isEmpty()) return
@@ -598,9 +606,15 @@ class DosyaEstimator(private val context: Context) {
     }
 
     private fun getOrBuildGeom(lineData: LineDirectionData): CachedLineGeom {
+        val curLastOff = lineData.stops.lastOrNull()?.let { lineData.stopOffsetsSec[it.id] } ?: 0
+        val curOffCount = lineData.stopOffsetsSec.size
         synchronized(lock) {
             val existing = geomCache[lineData.key]
-            if (existing != null && existing.stopCount == lineData.stops.size) {
+            if (existing != null &&
+                existing.stopCount == lineData.stops.size &&
+                existing.offsetSampleCount == curOffCount &&
+                existing.lastOffsetSec == curLastOff
+            ) {
                 return existing
             }
         }
@@ -610,7 +624,30 @@ class DosyaEstimator(private val context: Context) {
         for (i in lineData.stops.indices) {
             stopIdToIdx[lineData.stops[i].id] = i
         }
-        val built = CachedLineGeom(lineData.stops.size, cumDist, totalDist, stopIdToIdx)
+        // Kentkart'ın bozuk arrival_offset eğrisini (örn. 11K-E, Ç8 dir=1, Ç9) kümülatif mesafeyle doğrula
+        var offsetsValid = false
+        if (curLastOff > 120 && totalDist > 100.0 && lineData.stops.size >= 4) {
+            var maxDev = 0.0
+            var sampleCnt = 0
+            for (i in 1 until lineData.stops.size) {
+                val off = lineData.stopOffsetsSec[lineData.stops[i].id] ?: continue
+                val offFrac = (off.toDouble() / curLastOff.toDouble()).coerceIn(0.0, 1.0)
+                val distFrac = (cumDist[i] / totalDist).coerceIn(0.0, 1.0)
+                val dev = abs(offFrac - distFrac)
+                if (dev > maxDev) maxDev = dev
+                sampleCnt++
+            }
+            offsetsValid = sampleCnt >= 3 && maxDev <= 0.16
+        }
+        val built = CachedLineGeom(
+            stopCount = lineData.stops.size,
+            cumDist = cumDist,
+            totalDist = totalDist,
+            stopIdToIdx = stopIdToIdx,
+            offsetsValid = offsetsValid,
+            offsetSampleCount = curOffCount,
+            lastOffsetSec = curLastOff
+        )
         synchronized(lock) {
             geomCache[lineData.key] = built
         }
@@ -702,6 +739,7 @@ class DosyaEstimator(private val context: Context) {
 
         // Aynı plaka iki yönde birden gelirse ilerlemiş olanı al
         val seenPlates = HashMap<String, BusFeature>()
+        val nowMs = System.currentTimeMillis()
 
         for (lineData in routeDirs) {
             val dirIdx = matchTimetableDirection(ttRoute, lineData, nowEff)
@@ -709,9 +747,11 @@ class DosyaEstimator(private val context: Context) {
             if (!ttDir.hasDosyaColumn || ttDir.trips.isEmpty()) continue
 
             val candidates = extractCandidateTrips(ttDir, nowEff)
+            val explicitDurs = candidates.filter { it.hasExplicitEnd }.map { it.durationMins }.sorted()
+            val dirTypicalDur = if (explicitDurs.isNotEmpty()) explicitDurs[explicitDurs.size / 2].toDouble() else 35.0
             val geom = getOrBuildGeom(lineData)
-            val lastOffsetSec = lineData.stops.lastOrNull()?.let { lineData.stopOffsetsSec[it.id] } ?: 0
-            val hasOffsets = lastOffsetSec > 120
+            val lastOffsetSec = geom.lastOffsetSec
+            val hasOffsets = geom.offsetsValid && lastOffsetSec > 120
 
             for (bus in lineData.buses) {
                 // Fiziksel olarak garajda park hâlinde olduğu kesinleşmiş araçları aktif hat atamasından çıkar:
@@ -739,14 +779,18 @@ class DosyaEstimator(private val context: Context) {
                     if (off != null && (off > 0 || sidx == 0)) off / 60.0 else null
                 } else null
 
+                val stopCount = lineData.stops.size
+                val distFrac = (geom.cumDist[sidx] / geom.totalDist).coerceIn(0.0, 1.0)
+                val idxFrac = if (stopCount > 1) (sidx.toDouble() / (stopCount - 1).toDouble()).coerceIn(0.0, 1.0) else 0.0
                 val progress = if (offsetElapsed != null) {
                     (offsetElapsed / (lastOffsetSec / 60.0)).coerceIn(0.0, 1.0)
                 } else {
-                    (geom.cumDist[sidx] / geom.totalDist).coerceIn(0.0, 1.0)
+                    (0.70 * distFrac + 0.30 * idxFrac).coerceIn(0.0, 1.0)
                 }
 
-                val stopCount = lineData.stops.size
-                val isParkedStart = sidx <= 1
+                val firstStop = lineData.stops[0]
+                val distFromStart = haversineMeters(bus.lat, bus.lng, firstStop.lat, firstStop.lng)
+                val isParkedStart = (sidx == 0) || (sidx == 1 && distFromStart < 200)
                 val isAtEnd = sidx >= (stopCount - 4).coerceAtLeast(2) || progress >= 0.88
                 val fleetInfo = FleetRepository.lookup(bus.plate)
                 val isKepezBld = fleetInfo != null && (
@@ -766,7 +810,9 @@ class DosyaEstimator(private val context: Context) {
                     synchronized(lock) {
                         val prev = prevPositions[normPlate]
                         val curLock = dailyLocks[lockKey]
+                        val prevAgeMs = if (prev != null) nowMs - prev.observedMs else Long.MAX_VALUE
                         if (prev != null &&
+                            prevAgeMs in 1_000L..180_000L &&
                             prev.normLine == normLine &&
                             prev.dir == lineData.dir &&
                             prev.stopIdx in 0..1 &&
@@ -774,9 +820,16 @@ class DosyaEstimator(private val context: Context) {
                             candidates.isNotEmpty() &&
                             (curLock == null || !curLock.fromRemote)
                         ) {
+                            val rawElapsed = if (offsetElapsed != null && (lastOffsetSec / 60.0) / dirTypicalDur in 0.75..1.15) {
+                                offsetElapsed
+                            } else {
+                                progress * dirTypicalDur
+                            }
+                            val estElapsed = rawElapsed.coerceIn(0.0, (prevAgeMs / 60_000.0) + 1.5)
+                            val estDepEff = nowEff.toDouble() - estElapsed
                             val depTrip = findUnambiguousDepartureTrip(
                                 candidates,
-                                nowEff,
+                                estDepEff,
                                 isBld,
                                 isKepezBld,
                                 hasMixedBld,
@@ -789,7 +842,7 @@ class DosyaEstimator(private val context: Context) {
                                 locksDirty = true
                             }
                         }
-                        prevPositions[normPlate] = PrevBusPos(normLine, lineData.dir, sidx)
+                        prevPositions[normPlate] = PrevBusPos(normLine, lineData.dir, sidx, nowMs)
                     }
                 }
 
@@ -798,7 +851,37 @@ class DosyaEstimator(private val context: Context) {
                         val dl = dailyLocks[lockKey]
                         val lastPair = lastConfirmedByKey[normPlate]
                         val prevC = if (lastPair != null && lastPair.first == normLine) lastPair.second else null
-                        QuadLockState(dl?.dosya, dl?.fromRemote == true, dl?.remoteTrips ?: 0, prevC)
+                        if (dl != null) {
+                            QuadLockState(dl.dosya, dl.fromRemote, dl.remoteTrips, prevC)
+                        } else {
+                            // Çapraz hat kilit mirası (örn. sabah Ç10-4 çalışan araç öğleden sonra Ç14/Ç8'e geçince!)
+                            var inherited: QuadLockState? = null
+                            for (rd in allRouteDosyas) {
+                                val dash = rd.lastIndexOf('-')
+                                if (dash <= 0 || dash >= rd.lastIndex) continue
+                                val srcNorm = normalizeTr(rd.substring(0, dash))
+                                val srcNum = rd.substring(dash + 1)
+                                if (srcNorm.isEmpty() || srcNum.isEmpty()) continue
+                                val srcLineKey = when (srcNorm) {
+                                    "C11KE", "11KE" -> "11KE"
+                                    "C11K", "11K" -> "11K"
+                                    "C3E" -> "C3EKS"
+                                    "C960" -> "960"
+                                    else -> srcNorm
+                                }
+                                val srcLock = dailyLocks["$normPlate|$srcLineKey"] ?: continue
+                                if (srcLock.dosya == srcNum) {
+                                    val hasActiveCrossTrip = candidates.any { c ->
+                                        c.effectiveKey == rd && nowEff in (c.startEffMin - 45)..(c.endEffMin + 35)
+                                    }
+                                    if (hasActiveCrossTrip) {
+                                        inherited = QuadLockState(rd, srcLock.fromRemote, srcLock.remoteTrips, prevC)
+                                        break
+                                    }
+                                }
+                            }
+                            inherited ?: QuadLockState(null, false, 0, prevC)
+                        }
                     }
                 } else QuadLockState(null, false, 0, null)
 
@@ -812,6 +895,7 @@ class DosyaEstimator(private val context: Context) {
                     progress = progress,
                     offsetElapsedMins = offsetElapsed,
                     lastOffsetMins = if (hasOffsets) lastOffsetSec / 60.0 else null,
+                    typicalDurMins = dirTypicalDur,
                     isParkedAtStart = isParkedStart,
                     isAtTripEnd = isAtEnd,
                     isBld = isBld,
@@ -848,46 +932,39 @@ class DosyaEstimator(private val context: Context) {
         val effectiveLocks = Array(nB) { features[it].lockedDosya }
         val autoUnlocked = BooleanArray(nB)
         val secondBestErrByBus = DoubleArray(nB) { Double.POSITIVE_INFINITY }
+        val ilaveErrByBus = DoubleArray(nB) { Double.POSITIVE_INFINITY }
 
-        for (bi in 0 until nB) {
-            val bf = features[bi]
-            val lockedIsIlave = normalizeTr(bf.lockedDosya.orEmpty()) == "ILAVE"
-            val ilaveErr = if (activeIlave != null) {
-                val estElapsed = bf.offsetElapsedMins ?: (bf.progress * 30.0)
-                val estDep = nowEff - estElapsed
-                if (bf.isParkedAtStart) abs(nowEff - activeIlave.second).toDouble()
-                else minOf(abs(estDep - activeIlave.second), abs(nowEff - activeIlave.second).toDouble())
-            } else {
-                Double.POSITIVE_INFINITY
-            }
-
-            if (lockedIsIlave && (activeIlave != null || bf.isAtTripEnd)) {
-                continue
-            }
-
-            val candsByDosya = HashMap<String, MutableList<CandidateTrip>>()
-            for (c in bf.candidates) {
+        val candsByDosyaPerBus = Array(nB) { bi ->
+            val map = HashMap<String, MutableList<CandidateTrip>>()
+            for (c in features[bi].candidates) {
                 val d = c.effectiveKey
                 if (d.isNotEmpty() && normalizeTr(d) != "ILAVE") {
-                    candsByDosya.getOrPut(d) { ArrayList() }.add(c)
+                    map.getOrPut(d) { ArrayList() }.add(c)
                 }
             }
+            map
+        }
 
-            // Canlı kilidin (ve erken sabah düşük-seferli bulut kilidinin) kendi kendini onarması
-            var effectiveLocked = effectiveLocks[bi]
-            val canHealLock = !bf.lockedFromRemote || bf.lockedRemoteTrips < 4
+        // Canlı kilidin (ve erken sabah düşük-seferli bulut kilidinin) kendi kendini onarması
+        // (lockedByValidOwner oluşturulmadan önce çalışır; böylece açılan kilitler anında serbest kalır)
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            val lockedKey = effectiveLocks[bi]
+            val canHealLock = !bf.lockedFromRemote || bf.lockedRemoteTrips < 3
             if (recordObservation &&
-                !bf.lockedDosya.isNullOrBlank() &&
+                !lockedKey.isNullOrBlank() &&
+                normalizeTr(lockedKey) != "ILAVE" &&
                 canHealLock &&
                 !bf.isParkedAtStart &&
                 !bf.isAtTripEnd
             ) {
-                val lockedErrNow = candsByDosya[bf.lockedDosya]
+                val candsByDosya = candsByDosyaPerBus[bi]
+                val lockedErrNow = candsByDosya[lockedKey]
                     ?.minOfOrNull { computeBusCandidateError(bf, it, nowEff) }
                     ?: Double.POSITIVE_INFINITY
                 var bestOtherErr = Double.POSITIVE_INFINITY
                 for ((otherKey, otherCands) in candsByDosya) {
-                    if (otherKey == bf.lockedDosya) continue
+                    if (otherKey == lockedKey) continue
                     val op = dosyaOpMap[otherKey] ?: "OHO"
                     if (op == "KPZ_BLD" && !bf.isKepezBld) continue
                     if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD") continue
@@ -897,27 +974,74 @@ class DosyaEstimator(private val context: Context) {
                 }
                 val normPlate = normalizeTr(bf.bus.plate)
                 val lockKey = "$normPlate|$normLine"
-                val reqHealPolls = if (bf.lockedFromRemote) 5 else 4
+                val isDenseRoute = routeHeadway <= 15
+                val healErrThreshold = if (isDenseRoute) 24.0 else 20.0
+                val healOtherMaxErr = 3.0
+                val reqHealPolls = when {
+                    isDenseRoute && bf.lockedFromRemote -> 7
+                    isDenseRoute -> 6
+                    bf.lockedFromRemote -> 5
+                    else -> 4
+                }
                 synchronized(lock) {
-                    if (lockedErrNow > 16.0 && bestOtherErr <= 4.5) {
+                    if (lockedErrNow > healErrThreshold && bestOtherErr <= healOtherMaxErr) {
                         val streak = (lockMismatchStreaks[lockKey] ?: 0) + 1
                         if (streak >= reqHealPolls) {
                             dailyLocks.remove(lockKey)
                             lockMismatchStreaks.remove(lockKey)
                             midRouteVotes.remove(lockKey)
                             lastConfirmedByKey.remove(normPlate)
-                            effectiveLocked = null
                             effectiveLocks[bi] = null
                             autoUnlocked[bi] = true
                             locksDirty = true
                         } else {
                             lockMismatchStreaks[lockKey] = streak
                         }
-                    } else if (lockedErrNow <= 10.0) {
+                    } else if (lockedErrNow <= 12.0) {
                         lockMismatchStreaks.remove(lockKey)
                     }
                 }
             }
+        }
+
+        // Doğru işletmecili aktif araçların kilitli olduğu dosyaları topla (farklı işletmecili kilitsiz araç çalamasın!)
+        val lockedByValidOwner = HashSet<String>()
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            val lk = effectiveLocks[bi] ?: continue
+            val op = dosyaOpMap[lk] ?: continue
+            val matchesOp = when {
+                bf.hasKpzDosya && bf.isKepezBld -> op == "KPZ_BLD"
+                op == "KPZ_BLD" -> bf.isKepezBld
+                bf.hasMixedBld -> bf.isBld == (op == "BLD" || op == "KPZ_BLD")
+                else -> true
+            }
+            if (matchesOp) lockedByValidOwner.add(lk)
+        }
+
+        for (bi in 0 until nB) {
+            val bf = features[bi]
+            val effectiveLocked = effectiveLocks[bi]
+            val lockedIsIlave = normalizeTr(effectiveLocked.orEmpty()) == "ILAVE"
+            val ilaveErr = if (activeIlave != null) {
+                val useScaledOff = bf.offsetElapsedMins != null &&
+                    bf.lastOffsetMins != null &&
+                    bf.lastOffsetMins > 2.0 &&
+                    (bf.lastOffsetMins / bf.typicalDurMins) in 0.75..1.15
+                val estElapsed = if (useScaledOff) bf.offsetElapsedMins!! else (bf.progress * bf.typicalDurMins)
+                val estDep = nowEff - estElapsed
+                if (bf.isParkedAtStart) abs(nowEff - activeIlave.second).toDouble()
+                else minOf(abs(estDep - activeIlave.second), abs(nowEff - activeIlave.second).toDouble())
+            } else {
+                Double.POSITIVE_INFINITY
+            }
+            ilaveErrByBus[bi] = ilaveErr
+
+            if (lockedIsIlave && (activeIlave != null || bf.isAtTripEnd)) {
+                continue
+            }
+
+            val candsByDosya = candsByDosyaPerBus[bi]
 
             var bestValidRawErr = Double.POSITIVE_INFINITY
             var secondValidRawErr = Double.POSITIVE_INFINITY
@@ -928,9 +1052,25 @@ class DosyaEstimator(private val context: Context) {
                 // ÖHO / Çanakkale BLD aracı asla KPZ BLD seferini çalamaz!
                 if (op == "KPZ_BLD" && !bf.isKepezBld) continue
 
+                val lockedMatches = effectiveLocked != null && effectiveLocked == dosya
+                // Kepez BLD aracı kendi KPZ BLD seferleri varken ÖHO dosyasını çalamaz
+                // (yalnızca buluttan doğrulanmış gerçek takviye kilidi varsa izin ver)
+                if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD" && !(lockedMatches && bf.lockedFromRemote)) {
+                    continue
+                }
+
+                val opMatchesBus = when {
+                    bf.hasKpzDosya && bf.isKepezBld -> op == "KPZ_BLD"
+                    bf.hasMixedBld -> bf.isBld == (op == "BLD" || op == "KPZ_BLD")
+                    else -> true
+                }
+                // Başka bir doğru-işletmecili aracın kilitli olduğu dosyayı yanlış-işletmecili kilitsiz araç çalamaz!
+                if (bf.hasMixedBld && !opMatchesBus && !lockedMatches && dosya in lockedByValidOwner) {
+                    continue
+                }
+
                 val dCands = candsByDosya[dosya] ?: continue
 
-                val lockedMatches = effectiveLocked != null && effectiveLocked == dosya
                 if (effectiveLocked != null && !lockedMatches && (bf.isParkedAtStart || bf.isAtTripEnd)) {
                     // Kesinleşmiş kilidi olan araç son durakta/kalkışta beklerken başka dosyaya kaymasın!
                     continue
@@ -969,11 +1109,6 @@ class DosyaEstimator(private val context: Context) {
                     }
                 }
 
-                val opMatchesBus = when {
-                    bf.hasKpzDosya && bf.isKepezBld -> op == "KPZ_BLD"
-                    bf.hasMixedBld -> bf.isBld == (op == "BLD" || op == "KPZ_BLD")
-                    else -> true
-                }
                 if (opMatchesBus && bestErr < bestValidRawErr) {
                     secondValidRawErr = bestValidRawErr
                     bestValidRawErr = bestErr
@@ -1071,12 +1206,12 @@ class DosyaEstimator(private val context: Context) {
             val sticky = effectiveLocks[bi] ?: if (autoUnlocked[bi]) null else bf.prevConfirmedDosya
             if (!sticky.isNullOrBlank()) {
                 val stickyNorm = normalizeTr(sticky)
-                val stickyIsSpecial = stickyNorm.startsWith("ILAVE") ||
+                val stickyIsPool = stickyNorm == "ILAVE" ||
                     stickyNorm == "KPZBLD" ||
                     stickyNorm == "BLD"
-                if (stickyIsSpecial || sticky !in usedDosyas) {
-                    if (!stickyIsSpecial) usedDosyas.add(sticky)
-                    val depLabel = if (stickyNorm.startsWith("ILAVE")) activeIlave?.first.orEmpty() else ""
+                if (stickyIsPool || sticky !in usedDosyas) {
+                    if (!stickyIsPool) usedDosyas.add(sticky)
+                    val depLabel = if (stickyNorm == "ILAVE") activeIlave?.first.orEmpty() else ""
                     outEstimates[bf.bus.stableKey] = DosyaEstimate(
                         dosya = sticky,
                         departureTime = depLabel,
@@ -1095,9 +1230,11 @@ class DosyaEstimator(private val context: Context) {
                 for (cand in bf.candidates) {
                     if (cand.trip.dosya.isNotBlank() || cand.trip.bld.isBlank()) continue
                     val tag = cand.trip.bld.trim()
-                    if (normalizeTr(tag) == "KPZBLD" && !bf.isKepezBld) continue
+                    val isKpzTag = normalizeTr(tag) == "KPZBLD"
+                    if (isKpzTag && !bf.isKepezBld) continue
                     val err = computeBusCandidateError(bf, cand, nowEff)
-                    if (err <= 40.0 && err < bestBldErr) {
+                    val maxBldErr = if (isKpzTag && bf.isKepezBld) 55.0 else 40.0
+                    if (err <= maxBldErr && err < bestBldErr) {
                         bestBldErr = err
                         bestBldTag = tag
                         bestBldDep = cand.depText
@@ -1115,8 +1252,8 @@ class DosyaEstimator(private val context: Context) {
             }
 
             // (c) Hat tablosu veya notlarındaki İLAVE seferler (örn. ÇT1 08:10 / 08:40 / 17:00)
-            if (activeIlave != null) {
-                if (recordObservation) {
+            if (activeIlave != null && ilaveErrByBus[bi] <= 22.0) {
+                if (recordObservation && ilaveErrByBus[bi] <= 10.0) {
                     val normPlate = normalizeTr(bf.bus.plate)
                     if (normPlate.isNotEmpty()) {
                         val lockKey = "$normPlate|$normLine"
@@ -1131,8 +1268,8 @@ class DosyaEstimator(private val context: Context) {
                 outEstimates[bf.bus.stableKey] = DosyaEstimate(
                     dosya = "İlave",
                     departureTime = activeIlave.first,
-                    errorMinutes = 0.0,
-                    isConfirmed = true
+                    errorMinutes = ilaveErrByBus[bi],
+                    isConfirmed = ilaveErrByBus[bi] <= 10.0
                 )
                 continue
             }
@@ -1220,16 +1357,49 @@ class DosyaEstimator(private val context: Context) {
         geom: CachedLineGeom,
         startColName: String
     ): Pair<Int, Double> {
-        val colToks = expandStopTokens(startColName)
-        if (colToks.isEmpty() || lineData.stops.size < 3) return 0 to 0.08
-        for (i in lineData.stops.indices) {
-            val sToks = expandStopTokens(lineData.stops[i].name)
-            if (colToks.any { it in sToks }) {
-                val frac = (geom.cumDist[i] / geom.totalDist).coerceIn(0.0, 0.75)
-                return i to frac
+        val stops = lineData.stops
+        if (stops.size < 3 || startColName.isBlank()) return 0 to 0.08
+        val genericWords = setOf("KALKIS", "VARIS", "DURAK", "DURAGI", "SON", "ILK", "SAAT", "SAATI")
+        val colWords = startColName
+            .split(Regex("[\\s/\\-.,()]+"))
+            .map { normalizeTr(it) }
+            .filter { it.length >= 2 && it !in genericWords }
+        val colClean = colWords.joinToString("")
+        val colAliases = expandStopTokens(startColName)
+        if (colClean.isEmpty() && colAliases.isEmpty()) return 0 to 0.08
+
+        val specificColWords = colWords.filter { it != "KEPEZ" }
+        var bestIdx = -1
+        var bestScore = 0
+        for (i in stops.indices) {
+            val stopNorm = normalizeTr(stops[i].name)
+            if (stopNorm.isEmpty()) continue
+            var score = 0
+            if (colClean.length >= 4 && stopNorm == colClean) {
+                score += 120
+            } else if (colClean.length >= 5 && (stopNorm.contains(colClean) || colClean.contains(stopNorm))) {
+                score += 80
+            }
+            for (w in specificColWords) {
+                if (w.length >= 3 && stopNorm.contains(w)) score += 35
+            }
+            if ("KEPEZ" in colWords && stopNorm.contains("KEPEZ")) {
+                score += if (specificColWords.isEmpty()) 30 else 8
+            }
+            if (score == 0 && colAliases.isNotEmpty()) {
+                val sToks = expandStopTokens(stops[i].name)
+                val aliasHits = colAliases.count { it in sToks }
+                if (aliasHits > 0) score += aliasHits * 6
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestIdx = i
             }
         }
-        return 0 to 0.08
+        if (bestIdx < 0) return 0 to 0.08
+        val distFrac = (geom.cumDist[bestIdx] / geom.totalDist).coerceIn(0.0, 1.0)
+        val idxFrac = (bestIdx.toDouble() / (stops.size - 1).toDouble()).coerceIn(0.0, 1.0)
+        return bestIdx to (0.70 * distFrac + 0.30 * idxFrac).coerceIn(0.0, 0.75)
     }
 
     /**
@@ -1286,10 +1456,11 @@ class DosyaEstimator(private val context: Context) {
             depErr
         }
 
-        // İlk durakta (veya Kepez TOKİ / Devlet Hst. gibi ara kalkış durağında) kalkış bekleyen araç:
+        // İlk durakta (veya kilitli aracın son durak bekleme cebinde / ara kalkış durağında) bekleyen araç:
         // Yalnızca YAKLAŞAN (veya en fazla 2 dk geçmiş) kalkışa indirim ver — 5-10 dk önce
         // kalkmış olan komşu dosyanın seferi asla yaklaşan kendi seferini yenemesin!
         val atTripStart = bf.isParkedAtStart ||
+            (bf.stopIdx == 1 && bf.lockedDosya == cand.effectiveKey) ||
             (cand.startColIdx > 0 && abs(bf.stopIdx - interStartIdx) <= 2)
         if (atTripStart && cand.startEffMin in (nowEff - 2)..(nowEff + 75)) {
             val deltaFuture = (cand.startEffMin - nowEff).coerceAtLeast(0)
@@ -1305,6 +1476,11 @@ class DosyaEstimator(private val context: Context) {
         }
 
         return timeErr
+    }
+
+    private fun currentTrNowMinutes(): Int {
+        val cal = Calendar.getInstance(TR_TIME_ZONE)
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
     }
 
     private fun serviceDayCalendar(): Calendar =
@@ -1474,7 +1650,7 @@ class DosyaEstimator(private val context: Context) {
 
     private fun findUnambiguousDepartureTrip(
         candidates: List<CandidateTrip>,
-        nowEff: Int,
+        estDepEff: Double,
         isBld: Boolean,
         isKepezBld: Boolean,
         hasMixedBld: Boolean,
@@ -1490,7 +1666,7 @@ class DosyaEstimator(private val context: Context) {
             if (op == "KPZ_BLD" && !isKepezBld) continue
             if (hasKpzDosya && isKepezBld && op != "KPZ_BLD") continue
 
-            val diff = abs(nowEff - c.startEffMin).toDouble()
+            val diff = abs(estDepEff - c.startEffMin.toDouble())
             if (diff > 4.5) continue
             var score = diff
             if (hasMixedBld && isBld != (op == "BLD" || op == "KPZ_BLD")) {
@@ -1511,9 +1687,23 @@ class DosyaEstimator(private val context: Context) {
     private fun buildCumulativeStopDistances(lineData: LineDirectionData): DoubleArray {
         val stops = lineData.stops
         val arr = DoubleArray(stops.size)
+        if (stops.size < 2) return arr
+        val rawSegs = DoubleArray(stops.size - 1)
+        val nonZero = ArrayList<Double>(stops.size - 1)
         for (i in 1 until stops.size) {
-            val d = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i].lat, stops[i].lng)
-            arr[i] = arr[i - 1] + d.coerceAtLeast(30)
+            val d = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i].lat, stops[i].lng).toDouble()
+            rawSegs[i - 1] = d
+            if (d > 30.0) nonZero.add(d)
+        }
+        val medSeg = if (nonZero.isNotEmpty()) {
+            nonZero.sort()
+            nonZero[nonZero.size / 2]
+        } else {
+            350.0
+        }
+        val segCap = (medSeg * 4.5).coerceIn(900.0, 1800.0)
+        for (i in 1 until stops.size) {
+            arr[i] = arr[i - 1] + rawSegs[i - 1].coerceIn(30.0, segCap)
         }
         return arr
     }

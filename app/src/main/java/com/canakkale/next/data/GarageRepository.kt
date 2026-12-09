@@ -326,21 +326,28 @@ object GarageRepository {
                             rec.workedLines.add(e.line)
                             if (rec.lastLine.isBlank() || advancedDayFromTrips) rec.lastLine = e.line
                             val solvedLabel = uniqueDosyas[e.plate to e.normalizedLine]
-                            // İstemcide yeni iyileştirilmiş çözücüyü tercih et (eski hatalı json dosyasını ez)
-                            val solvedRaw = extractRawDosyaFromLabel(solvedLabel).ifBlank { e.dosya }
-                            val lineTripCount = tripCountByPlateLine[e.plate to e.normalizedLine] ?: 0
-                            // Sık hatlarda (Ç4, 11K-E) en az 3 sefer, diğer hatlarda en az 2 sefer (veya özel sefer) ile kilitle
-                            val isSpecial = normalizeTr(solvedRaw).let {
-                                it.startsWith("ILAVE") || it == "KPZBLD" || it == "BLD"
+                            // Tarife yüklüyse yalnızca yeni çözücü sonucunu kullan (bayat/hatalı JSON dosyasını kilitleme!)
+                            val solvedRaw = if (timetableDb != null) {
+                                extractRawDosyaFromLabel(solvedLabel)
+                            } else {
+                                extractRawDosyaFromLabel(solvedLabel).ifBlank { e.dosya }
                             }
-                            val isDenseLine = e.normalizedLine == "C4" || e.normalizedLine == "11KE"
+                            val lineTripCount = tripCountByPlateLine[e.plate to e.normalizedLine] ?: 0
+                            // Sık hatlarda en az 3 sefer, diğer hatlarda en az 2 sefer (veya özel sefer) ile kilitle
+                            val isSpecial = normalizeTr(solvedRaw).let {
+                                it == "ILAVE" || it == "KPZBLD" || it == "BLD"
+                            }
+                            val isDenseLine = e.normalizedLine in setOf("C3", "C3EKS", "C4", "C8", "11K", "11KE", "11G")
                             val minTripsForLock = if (isDenseLine) 3 else 2
                             if (solvedRaw.isNotEmpty() && (lineTripCount >= minTripsForLock || isSpecial)) {
                                 daySolvedLocks[e.plate to e.line] = solvedRaw to maxOf(lineTripCount, if (isSpecial) 4 else lineTripCount)
                             }
                             val matchesLastLine = rec.lastLine.isBlank() ||
                                 normalizeTr(rec.lastLine) == e.normalizedLine
-                            if (solvedRaw.isNotEmpty() && matchesLastLine && (rec.rawDosya.isBlank() || !rec.dosyaConfirmed)) {
+                            val shouldRefreshDosya = solvedRaw.isNotEmpty() &&
+                                matchesLastLine &&
+                                (rec.rawDosya.isBlank() || !rec.dosyaConfirmed || (solvedLabel != null && (lineTripCount >= minTripsForLock || isSpecial)))
+                            if (shouldRefreshDosya) {
                                 rec.rawDosya = solvedRaw
                                 rec.dosyaConfirmed = true
                             }
