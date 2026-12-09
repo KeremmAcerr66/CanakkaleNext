@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-09T10:30:52+03:00",
+  "generatedAt": "2026-12-09T14:30:44+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 09.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "6668da94c93c2fba",
+    "pdfHash": "5a9a8ebb8b72e468",
     "routes": [
       {
         "code": "OGR1",
@@ -4660,7 +4660,7 @@
                 "bld": "BLD",
                 "times": [
                   "07:05",
-                  "07:30",
+                  "07:20",
                   "08:05"
                 ],
                 "note": ""
@@ -4670,7 +4670,7 @@
                 "bld": "BLD",
                 "times": [
                   "07:20",
-                  "07:45",
+                  "07:35",
                   "08:20"
                 ],
                 "note": ""
@@ -4680,7 +4680,7 @@
                 "bld": "BLD",
                 "times": [
                   "07:35",
-                  "08:00",
+                  "07:50",
                   "08:35"
                 ],
                 "note": ""
@@ -4690,7 +4690,7 @@
                 "bld": "BLD",
                 "times": [
                   "07:50",
-                  "08:15",
+                  "08:05",
                   "08:50"
                 ],
                 "note": ""
@@ -4700,7 +4700,7 @@
                 "bld": "BLD",
                 "times": [
                   "08:30",
-                  "08:55",
+                  "08:45",
                   "09:30"
                 ],
                 "note": ""
@@ -4710,7 +4710,7 @@
                 "bld": "BLD",
                 "times": [
                   "08:50",
-                  "09:15",
+                  "09:05",
                   "09:50"
                 ],
                 "note": ""
@@ -4720,7 +4720,7 @@
                 "bld": "BLD",
                 "times": [
                   "09:10",
-                  "09:35",
+                  "09:25",
                   "10:10"
                 ],
                 "note": ""
@@ -4730,7 +4730,7 @@
                 "bld": "BLD",
                 "times": [
                   "09:40",
-                  "10:05",
+                  "09:55",
                   "10:40"
                 ],
                 "note": ""
@@ -4740,7 +4740,7 @@
                 "bld": "BLD",
                 "times": [
                   "10:10",
-                  "10:35",
+                  "10:25",
                   "11:10"
                 ],
                 "note": ""
@@ -4750,7 +4750,7 @@
                 "bld": "BLD",
                 "times": [
                   "10:30",
-                  "10:55",
+                  "10:45",
                   "11:30"
                 ],
                 "note": ""
@@ -4760,7 +4760,7 @@
                 "bld": "BLD",
                 "times": [
                   "11:00",
-                  "11:25",
+                  "11:15",
                   "12:00"
                 ],
                 "note": ""
@@ -4770,7 +4770,7 @@
                 "bld": "BLD",
                 "times": [
                   "11:40",
-                  "12:05",
+                  "11:55",
                   "12:40"
                 ],
                 "note": ""
@@ -4780,7 +4780,7 @@
                 "bld": "BLD",
                 "times": [
                   "12:20",
-                  "12:45",
+                  "12:35",
                   "13:20"
                 ],
                 "note": ""
@@ -4790,7 +4790,7 @@
                 "bld": "BLD",
                 "times": [
                   "12:50",
-                  "13:15",
+                  "13:05",
                   "13:50"
                 ],
                 "note": ""
@@ -4800,7 +4800,7 @@
                 "bld": "BLD",
                 "times": [
                   "13:20",
-                  "13:45",
+                  "13:35",
                   "14:20"
                 ],
                 "note": ""
@@ -4810,7 +4810,7 @@
                 "bld": "BLD",
                 "times": [
                   "13:50",
-                  "14:15",
+                  "14:05",
                   "14:50"
                 ],
                 "note": ""
@@ -4820,7 +4820,7 @@
                 "bld": "BLD",
                 "times": [
                   "14:20",
-                  "14:45",
+                  "14:35",
                   "15:20"
                 ],
                 "note": ""
@@ -4830,7 +4830,7 @@
                 "bld": "BLD",
                 "times": [
                   "14:50",
-                  "15:15",
+                  "15:05",
                   "15:50"
                 ],
                 "note": ""
@@ -4840,7 +4840,7 @@
                 "bld": "BLD",
                 "times": [
                   "15:20",
-                  "15:45",
+                  "15:35",
                   "16:20"
                 ],
                 "note": ""
@@ -4850,7 +4850,7 @@
                 "bld": "BLD",
                 "times": [
                   "15:50",
-                  "16:15",
+                  "16:05",
                   "16:50"
                 ],
                 "note": ""
@@ -4860,7 +4860,7 @@
                 "bld": "BLD",
                 "times": [
                   "16:20",
-                  "16:45",
+                  "16:35",
                   "17:20"
                 ],
                 "note": ""
@@ -4870,7 +4870,7 @@
                 "bld": "BLD",
                 "times": [
                   "16:50",
-                  "17:15",
+                  "17:05",
                   "17:50"
                 ],
                 "note": ""
@@ -4880,7 +4880,7 @@
                 "bld": "BLD",
                 "times": [
                   "17:20",
-                  "17:45",
+                  "17:35",
                   "18:20"
                 ],
                 "note": ""
@@ -4890,7 +4890,7 @@
                 "bld": "BLD",
                 "times": [
                   "18:00",
-                  "18:25",
+                  "18:15",
                   "19:00"
                 ],
                 "note": ""
@@ -4900,7 +4900,7 @@
                 "bld": "BLD",
                 "times": [
                   "18:45",
-                  "19:10",
+                  "19:00",
                   "19:45"
                 ],
                 "note": ""
@@ -4910,7 +4910,7 @@
                 "bld": "BLD",
                 "times": [
                   "19:30",
-                  "19:55",
+                  "19:45",
                   "20:30"
                 ],
                 "note": ""
@@ -4920,7 +4920,7 @@
                 "bld": "BLD",
                 "times": [
                   "19:50",
-                  "20:15",
+                  "20:05",
                   "20:50"
                 ],
                 "note": ""
@@ -4930,7 +4930,7 @@
                 "bld": "BLD",
                 "times": [
                   "20:45",
-                  "21:10",
+                  "21:00",
                   "21:45"
                 ],
                 "note": ""
@@ -4940,7 +4940,7 @@
                 "bld": "BLD",
                 "times": [
                   "21:20",
-                  "21:45",
+                  "21:35",
                   "22:20"
                 ],
                 "note": ""
@@ -4950,7 +4950,7 @@
                 "bld": "BLD",
                 "times": [
                   "21:50",
-                  "22:15",
+                  "22:05",
                   "22:50"
                 ],
                 "note": ""
@@ -4960,7 +4960,7 @@
                 "bld": "BLD",
                 "times": [
                   "22:35",
-                  "23:00",
+                  "22:50",
                   "23:35"
                 ],
                 "note": ""
@@ -4970,7 +4970,7 @@
                 "bld": "BLD",
                 "times": [
                   "23:00",
-                  "23:25",
+                  "23:15",
                   "00:00"
                 ],
                 "note": ""
@@ -4982,8 +4982,8 @@
             "shortTitle": "→ Gazi Meclisi",
             "columns": [
               "Park-17 Evleri Kalkış",
-              "M.A.E. Hastane",
-              "Eski Hastane",
+              "M.A.E. Devlet Hastanesi",
+              "Araştıma Hastanesi",
               "Gazi Meclisi Varış"
             ],
             "trips": [
@@ -4993,7 +4993,7 @@
                 "times": [
                   "07:10",
                   "07:15",
-                  "07:50",
+                  "07:25",
                   "08:10"
                 ],
                 "note": ""
@@ -5004,7 +5004,7 @@
                 "times": [
                   "07:30",
                   "07:35",
-                  "08:10",
+                  "07:45",
                   "08:30"
                 ],
                 "note": ""
@@ -5015,7 +5015,7 @@
                 "times": [
                   "07:50",
                   "07:55",
-                  "08:30",
+                  "08:05",
                   "08:50"
                 ],
                 "note": "6. dosya Ç11G hattı olarak devam edecektir."
@@ -5026,7 +5026,7 @@
                 "times": [
                   "08:10",
                   "08:15",
-                  "08:50",
+                  "08:25",
                   "09:10"
                 ],
                 "note": "ÇT3 hattı 8. dosya olarak devam edecektir."
@@ -5037,7 +5037,7 @@
                 "times": [
                   "08:30",
                   "08:35",
-                  "09:10",
+                  "08:45",
                   "09:30"
                 ],
                 "note": ""
@@ -5048,7 +5048,7 @@
                 "times": [
                   "08:50",
                   "08:55",
-                  "09:30",
+                  "09:05",
                   "09:50"
                 ],
                 "note": ""
@@ -5059,7 +5059,7 @@
                 "times": [
                   "09:10",
                   "09:15",
-                  "09:50",
+                  "09:25",
                   "10:10"
                 ],
                 "note": ""
@@ -5070,7 +5070,7 @@
                 "times": [
                   "09:40",
                   "09:45",
-                  "10:20",
+                  "09:55",
                   "10:40"
                 ],
                 "note": ""
@@ -5081,7 +5081,7 @@
                 "times": [
                   "10:20",
                   "10:25",
-                  "11:00",
+                  "10:35",
                   "11:20"
                 ],
                 "note": ""
@@ -5092,7 +5092,7 @@
                 "times": [
                   "11:00",
                   "11:05",
-                  "11:40",
+                  "11:15",
                   "12:00"
                 ],
                 "note": ""
@@ -5103,7 +5103,7 @@
                 "times": [
                   "11:30",
                   "11:35",
-                  "12:10",
+                  "11:45",
                   "12:30"
                 ],
                 "note": ""
@@ -5114,7 +5114,7 @@
                 "times": [
                   "12:00",
                   "12:05",
-                  "12:40",
+                  "12:15",
                   "13:00"
                 ],
                 "note": ""
@@ -5125,7 +5125,7 @@
                 "times": [
                   "12:30",
                   "12:35",
-                  "13:10",
+                  "12:45",
                   "13:30"
                 ],
                 "note": ""
@@ -5136,7 +5136,7 @@
                 "times": [
                   "13:00",
                   "13:05",
-                  "13:40",
+                  "13:15",
                   "14:00"
                 ],
                 "note": ""
@@ -5147,7 +5147,7 @@
                 "times": [
                   "13:30",
                   "13:35",
-                  "14:10",
+                  "13:45",
                   "14:30"
                 ],
                 "note": ""
@@ -5158,7 +5158,7 @@
                 "times": [
                   "14:00",
                   "14:05",
-                  "14:40",
+                  "14:15",
                   "15:00"
                 ],
                 "note": ""
@@ -5169,7 +5169,7 @@
                 "times": [
                   "14:30",
                   "14:35",
-                  "15:10",
+                  "14:45",
                   "15:30"
                 ],
                 "note": ""
@@ -5180,7 +5180,7 @@
                 "times": [
                   "15:00",
                   "15:05",
-                  "15:40",
+                  "15:15",
                   "16:00"
                 ],
                 "note": ""
@@ -5191,7 +5191,7 @@
                 "times": [
                   "15:30",
                   "15:35",
-                  "16:10",
+                  "15:45",
                   "16:30"
                 ],
                 "note": ""
@@ -5202,7 +5202,7 @@
                 "times": [
                   "16:00",
                   "16:05",
-                  "16:40",
+                  "16:15",
                   "17:00"
                 ],
                 "note": ""
@@ -5213,7 +5213,7 @@
                 "times": [
                   "16:30",
                   "16:35",
-                  "17:10",
+                  "16:45",
                   "17:30"
                 ],
                 "note": ""
@@ -5224,7 +5224,7 @@
                 "times": [
                   "17:05",
                   "17:10",
-                  "17:45",
+                  "17:20",
                   "18:10"
                 ],
                 "note": ""
@@ -5235,7 +5235,7 @@
                 "times": [
                   "17:30",
                   "17:35",
-                  "18:10",
+                  "17:45",
                   "18:30"
                 ],
                 "note": ""
@@ -5246,7 +5246,7 @@
                 "times": [
                   "18:15",
                   "18:20",
-                  "18:55",
+                  "18:30",
                   "19:00"
                 ],
                 "note": ""
@@ -5257,7 +5257,7 @@
                 "times": [
                   "18:40",
                   "18:45",
-                  "19:20",
+                  "18:55",
                   "19:40"
                 ],
                 "note": ""
@@ -5268,7 +5268,7 @@
                 "times": [
                   "19:25",
                   "19:30",
-                  "20:05",
+                  "19:40",
                   "20:25"
                 ],
                 "note": ""
@@ -5279,7 +5279,7 @@
                 "times": [
                   "20:00",
                   "20:05",
-                  "20:40",
+                  "20:15",
                   "21:00"
                 ],
                 "note": ""
@@ -5290,7 +5290,7 @@
                 "times": [
                   "20:30",
                   "20:35",
-                  "21:10",
+                  "20:45",
                   "21:30"
                 ],
                 "note": ""
@@ -5301,7 +5301,7 @@
                 "times": [
                   "21:15",
                   "21:20",
-                  "21:55",
+                  "21:30",
                   "22:15"
                 ],
                 "note": ""
@@ -5312,7 +5312,7 @@
                 "times": [
                   "21:55",
                   "22:00",
-                  "22:35",
+                  "22:10",
                   "22:55"
                 ],
                 "note": ""
@@ -5323,7 +5323,7 @@
                 "times": [
                   "22:30",
                   "22:35",
-                  "23:10",
+                  "22:45",
                   "23:30"
                 ],
                 "note": ""
@@ -5334,7 +5334,7 @@
                 "times": [
                   "23:00",
                   "23:05",
-                  "23:40",
+                  "23:15",
                   "00:00"
                 ],
                 "note": ""
@@ -23003,6 +23003,87 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekday:6668da94c93c2fba->5a9a8ebb8b72e468",
+      "detectedAt": "2026-12-09T14:30:44+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 09.12.2026",
+      "toPeriod": "Güncel Tarife • 09.12.2026",
+      "routes": [
+        {
+          "code": "Ç7",
+          "name": "Gazi Meclisi – Park 17 Evleri",
+          "color": "#CA8A04",
+          "items": [
+            "Gazi Meclisi kalkışlı 07:05 seferinde ara/varış saati güncellenmiştir (Eski Hastane 07:30 → 07:20).",
+            "Gazi Meclisi kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 07:45 → 07:35).",
+            "Gazi Meclisi kalkışlı 07:35 seferinde ara/varış saati güncellenmiştir (Eski Hastane 08:00 → 07:50).",
+            "Gazi Meclisi kalkışlı 07:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 08:15 → 08:05).",
+            "Gazi Meclisi kalkışlı 08:30 seferinde ara/varış saati güncellenmiştir (Eski Hastane 08:55 → 08:45).",
+            "Gazi Meclisi kalkışlı 08:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 09:15 → 09:05).",
+            "Gazi Meclisi kalkışlı 09:10 seferinde ara/varış saati güncellenmiştir (Eski Hastane 09:35 → 09:25).",
+            "Gazi Meclisi kalkışlı 09:40 seferinde ara/varış saati güncellenmiştir (Eski Hastane 10:05 → 09:55).",
+            "Gazi Meclisi kalkışlı 10:10 seferinde ara/varış saati güncellenmiştir (Eski Hastane 10:35 → 10:25).",
+            "Gazi Meclisi kalkışlı 10:30 seferinde ara/varış saati güncellenmiştir (Eski Hastane 10:55 → 10:45).",
+            "Gazi Meclisi kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (Eski Hastane 11:25 → 11:15).",
+            "Gazi Meclisi kalkışlı 11:40 seferinde ara/varış saati güncellenmiştir (Eski Hastane 12:05 → 11:55).",
+            "Gazi Meclisi kalkışlı 12:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 12:45 → 12:35).",
+            "Gazi Meclisi kalkışlı 12:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 13:15 → 13:05).",
+            "Gazi Meclisi kalkışlı 13:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 13:45 → 13:35).",
+            "Gazi Meclisi kalkışlı 13:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 14:15 → 14:05).",
+            "Gazi Meclisi kalkışlı 14:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 14:45 → 14:35).",
+            "Gazi Meclisi kalkışlı 14:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 15:15 → 15:05).",
+            "Gazi Meclisi kalkışlı 15:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 15:45 → 15:35).",
+            "Gazi Meclisi kalkışlı 15:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 16:15 → 16:05).",
+            "Gazi Meclisi kalkışlı 16:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 16:45 → 16:35).",
+            "Gazi Meclisi kalkışlı 16:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 17:15 → 17:05).",
+            "Gazi Meclisi kalkışlı 17:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 17:45 → 17:35).",
+            "Gazi Meclisi kalkışlı 18:00 seferinde ara/varış saati güncellenmiştir (Eski Hastane 18:25 → 18:15).",
+            "Gazi Meclisi kalkışlı 18:45 seferinde ara/varış saati güncellenmiştir (Eski Hastane 19:10 → 19:00).",
+            "Gazi Meclisi kalkışlı 19:30 seferinde ara/varış saati güncellenmiştir (Eski Hastane 19:55 → 19:45).",
+            "Gazi Meclisi kalkışlı 19:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 20:15 → 20:05).",
+            "Gazi Meclisi kalkışlı 20:45 seferinde ara/varış saati güncellenmiştir (Eski Hastane 21:10 → 21:00).",
+            "Gazi Meclisi kalkışlı 21:20 seferinde ara/varış saati güncellenmiştir (Eski Hastane 21:45 → 21:35).",
+            "Gazi Meclisi kalkışlı 21:50 seferinde ara/varış saati güncellenmiştir (Eski Hastane 22:15 → 22:05).",
+            "Gazi Meclisi kalkışlı 22:35 seferinde ara/varış saati güncellenmiştir (Eski Hastane 23:00 → 22:50).",
+            "Gazi Meclisi kalkışlı 23:00 seferinde ara/varış saati güncellenmiştir (Eski Hastane 23:25 → 23:15).",
+            "Park-17 Evleri kalkışlı 07:10 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 07:50 → 07:25).",
+            "Park-17 Evleri kalkışlı 07:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 08:10 → 07:45).",
+            "Park-17 Evleri kalkışlı 07:50 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 08:30 → 08:05).",
+            "Park-17 Evleri kalkışlı 08:10 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 08:50 → 08:25).",
+            "Park-17 Evleri kalkışlı 08:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 09:10 → 08:45).",
+            "Park-17 Evleri kalkışlı 08:50 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 09:30 → 09:05).",
+            "Park-17 Evleri kalkışlı 09:10 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 09:50 → 09:25).",
+            "Park-17 Evleri kalkışlı 09:40 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 10:20 → 09:55).",
+            "Park-17 Evleri kalkışlı 10:20 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 11:00 → 10:35).",
+            "Park-17 Evleri kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 11:40 → 11:15).",
+            "Park-17 Evleri kalkışlı 11:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 12:10 → 11:45).",
+            "Park-17 Evleri kalkışlı 12:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 12:40 → 12:15).",
+            "Park-17 Evleri kalkışlı 12:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 13:10 → 12:45).",
+            "Park-17 Evleri kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 13:40 → 13:15).",
+            "Park-17 Evleri kalkışlı 13:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 14:10 → 13:45).",
+            "Park-17 Evleri kalkışlı 14:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 14:40 → 14:15).",
+            "Park-17 Evleri kalkışlı 14:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 15:10 → 14:45).",
+            "Park-17 Evleri kalkışlı 15:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 15:40 → 15:15).",
+            "Park-17 Evleri kalkışlı 15:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 16:10 → 15:45).",
+            "Park-17 Evleri kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 16:40 → 16:15).",
+            "Park-17 Evleri kalkışlı 16:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 17:10 → 16:45).",
+            "Park-17 Evleri kalkışlı 17:05 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 17:45 → 17:20).",
+            "Park-17 Evleri kalkışlı 17:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 18:10 → 17:45).",
+            "Park-17 Evleri kalkışlı 18:15 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 18:55 → 18:30).",
+            "Park-17 Evleri kalkışlı 18:40 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 19:20 → 18:55).",
+            "Park-17 Evleri kalkışlı 19:25 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 20:05 → 19:40).",
+            "Park-17 Evleri kalkışlı 20:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 20:40 → 20:15).",
+            "Park-17 Evleri kalkışlı 20:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 21:10 → 20:45).",
+            "Park-17 Evleri kalkışlı 21:15 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 21:55 → 21:30).",
+            "Park-17 Evleri kalkışlı 21:55 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 22:35 → 22:10).",
+            "Park-17 Evleri kalkışlı 22:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 23:10 → 22:45).",
+            "Park-17 Evleri kalkışlı 23:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 23:40 → 23:15)."
+          ]
+        }
+      ]
+    },
     {
       "id": "friday:ac5e0e19980a7bd6->4f53cda18c2baa0c",
       "detectedAt": "2026-12-09T09:30:46+03:00",
