@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-09T09:30:46+03:00",
+  "generatedAt": "2026-12-09T10:00:57+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 09.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "331576c6f889df2b",
+    "pdfHash": "6668da94c93c2fba",
     "routes": [
       {
         "code": "OGR1",
@@ -4642,7 +4642,9 @@
           "Gazi Meclisi - Esenler Muhtarlık - Barışkent - Eğitim Fakültesi - Eski Hastane - Aziziye Cad. - AVM - TOKİ - M.A.E. Devlet Hastanesi - Park 17 Evleri",
           "Park 17 Evleri - M.A.E. Devlet Hastanesi - TOKİ - AVM - Aziziye Cad. - Eski Hastane - Eğitim Fakültesi - Barışkent - Esenler Muhtarlık - Gazi Meclisi"
         ],
-        "notes": [],
+        "notes": [
+          "KAPALI YOL BİLGİLENDİRME Ç7 hattında Barış Caddesinde çalışma olacağından dolayı Araçlar Eski SSK hastanesi köşesinden Nazım Hikmet Caddesine oradan da Atilla İlhan Caddesine dönüp, 60 metrelik yoldan seferine devam edecektir. Muhtarlık ve Şehitlik duraklarından Otobüs geçemeyecektir. 9.12.2026-11.12.2026 tarihleri arasında"
+        ],
         "directions": [
           {
             "title": "Gazi Meclisi Kalkış → Park 17 Evleri Varış",
@@ -13949,7 +13951,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 09.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "e180f0622af298ca",
+    "pdfHash": "c54dd37cc510c925",
     "routes": [
       {
         "code": "Ç1",
@@ -16594,7 +16596,9 @@
           "Gazi Meclisi - Esenler Muhtarlık - Barışkent - Eğitim Fakültesi - Eski Hastane - Aziziye Cad. - AVM - TOKİ - M.A.E. Devlet Hastanesi - Park 17 Evleri",
           "Park 17 Evleri - M.A.E. Devlet Hastanesi - TOKİ - AVM - Aziziye Cad. - Eski Hastane - Eğitim Fakültesi - Barışkent - Esenler Muhtarlık - Gazi Meclisi"
         ],
-        "notes": [],
+        "notes": [
+          "KAPALI YOL BİLGİLENDİRME Ç7 hattında Barış Caddesinde çalışma olacağından dolayı Araçlar Eski SSK hastanesi köşesinden Nazım Hikmet Caddesine oradan da Atilla İlhan Caddesine dönüp, 60 metrelik yoldan seferine devam edecektir. Muhtarlık ve Şehitlik duraklarından Otobüs geçemeyecektir. 9.12.2026-11.12.2026 tarihleri arasında"
+        ],
         "directions": [
           {
             "title": "Gazi Meclisi Kalkış → Park 17 Evleri Varış",
