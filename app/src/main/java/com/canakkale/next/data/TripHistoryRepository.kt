@@ -6,6 +6,7 @@ import com.canakkale.next.model.LineDirectionData
 import com.canakkale.next.model.LiveBus
 import com.canakkale.next.model.TR_LOCALE
 import com.canakkale.next.model.TimetableDatabase
+import com.canakkale.next.model.TimetableDirection
 import com.canakkale.next.model.TimetableRoute
 import com.canakkale.next.model.TransitSnapshot
 import com.canakkale.next.model.TripHistoryDateMeta
