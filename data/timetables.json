@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-09T15:00:56+03:00",
+  "generatedAt": "2026-12-09T16:30:47+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 09.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "5a9a8ebb8b72e468",
+    "pdfHash": "c450954f47da875c",
     "routes": [
       {
         "code": "OGR1",
@@ -7351,7 +7351,7 @@
                   "13:30",
                   ""
                 ],
-                "note": "14:10'da Ç14 olarak devam eder"
+                "note": "14:10'da Nusrat yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "4",
@@ -7360,7 +7360,7 @@
                   "13:50",
                   ""
                 ],
-                "note": "14:30'da Ç14 olarak devam eder"
+                "note": "14:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "5",
@@ -7369,7 +7369,7 @@
                   "14:10",
                   ""
                 ],
-                "note": "14:50'de Ç14 olarak devam eder"
+                "note": "14:50'de Nusrat Yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "1",
@@ -7378,7 +7378,7 @@
                   "14:30",
                   ""
                 ],
-                "note": "15:10'da Ç14 olarak devam eder, 18:25 Ç3 Araştırma Hastanesi-SSK"
+                "note": "15:10'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder, 18:25 Ç3 Araştırma Hastanesi-SSK"
               },
               {
                 "dosya": "2",
@@ -7387,7 +7387,7 @@
                   "14:50",
                   ""
                 ],
-                "note": "15:30'da Ç14 olarak devam eder"
+                "note": "15:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "3",
@@ -7396,7 +7396,7 @@
                   "15:10",
                   ""
                 ],
-                "note": "16:00'da Ç14 olarak devam eder"
+                "note": "16:00'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "4",
@@ -7405,7 +7405,7 @@
                   "15:40",
                   ""
                 ],
-                "note": "16:50'de Ç8 olarak devam eder"
+                "note": "16:50'de Nusrat Yurdu-Üniversite Ç8 olarak devam eder"
               },
               {
                 "dosya": "5",
@@ -7414,7 +7414,7 @@
                   "15:50",
                   ""
                 ],
-                "note": "16:30'da Ç14 olarak devam eder"
+                "note": "16:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder"
               },
               {
                 "dosya": "2",
@@ -23003,6 +23003,31 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekday:5a9a8ebb8b72e468->c450954f47da875c",
+      "detectedAt": "2026-12-09T16:30:47+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 09.12.2026",
+      "toPeriod": "Güncel Tarife • 09.12.2026",
+      "routes": [
+        {
+          "code": "Ç10",
+          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
+          "color": "#9333EA",
+          "items": [
+            "Ardes Yurdu kalkışlı 13:30 seferi '14:10'da Nusrat yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 13:50 seferi '14:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 14:10 seferi '14:50'de Nusrat Yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 14:30 seferi '15:10'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder, 18:25 Ç3 Araştırma Hastanesi-SSK' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 14:50 seferi '15:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 15:10 seferi '16:00'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 15:40 seferi '16:50'de Nusrat Yurdu-Üniversite Ç8 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 15:50 seferi '16:30'da Nusrat Yurdu-Üniversite Ç14 olarak devam eder' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekend:c54dd37cc510c925->c848997dda440ed9",
       "detectedAt": "2026-12-09T15:00:56+03:00",
