@@ -24,8 +24,6 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 data class GarageBusDetail(
     val plate: String,
@@ -589,10 +587,9 @@ object GarageRepository {
             for ((_, rec) in eligible) {
                 val isKepez = isKepezBelediyePlate(rec.plate)
                 val (posLat, posLng) = when {
-                    isKepez -> if (rec.hasExactGarageGps) {
-                        rec.garageLat to rec.garageLng
-                    } else {
-                        computeGarageSlotCoords(kepezSlot++, KEPEZ_GARAGE_LAT, KEPEZ_GARAGE_LNG)
+                    isKepez -> {
+                        // Kepez Belediyesi araçları: gerçek uydu görüntüsündeki yan yana park sıralarına göre diz
+                        computeKepezGarageSlotCoords(kepezSlot++)
                     }
                     isBelediyePlate(rec.plate) -> {
                         // Çanakkale Belediyesi araçları: son garaj içi konumdan bağımsız SAĞ (Doğu) bölüm
@@ -871,24 +868,41 @@ object GarageRepository {
         return best
     }
 
+    // Kepez Belediyesi Garajı gerçek uydu görüntüsüne göre kalibre edilmiş yan yana otobüs park yerleri
+    // (dx Doğu+, dy Kuzey+ metre cinsinden KEPEZ_GARAGE_LAT / KEPEZ_GARAGE_LNG referanslı):
+    // 1-5: Üst ana sıra (kırmızı koşu pisti yanından sağ çalı kenarına yan yana 5 büyük otobüs)
+    // 6:   4-5 nolu otobüslerin hemen önündeki 6. otobüs park yeri
+    // 7-9: Alt sol sıra (kırmızı pist ile garaj binası arası 3'lü yan yana sıra)
+    // 10-12: Orta avlu yedek park yerleri (filo büyürse taşma olmadan yerleşim)
+    private val KEPEZ_GARAGE_BAY_OFFSETS: List<Pair<Double, Double>> = listOf(
+        -12.5 to 2.5,
+        -8.0 to 1.8,
+        -3.5 to 1.8,
+        1.0 to 2.0,
+        4.8 to 2.8,
+        4.2 to -5.0,
+        -10.5 to -22.5,
+        -6.0 to -22.5,
+        -1.8 to -22.5,
+        -8.0 to -9.5,
+        -2.5 to -9.5,
+        3.0 to -11.5
+    )
+
+    private val kepezGarageSlots: List<Pair<Double, Double>> by lazy {
+        val lngMetersPerDeg = 111320.0 * cos(Math.toRadians(KEPEZ_GARAGE_LAT))
+        KEPEZ_GARAGE_BAY_OFFSETS.map { (dx, dy) ->
+            (KEPEZ_GARAGE_LAT + dy / 111320.0) to (KEPEZ_GARAGE_LNG + dx / lngMetersPerDeg)
+        }
+    }
+
     /**
-     * Garaj GPS'i olmadan (son durakta tableti kapatıp garaja giden) Kepez araçlarını
-     * kendi garaj sahası içinde üst üste binmeden dizer.
+     * Kepez Belediyesi araçlarını son GPS sapmasından bağımsız olarak Kepez Garajı'ndaki
+     * gerçek yan yana otobüs park yerlerine düzenli şekilde yerleştirir.
      */
-    private fun computeGarageSlotCoords(
-        slotIndex: Int,
-        centerLat: Double,
-        centerLng: Double
-    ): Pair<Double, Double> {
-        if (slotIndex == 0) return centerLat to centerLng
-        val goldenAngle = 2.399963229728653
-        val angle = slotIndex * goldenAngle
-        val radiusMeters = (7.5 + sqrt(slotIndex.toDouble()) * 6.8).coerceAtMost(56.0)
-        val dx = radiusMeters * cos(angle)
-        val dy = radiusMeters * sin(angle)
-        val dLat = dy / 111320.0
-        val dLng = dx / (111320.0 * cos(Math.toRadians(centerLat)))
-        return (centerLat + dLat) to (centerLng + dLng)
+    private fun computeKepezGarageSlotCoords(slotIndex: Int): Pair<Double, Double> {
+        if (kepezGarageSlots.isEmpty()) return KEPEZ_GARAGE_LAT to KEPEZ_GARAGE_LNG
+        return kepezGarageSlots[slotIndex % kepezGarageSlots.size]
     }
 
     private fun mergeRemoteVehicleLocked(
