@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-09T10:00:57+03:00",
+  "generatedAt": "2026-12-09T10:30:52+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 09.12.2026",
@@ -23079,6 +23079,12 @@
       "text": "ÇT3 Ekspres — Sefer saatleri 14.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3-ekspres"
+    },
+    {
+      "id": "ad14b6b0ee43",
+      "text": "Ç7 KAPALI YOL BİLGİLENDİRME (9 Aralık 2026)\n\nKAPALI YOL BİLGİLENDİRME Ç7 hattında Barış Caddesinde çalışma olacağından dolayı Araçlar Eski SSK hastanesi köşesinden Nazım Hikmet Caddesine oradan da Atilla İlhan Caddesine dönüp, 60 metrelik…",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/duyurular/c7-kapali-yol-bilgilendirme"
     },
     {
       "id": "bd5c2e5bb03e",
