@@ -433,7 +433,8 @@ class DosyaEstimator(private val context: Context) {
         val endEffMin: Int,
         val hasExplicitEnd: Boolean,
         val startColIdx: Int,
-        val startColName: String
+        val startColName: String,
+        val checkpoints: List<Pair<Int, Int>>
     ) {
         val durationMins: Int
             get() = (endEffMin - startEffMin).coerceIn(12, 110)
@@ -443,6 +444,7 @@ class DosyaEstimator(private val context: Context) {
         val bus: LiveBus,
         val lineData: LineDirectionData,
         val geom: CachedLineGeom,
+        val colStopIndices: List<Int>,
         val dirIdx: Int,
         val stopIdx: Int,
         val stopCount: Int,
@@ -751,6 +753,7 @@ class DosyaEstimator(private val context: Context) {
             val explicitDurs = candidates.filter { it.hasExplicitEnd }.map { it.durationMins }.sorted()
             val dirTypicalDur = if (explicitDurs.isNotEmpty()) explicitDurs[explicitDurs.size / 2].toDouble() else 35.0
             val geom = getOrBuildGeom(lineData)
+            val colStopIndices = resolveDirectionColumnStops(lineData, ttDir.columns)
             val lastOffsetSec = geom.lastOffsetSec
             val hasOffsets = geom.offsetsValid && lastOffsetSec > 120
 
@@ -892,6 +895,7 @@ class DosyaEstimator(private val context: Context) {
                     bus = bus,
                     lineData = lineData,
                     geom = geom,
+                    colStopIndices = colStopIndices,
                     dirIdx = dirIdx,
                     stopIdx = sidx,
                     stopCount = stopCount,
@@ -1360,21 +1364,23 @@ class DosyaEstimator(private val context: Context) {
         return bestClock?.let { it to bestEff }
     }
 
-    private fun resolveIntermediateStart(
+    private fun resolveColumnStopIndex(
         lineData: LineDirectionData,
-        geom: CachedLineGeom,
-        startColName: String
-    ): Pair<Int, Double> {
+        colName: String
+    ): Int {
         val stops = lineData.stops
-        if (stops.size < 3 || startColName.isBlank()) return 0 to 0.08
-        val genericWords = setOf("KALKIS", "VARIS", "DURAK", "DURAGI", "SON", "ILK", "SAAT", "SAATI")
-        val colWords = startColName
+        if (stops.size < 3 || colName.isBlank()) return -1
+        val genericWords = setOf(
+            "KALKIS", "VARIS", "DURAK", "DURAGI", "SON", "ILK", "SAAT", "SAATI",
+            "HASTANE", "HASTANESI", "FAKULTESI", "CADDESI", "SOKAK", "MAHALLESI", "MEVKII"
+        )
+        val colWords = colName
             .split(Regex("[\\s/\\-.,()]+"))
             .map { normalizeTr(it) }
             .filter { it.length >= 2 && it !in genericWords }
         val colClean = colWords.joinToString("")
-        val colAliases = expandStopTokens(startColName)
-        if (colClean.isEmpty() && colAliases.isEmpty()) return 0 to 0.08
+        val colAliases = expandStopTokens(colName)
+        if (colClean.isEmpty() && colAliases.isEmpty()) return -1
 
         val specificColWords = colWords.filter { it != "KEPEZ" }
         var bestIdx = -1
@@ -1394,11 +1400,11 @@ class DosyaEstimator(private val context: Context) {
             if ("KEPEZ" in colWords && stopNorm.contains("KEPEZ")) {
                 score += if (specificColWords.isEmpty()) 30 else 8
             }
-            if (score == 0 && colClean.contains("ARASTIRMA")) {
-                // ÇOMÜ Araştırma Hastanesi durağı Kentkart Ç3 güzergâhında "KREŞ" (40.110, 26.411) olarak geçer
-                if (stopNorm.contains("TIP") || stopNorm.contains("ARASTIRMA")) score += 45
+            if (score == 0 && (colClean.contains("ARASTIRMA") || colClean.contains("ARASTIMA"))) {
+                // ÇOMÜ Araştırma Hastanesi durağı Kentkart Ç1/Ç3/Ç4/Ç8 güzergâhlarında "KREŞ" olarak geçer
+                // (TIPFAK kullan -> "İMAM HATİP" kelimesindeki "TIP" ile yanlış eşleşmez!)
+                if (stopNorm.contains("TIPFAK") || stopNorm.contains("ARASTIRMA")) score += 45
                 else if (stopNorm.contains("KRES")) score += 30
-                else if (stopNorm.contains("BELDEMIZ")) score += 18
             }
             if (score == 0 && colAliases.isNotEmpty()) {
                 val sToks = expandStopTokens(stops[i].name)
@@ -1410,15 +1416,29 @@ class DosyaEstimator(private val context: Context) {
                 bestIdx = i
             }
         }
-        if (bestIdx < 0) return 0 to 0.08
-        val distFrac = (geom.cumDist[bestIdx] / geom.totalDist).coerceIn(0.0, 1.0)
-        val idxFrac = (bestIdx.toDouble() / (stops.size - 1).toDouble()).coerceIn(0.0, 1.0)
-        return bestIdx to (0.70 * distFrac + 0.30 * idxFrac).coerceIn(0.0, 0.75)
+        return if (bestScore >= 25) bestIdx else -1
+    }
+
+    private fun resolveDirectionColumnStops(
+        lineData: LineDirectionData,
+        columns: List<String>
+    ): List<Int> {
+        val nStops = lineData.stops.size
+        if (columns.isEmpty() || nStops < 2) return emptyList()
+        return List(columns.size) { ci ->
+            when (ci) {
+                0 -> 0
+                columns.lastIndex -> nStops - 1
+                else -> resolveColumnStopIndex(lineData, columns[ci])
+            }
+        }
     }
 
     /**
      * Aracın güzergâhtaki konumuna göre (kalkış bekleyen, yolda, son durakta bekleyen)
      * aday seferle arasındaki dakika hatasını hesaplar.
+     * Geçerli Kentkart offseti olmayan hatlarda İskele / Kepez Meydan / Cuma Pazarı gibi
+     * tarife ara kontrol noktaları arasında parçalı doğrusal enterpolasyon kullanır.
      */
     private fun computeBusCandidateError(
         bf: BusFeature,
@@ -1429,9 +1449,16 @@ class DosyaEstimator(private val context: Context) {
         var interStartIdx = 0
         var startFrac = 0.0
         if (cand.startColIdx > 0) {
-            val resolved = resolveIntermediateStart(bf.lineData, bf.geom, cand.startColName)
-            interStartIdx = resolved.first
-            startFrac = resolved.second
+            val resolvedIdx = bf.colStopIndices.getOrNull(cand.startColIdx)?.takeIf { it >= 0 }
+                ?: resolveColumnStopIndex(bf.lineData, cand.startColName)
+            if (resolvedIdx >= 0 && resolvedIdx < bf.geom.cumDist.size && bf.stopCount > 1) {
+                interStartIdx = resolvedIdx
+                val df = (bf.geom.cumDist[resolvedIdx] / bf.geom.totalDist).coerceIn(0.0, 1.0)
+                val idf = (resolvedIdx.toDouble() / (bf.stopCount - 1).toDouble()).coerceIn(0.0, 1.0)
+                startFrac = (0.70 * df + 0.30 * idf).coerceIn(0.0, 0.75)
+            } else {
+                startFrac = 0.08
+            }
         }
 
         val effProgress = if (cand.startColIdx > 0 && bf.progress > 0.0) {
@@ -1451,24 +1478,71 @@ class DosyaEstimator(private val context: Context) {
             offsetRatio != null &&
             offsetRatio in 0.75..1.15
 
-        val elapsed = if (useRawOffset) {
-            bf.offsetElapsedMins!!
-        } else {
-            effProgress * cand.durationMins
+        // Geçerli Kentkart offseti yoksa ve tarifede >=3 çözülmüş durak sütunu varsa
+        // (örn. Ç4 Bahriye->Eski Hst->İskele->Elbi, 11K-E Gazi->İskele->Kepez->Dardanos, 960)
+        // ara kontrol noktaları arasında parçalı doğrusal zaman hesabı yap!
+        var checkpointErr: Double? = null
+        if (!useRawOffset && cand.checkpoints.size >= 3 && bf.colStopIndices.isNotEmpty()) {
+            val anchors = ArrayList<Pair<Int, Int>>(cand.checkpoints.size)
+            for ((colIdx, effMin) in cand.checkpoints) {
+                val si = bf.colStopIndices.getOrNull(colIdx) ?: -1
+                if (si >= 0 && si < bf.geom.cumDist.size &&
+                    (anchors.isEmpty() || (si > anchors.last().first && effMin > anchors.last().second))
+                ) {
+                    anchors.add(si to effMin)
+                }
+            }
+            if (anchors.size >= 3) {
+                val s = bf.stopIdx
+                val expectedNow = when {
+                    s <= anchors.first().first -> anchors.first().second.toDouble()
+                    s >= anchors.last().first -> anchors.last().second.toDouble()
+                    else -> {
+                        var interp = cand.startEffMin + effProgress * cand.durationMins
+                        for (ai in 0 until anchors.lastIndex) {
+                            val (s0, t0) = anchors[ai]
+                            val (s1, t1) = anchors[ai + 1]
+                            if (s in s0..s1) {
+                                val segDist = bf.geom.cumDist[s1] - bf.geom.cumDist[s0]
+                                val fDist = if (segDist > 10.0) {
+                                    ((bf.geom.cumDist[s] - bf.geom.cumDist[s0]) / segDist).coerceIn(0.0, 1.0)
+                                } else {
+                                    ((s - s0).toDouble() / maxOf(1, s1 - s0).toDouble()).coerceIn(0.0, 1.0)
+                                }
+                                val fIdx = ((s - s0).toDouble() / maxOf(1, s1 - s0).toDouble()).coerceIn(0.0, 1.0)
+                                val frac = (0.70 * fDist + 0.30 * fIdx).coerceIn(0.0, 1.0)
+                                interp = t0 + frac * (t1 - t0)
+                                break
+                            }
+                        }
+                        interp
+                    }
+                }
+                checkpointErr = abs(nowEff.toDouble() - expectedNow)
+            }
         }
 
-        val estDep = nowEff - elapsed
-        val depErr = abs(estDep - cand.startEffMin)
-
-        // Offset yoksa veya ölçeği düzeltildiyse ve tarifede varış saati varsa kalkış+varış ağırlıklı hata
-        var timeErr = if (!useRawOffset && cand.hasExplicitEnd) {
-            val remaining = (1.0 - effProgress) * cand.durationMins
-            val estArr = nowEff + remaining
-            val arrErr = abs(estArr - cand.endEffMin)
-            val blended = (1.0 - effProgress) * depErr + effProgress * arrErr
-            minOf(depErr, blended)
+        var timeErr = if (checkpointErr != null) {
+            checkpointErr
         } else {
-            depErr
+            val elapsed = if (useRawOffset) {
+                bf.offsetElapsedMins!!
+            } else {
+                effProgress * cand.durationMins
+            }
+            val estDep = nowEff - elapsed
+            val depErr = abs(estDep - cand.startEffMin)
+
+            // Offset yoksa veya ölçeği düzeltildiyse ve tarifede varış saati varsa kalkış+varış ağırlıklı hata
+            if (!useRawOffset && cand.hasExplicitEnd) {
+                val remaining = (1.0 - effProgress) * cand.durationMins
+                val estArr = nowEff + remaining
+                val arrErr = abs(estArr - cand.endEffMin)
+                val blended = (1.0 - effProgress) * depErr + effProgress * arrErr
+                minOf(depErr, blended)
+            } else {
+                depErr
+            }
         }
 
         // İlk durakta (veya kilitli aracın son durak bekleme cebinde / ara kalkış durağında) bekleyen araç:
@@ -1627,37 +1701,36 @@ class DosyaEstimator(private val context: Context) {
         val out = ArrayList<CandidateTrip>()
         for (trip in dir.trips) {
             var firstCol = -1
-            var firstMin = -1
-            var lastMin = -1
-            var clockCount = 0
             var depText = ""
+            val checkpoints = ArrayList<Pair<Int, Int>>(trip.times.size)
 
             for (i in trip.times.indices) {
                 val m = parseClockMinutes(trip.times[i]) ?: continue
-                clockCount++
+                var eff = if (m < SERVICE_DAY_CUTOFF_MIN) m + 1440 else m
+                if (checkpoints.isNotEmpty() && eff < checkpoints.last().second - 720) {
+                    eff += 1440
+                }
                 if (firstCol < 0) {
                     firstCol = i
-                    firstMin = m
                     depText = trip.times[i].trim()
                 }
-                lastMin = m
+                if (checkpoints.isEmpty() || eff >= checkpoints.last().second) {
+                    checkpoints.add(i to eff)
+                }
             }
-            if (firstCol < 0 || firstMin < 0) continue
+            if (checkpoints.isEmpty() || firstCol < 0) continue
             // Sadece son sütunda (Varış) tek saat olan satırlar (örn. Ç4 ['','','08:00']) kalkış değildir
-            if (trip.times.size >= 2 && firstCol == trip.times.lastIndex && clockCount == 1) continue
+            if (trip.times.size >= 2 && firstCol == trip.times.lastIndex && checkpoints.size == 1) continue
 
-            var sEff = firstMin
-            var eEff = lastMin
-            if (sEff < SERVICE_DAY_CUTOFF_MIN) sEff += 1440
-            if (eEff < sEff) eEff += 1440
-            val hasExplicitEnd = clockCount >= 2 && eEff > sEff
-            if (!hasExplicitEnd) eEff = sEff + 32
+            val sEff = checkpoints.first().second
+            val hasExplicitEnd = checkpoints.size >= 2 && checkpoints.last().second > sEff
+            val eEff = if (hasExplicitEnd) checkpoints.last().second else sEff + 32
 
             // Başlangıçtan 75 dk önce (uzun son durak molaları) ile varıştan 65 dk sonrasına kadar aday havuzunda tut
             if (nowEff in (sEff - 75)..(eEff + 65)) {
                 val effKey = effectiveDosyaKey(trip)
                 val colName = dir.columns.getOrNull(firstCol).orEmpty()
-                out.add(CandidateTrip(trip, effKey, depText, sEff, eEff, hasExplicitEnd, firstCol, colName))
+                out.add(CandidateTrip(trip, effKey, depText, sEff, eEff, hasExplicitEnd, firstCol, colName, checkpoints))
             }
         }
         return out

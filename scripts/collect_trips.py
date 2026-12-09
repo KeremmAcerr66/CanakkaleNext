@@ -715,16 +715,19 @@ def estimate_dir_headway_min(departures: list[int]) -> int:
 
 
 def snap_to_candidates(raw_min: int, candidates: list[int], max_diff_min: int) -> int:
-    if not candidates:
+    """Asimetrik tarife hizalaması: 0..+max_diff gecikmeyi planlı kalkışa oturtur, erken yönde en fazla 1 dk alır."""
+    if not candidates or max_diff_min <= 0:
         return raw_min
     best_m = raw_min
-    best_diff = max_diff_min + 1
+    best_abs = max_diff_min + 1
     for m in candidates:
-        diff = circular_min_diff(m, raw_min)
-        if diff < best_diff:
-            best_diff = diff
-            best_m = m
-    return best_m if best_diff <= max_diff_min else raw_min
+        signed_diff = ((raw_min - m + 720) % 1440) - 720
+        if -1 <= signed_diff <= max_diff_min:
+            ad = abs(signed_diff)
+            if ad < best_abs:
+                best_abs = ad
+                best_m = m
+    return best_m if best_abs <= max_diff_min else raw_min
 
 
 def hungarian_min_assignment(cost_matrix: list[list[float]], unassigned_cost: float) -> list[int]:
@@ -847,10 +850,32 @@ def _match_trips_unique(
     return matched, err_sum, gain_sum, used_s
 
 
+CROSS_SRC_LINE_MAP: dict[str, str] = {
+    "C11KE": "11KE",
+    "11KE": "11KE",
+    "C11K": "11K",
+    "11K": "11K",
+    "C3E": "C3EKS",
+    "C960": "960",
+}
+
+
+def parse_cross_line_source(dosya: str) -> tuple[str, str] | None:
+    if "-" not in dosya:
+        return None
+    left, right = dosya.rsplit("-", 1)
+    src_norm = normalize_tr(left)
+    src_num = right.strip()
+    if not src_norm or not src_num or not src_num.isdigit():
+        return None
+    return (CROSS_SRC_LINE_MAP.get(src_norm, src_norm), src_num)
+
+
 def solve_unique_dosyas_for_line(
     route: dict[str, Any],
     trips_by_plate: dict[str, list[dict[str, str]]],
     fleet: FleetLookup,
+    source_hints: dict[tuple[str, str], str] | None = None,
 ) -> dict[str, str]:
     """
     Bir hattın gün içindeki TÜM araçlarını toplu değerlendirir:
@@ -995,16 +1020,21 @@ def solve_unique_dosyas_for_line(
                     unmatched_cnt = total_obs - matched
                     unmatched_ratio = unmatched_cnt / total_obs
 
-                    if unmatched_ratio > 0.70 and not (matched >= 3 and avg_err <= 9.0):
+                    cross_src = parse_cross_line_source(dosya) if source_hints else None
+                    cross_known = source_hints.get((plate, cross_src[0])) if (source_hints and cross_src) else None
+                    cross_matches = bool(cross_known and cross_src and cross_known == cross_src[1])
+                    cross_conflicts = bool(cross_known and not cross_matches)
+
+                    if unmatched_ratio > 0.70 and not (matched >= 3 and avg_err <= 9.0) and not cross_matches:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
-                    single_match_max_err = 18.0 if is_single_dosya else min(10.0, float(max_diff))
+                    single_match_max_err = 18.0 if (is_single_dosya or cross_matches) else min(10.0, float(max_diff))
                     if matched == 1 and avg_err > single_match_max_err:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
                         continue
-                    overall_max_err = 18.0 if is_single_dosya else 14.5
+                    overall_max_err = 18.0 if (is_single_dosya or cross_matches) else 14.5
                     if avg_err > overall_max_err:
                         row_costs.append(INF_COST)
                         row_slots.append(set())
@@ -1022,10 +1052,11 @@ def solve_unique_dosyas_for_line(
                             op_adj = 22.0
                         elif not p_is_bld and op in ("BLD", "KPZ_BLD"):
                             op_adj = 26.0
+                    cross_adj = -14.0 if cross_matches else (18.0 if cross_conflicts else 0.0)
 
                     # Her tekil eşleşen sefer yakınlığına göre güçlü ödül verir; 1 seferlik aday hafif ödül alır
                     if matched == 1:
-                        if is_single_dosya:
+                        if is_single_dosya or cross_matches:
                             gain = max(4.5, 14.0 - avg_err * 0.45)
                         else:
                             gain = max(0.5, 6.0 - avg_err * 0.55)
@@ -1036,7 +1067,7 @@ def solve_unique_dosyas_for_line(
                         unmatched_pen = unmatched_cnt * 0.8 + unmatched_ratio * 2.0
                     else:
                         unmatched_pen = unmatched_cnt * 2.2 + unmatched_ratio * 8.0
-                    cost = UNASSIGNED - gain + unmatched_pen + op_adj
+                    cost = UNASSIGNED - gain + unmatched_pen + op_adj + cross_adj
 
                     if cost < UNASSIGNED - 0.5:
                         row_costs.append(cost)
@@ -1102,6 +1133,10 @@ def solve_unique_dosyas_for_line(
             for dosya in dosya_list:
                 op = dosya_op[dosya]
                 if op == "KPZ_BLD" and not p_is_kpz:
+                    continue
+                cross_src = parse_cross_line_source(dosya) if source_hints else None
+                cross_known = source_hints.get((plate, cross_src[0])) if (source_hints and cross_src) else None
+                if cross_known and cross_src and cross_known != cross_src[1]:
                     continue
                 op_mismatch = has_mixed_bld and (
                     (p_is_bld and op == "OHO") or (not p_is_bld and op in ("BLD", "KPZ_BLD"))
@@ -1717,12 +1752,26 @@ class TripHistoryCollector:
                     g_rec.pop("garageLat", None)
                     g_rec.pop("garageLng", None)
             prev = self.bus_state.get(plate)
-            # İlk durak bekleme cebi (150-320m) içindeki araçlara sahte erken kalkış (:13/:43) yazma!
+            # İlk durak bekleme cebi (0..380m) ve son durak hazırlık cebi (sidx=1, ELBİ KYK / VİSTA PREMİUM vb.)
+            # içindeki araçlara sahte 15-30 dk erken kalkış yazma!
+            is_staging_bay = (
+                stop_count >= 6
+                and stop_idx == 1
+                and offset_sec <= 90
+                and dist_start < 650.0
+                and (
+                    prev is None
+                    or bool(prev.get("isParked", False))
+                    or prev.get("line") != line
+                    or prev.get("dir") != direction
+                    or int(prev.get("maxStopIdx", 0)) <= 1
+                )
+            )
             is_parked = (
                 stop_idx == 0
                 and offset_sec <= 60
-                and (dist_start < 320.0 or (prev is None and dist_start < 500.0))
-            )
+                and (dist_start < 380.0 or (prev is None and dist_start < 550.0))
+            ) or is_staging_bay
 
             if is_parked:
                 same_line_dir = (
@@ -1878,18 +1927,44 @@ class TripHistoryCollector:
             except Exception:
                 day_routes = self.tt_routes_map
 
-            # Hat bazında bire-bir tekil dosya ataması (farklı araçlara asla aynı dosya no verilmez!)
+            # Hat bazında 2 geçişli bire-bir tekil dosya ataması:
+            # 1) Önce kaynak hatları (Ç10, 11K-E, Ç3EKS, 11K, 960) çöz -> çapraz hat ipuçlarını topla
+            # 2) Tüm hatları çapraz hat ipuçlarıyla (Ç14, Ç13, 11Ç, Ç1, Ç3, Ç8, 960, 11K) nihai çöz!
             if day_routes:
                 by_line: dict[str, dict[str, list[dict[str, str]]]] = {}
                 for t in trips:
                     norm_line = normalize_tr(t["line"])
                     by_line.setdefault(norm_line, {}).setdefault(t["plate"], []).append(t)
 
+                primary_lines = ("C10", "11KE", "C3EKS", "11K", "960")
+                source_hints: dict[tuple[str, str], str] = {}
+                first_pass_solved: dict[str, dict[str, str]] = {}
+                for p_line in primary_lines:
+                    p_map = by_line.get(p_line)
+                    p_tt = resolve_timetable_route(day_routes, p_line)
+                    if not p_map or not p_tt:
+                        continue
+                    p_sol = solve_unique_dosyas_for_line(p_tt, p_map, self.fleet)
+                    first_pass_solved[p_line] = p_sol
+                    for pl, ds in p_sol.items():
+                        if len(p_map.get(pl) or []) >= 2 and ds.isdigit():
+                            source_hints[(pl, p_line)] = ds
+
                 for norm_line, plates_map in by_line.items():
                     tt_route = resolve_timetable_route(day_routes, norm_line)
                     if not tt_route:
                         continue
-                    solved = solve_unique_dosyas_for_line(tt_route, plates_map, self.fleet)
+                    has_cross = any(
+                        "-" in str(tr.get("dosya") or "")
+                        for dr in (tt_route.get("directions") or [])
+                        for tr in (dr.get("trips") or [])
+                    )
+                    if has_cross and source_hints:
+                        solved = solve_unique_dosyas_for_line(tt_route, plates_map, self.fleet, source_hints=source_hints)
+                    elif norm_line in first_pass_solved:
+                        solved = first_pass_solved[norm_line]
+                    else:
+                        solved = solve_unique_dosyas_for_line(tt_route, plates_map, self.fleet)
                     for plate, p_trips in plates_map.items():
                         assigned_dosya = solved.get(plate, "")
                         for x in p_trips:

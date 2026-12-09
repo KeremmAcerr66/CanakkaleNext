@@ -222,10 +222,39 @@ object TripHistoryRepository {
                 .add(t)
         }
 
+        val routeByLine = HashMap<String, TimetableRoute?>()
+        if (timetableDb != null) {
+            for (normLine in byLine.keys) {
+                routeByLine[normLine] = findRouteForDate(dateKey, normLine, timetableDb)
+            }
+        }
+
+        // 1. Geçiş: Kaynak hatları (Ç10, 11K-E, Ç3EKS, 11K, 960) önce çözüp çapraz hat ipuçlarını topla
+        val primaryLines = listOf("C10", "11KE", "C3EKS", "11K", "960")
+        val sourceHints = HashMap<Pair<String, String>, String>()
+        val firstPassSolved = HashMap<String, Map<String, String>>()
+        for (pLine in primaryLines) {
+            val tripsByPlate = byLine[pLine] ?: continue
+            val route = routeByLine[pLine] ?: continue
+            val solved = solveUniqueDosyasForLine(route, tripsByPlate)
+            firstPassSolved[pLine] = solved
+            for ((plate, rawDosya) in solved) {
+                if ((tripsByPlate[plate]?.size ?: 0) >= 2 && rawDosya.isNotEmpty() && rawDosya.all { it.isDigit() }) {
+                    sourceHints[plate to pLine] = rawDosya
+                }
+            }
+        }
+
+        // 2. Geçiş: Tüm hatları çapraz hat ipuçlarıyla birlikte nihai olarak çöz
         for ((normLine, tripsByPlate) in byLine) {
-            val route = if (timetableDb != null) findRouteForDate(dateKey, normLine, timetableDb) else null
+            val route = routeByLine[normLine]
             if (route != null) {
-                val solved = solveUniqueDosyasForLine(route, tripsByPlate)
+                val hasCrossDosyas = route.directions.any { d -> d.trips.any { '-' in it.dosya } }
+                val solved = if (hasCrossDosyas && sourceHints.isNotEmpty()) {
+                    solveUniqueDosyasForLine(route, tripsByPlate, sourceHints)
+                } else {
+                    firstPassSolved[normLine] ?: solveUniqueDosyasForLine(route, tripsByPlate)
+                }
                 for ((plate, rawDosya) in solved) {
                     val label = formatDosyaLabel(rawDosya)
                     if (label.isNotEmpty()) out[plate to normLine] = label
@@ -440,9 +469,26 @@ object TripHistoryRepository {
         return UniqueTripMatch(matched, errSum, gainSum, usedS)
     }
 
+    private fun parseCrossLineSource(dosya: String): Pair<String, String>? {
+        val dash = dosya.lastIndexOf('-')
+        if (dash <= 0 || dash >= dosya.lastIndex) return null
+        val srcNorm = normalizeTr(dosya.substring(0, dash))
+        val srcNum = dosya.substring(dash + 1).trim()
+        if (srcNorm.isEmpty() || srcNum.isEmpty() || !srcNum.all { it.isDigit() }) return null
+        val srcLine = when (srcNorm) {
+            "C11KE", "11KE" -> "11KE"
+            "C11K", "11K" -> "11K"
+            "C3E" -> "C3EKS"
+            "C960" -> "960"
+            else -> srcNorm
+        }
+        return srcLine to srcNum
+    }
+
     private fun solveUniqueDosyasForLine(
         route: TimetableRoute,
-        tripsByPlate: Map<String, List<TripHistoryEntry>>
+        tripsByPlate: Map<String, List<TripHistoryEntry>>,
+        sourceHints: Map<Pair<String, String>, String> = emptyMap()
     ): Map<String, String> {
         val dirs = route.directions
         if (dirs.isEmpty() || tripsByPlate.isEmpty()) return emptyMap()
@@ -558,10 +604,15 @@ object TripHistoryRepository {
                         val unmatchedCnt = totalObs - res.matched
                         val unmatchedRatio = unmatchedCnt.toDouble() / totalObs.toDouble()
 
-                        if (unmatchedRatio > 0.70 && !(res.matched >= 3 && avgErr <= 9.0)) continue
-                        val singleMatchMaxErr = if (isSingleDosya) 18.0 else minOf(10.0, maxDiff.toDouble())
+                        val crossSrc = if (sourceHints.isNotEmpty()) parseCrossLineSource(dosya) else null
+                        val crossKnown = if (crossSrc != null) sourceHints[plate to crossSrc.first] else null
+                        val crossMatches = crossKnown != null && crossSrc != null && crossKnown == crossSrc.second
+                        val crossConflicts = crossKnown != null && !crossMatches
+
+                        if (unmatchedRatio > 0.70 && !(res.matched >= 3 && avgErr <= 9.0) && !crossMatches) continue
+                        val singleMatchMaxErr = if (isSingleDosya || crossMatches) 18.0 else minOf(10.0, maxDiff.toDouble())
                         if (res.matched == 1 && avgErr > singleMatchMaxErr) continue
-                        val overallMaxErr = if (isSingleDosya) 18.0 else 14.5
+                        val overallMaxErr = if (isSingleDosya || crossMatches) 18.0 else 14.5
                         if (avgErr > overallMaxErr) continue
 
                         val op = dosyaOp[dosya] ?: "OHO"
@@ -572,9 +623,14 @@ object TripHistoryRepository {
                             hasMixedBld && !pIsBld && (op == "BLD" || op == "KPZ_BLD") -> 26.0
                             else -> 0.0
                         }
+                        val crossAdj = when {
+                            crossMatches -> -14.0
+                            crossConflicts -> 18.0
+                            else -> 0.0
+                        }
 
                         val gain = if (res.matched == 1) {
-                            if (isSingleDosya) maxOf(4.5, 14.0 - avgErr * 0.45) else maxOf(0.5, 6.0 - avgErr * 0.55)
+                            if (isSingleDosya || crossMatches) maxOf(4.5, 14.0 - avgErr * 0.45) else maxOf(0.5, 6.0 - avgErr * 0.55)
                         } else {
                             res.gainSum
                         }
@@ -583,7 +639,7 @@ object TripHistoryRepository {
                         } else {
                             unmatchedCnt * 2.2 + unmatchedRatio * 8.0
                         }
-                        val cost = unassignedCost - gain + unmatchedPen + opAdj
+                        val cost = unassignedCost - gain + unmatchedPen + opAdj + crossAdj
 
                         if (cost < unassignedCost - 0.5) {
                             costMatrix[pi][di] = cost
@@ -647,6 +703,9 @@ object TripHistoryRepository {
                 for (dosya in dosyaList) {
                     val op = dosyaOp[dosya] ?: "OHO"
                     if (op == "KPZ_BLD" && !pIsKpz) continue
+                    val crossSrc = if (sourceHints.isNotEmpty()) parseCrossLineSource(dosya) else null
+                    val crossKnown = if (crossSrc != null) sourceHints[plate to crossSrc.first] else null
+                    if (crossKnown != null && crossSrc != null && crossKnown != crossSrc.second) continue
                     val opMismatch = hasMixedBld && (
                         (pIsBld && op == "OHO") || (!pIsBld && (op == "BLD" || op == "KPZ_BLD"))
                     )
@@ -876,9 +935,13 @@ object TripHistoryRepository {
                     999
                 }
                 val prev = busStates[plate]
-                val isParked = stopIdx == 0 &&
-                    offsetSec <= 60 &&
-                    (distFromStart < 320 || (prev == null && distFromStart < 500))
+                val isStagingBay = stopCount >= 6 &&
+                    stopIdx == 1 &&
+                    offsetSec <= 90 &&
+                    distFromStart < 650 &&
+                    (prev == null || prev.isParked || prev.line != bus.line || prev.dir != bus.dir || prev.maxStopIdx <= 1)
+                val isParked = (stopIdx == 0 && offsetSec <= 60 && (distFromStart < 380 || (prev == null && distFromStart < 550))) ||
+                    isStagingBay
 
                 if (isParked) {
                     val sameLineDir = prev != null && prev.line == bus.line && prev.dir == bus.dir
@@ -1546,18 +1609,23 @@ object TripHistoryRepository {
             route.directions
         }
         var best = rawMin
-        var bestDiff = maxDiff + 1
+        var bestAbs = maxDiff + 1
         for (d in targets) {
             for (trip in d.trips) {
                 val m = firstDepartureMinutes(trip.times) ?: continue
-                val diff = circularMinDiff(m, rawMin)
-                if (diff < bestDiff) {
-                    bestDiff = diff
-                    best = m
+                // Asimetrik hizalama: geç kalkışı (0..+maxDiff) tarife saatine oturt;
+                // erken yönde en fazla 1 dk yuvarlama payı ver (rötarlı aracı sonraki dosyaya zıplatma!)
+                val signedDiff = (((rawMin - m + 720) % 1440) + 1440) % 1440 - 720
+                if (signedDiff in -1..maxDiff) {
+                    val ad = abs(signedDiff)
+                    if (ad < bestAbs) {
+                        bestAbs = ad
+                        best = m
+                    }
                 }
             }
         }
-        return if (bestDiff <= maxDiff) best else rawMin
+        return if (bestAbs <= maxDiff) best else rawMin
     }
 
     private fun circularMinDiff(a: Int, b: Int): Int {
