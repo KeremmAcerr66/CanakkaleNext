@@ -79,6 +79,7 @@ class DosyaEstimator(private val context: Context) {
         private const val KEY_DATE = "lock_date"
         private const val KEY_LOCKS_JSON = "locks_json"
         private const val MAX_MATCH_ERROR_MIN = 28.0
+        private const val MAX_LOCKED_MATCH_ERROR_MIN = 38.0
         private const val BASE_MATCH_COST = 30.0
         private const val UNASSIGNED_COST = BASE_MATCH_COST + MAX_MATCH_ERROR_MIN + 15.0
         private const val FALLBACK_MAX_ERR_MIN = 45.0
@@ -875,7 +876,9 @@ class DosyaEstimator(private val context: Context) {
                                         c.effectiveKey == rd && nowEff in (c.startEffMin - 45)..(c.endEffMin + 35)
                                     }
                                     if (hasActiveCrossTrip) {
-                                        inherited = QuadLockState(rd, srcLock.fromRemote, srcLock.remoteTrips, prevC)
+                                        // Miras kilit yumuşak tutulur (fromRemote=false): çapraz sefer uyuyorsa kilitlenir,
+                                        // araç hedef hatta başka dosyaya verildiyse kendi kendini onarabilir.
+                                        inherited = QuadLockState(rd, false, 0, prevC)
                                         break
                                     }
                                 }
@@ -960,7 +963,7 @@ class DosyaEstimator(private val context: Context) {
             ) {
                 val candsByDosya = candsByDosyaPerBus[bi]
                 val lockedErrNow = candsByDosya[lockedKey]
-                    ?.minOfOrNull { computeBusCandidateError(bf, it, nowEff) }
+                    ?.minOfOrNull { computeBusCandidateError(bf, it, nowEff, lockedKey) }
                     ?: Double.POSITIVE_INFINITY
                 var bestOtherErr = Double.POSITIVE_INFINITY
                 for ((otherKey, otherCands) in candsByDosya) {
@@ -969,7 +972,7 @@ class DosyaEstimator(private val context: Context) {
                     if (op == "KPZ_BLD" && !bf.isKepezBld) continue
                     if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD") continue
                     if (bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")) continue
-                    val err = otherCands.minOfOrNull { computeBusCandidateError(bf, it, nowEff) } ?: continue
+                    val err = otherCands.minOfOrNull { computeBusCandidateError(bf, it, nowEff, lockedKey) } ?: continue
                     if (err < bestOtherErr) bestOtherErr = err
                 }
                 val normPlate = normalizeTr(bf.bus.plate)
@@ -1071,29 +1074,34 @@ class DosyaEstimator(private val context: Context) {
 
                 val dCands = candsByDosya[dosya] ?: continue
 
-                if (effectiveLocked != null && !lockedMatches && (bf.isParkedAtStart || bf.isAtTripEnd)) {
-                    // Kesinleşmiş kilidi olan araç son durakta/kalkışta beklerken başka dosyaya kaymasın!
-                    continue
+                if (effectiveLocked != null && !lockedMatches) {
+                    // Kesinleşmiş kilidi olan araç son durakta/kalkışta beklerken veya >=3 seferlik
+                    // güçlü bulut kilidi varken (yoğun trafik rötarında bile) başka dosyaya kaymasın!
+                    if (bf.isParkedAtStart || bf.isAtTripEnd || (bf.lockedFromRemote && bf.lockedRemoteTrips >= 3)) {
+                        continue
+                    }
                 }
 
                 var bestCost = 1e6
                 var bestErr = Double.POSITIVE_INFINITY
                 var bestCand: CandidateTrip? = null
+                val candMaxErr = if (lockedMatches) MAX_LOCKED_MATCH_ERROR_MIN else MAX_MATCH_ERROR_MIN
 
                 for (cand in dCands) {
-                    val timeErr = computeBusCandidateError(bf, cand, nowEff)
-                    if (timeErr > MAX_MATCH_ERROR_MIN + 4.0) continue
+                    val timeErr = computeBusCandidateError(bf, cand, nowEff, effectiveLocked)
+                    if (timeErr > candMaxErr + 4.0) continue
 
                     // 0'a kırpma YOK: BASE_MATCH_COST (30.0) üzerinden kaydırılmış pozitif maliyet
-                    var cost = BASE_MATCH_COST + timeErr
+                    var cost = BASE_MATCH_COST + (if (lockedMatches) minOf(timeErr, MAX_MATCH_ERROR_MIN) else timeErr)
                     // Sıkı işletmeci disiplini: Kepez BLD -> KPZ BLD öncelikli, BLD/ÖHO ayrımı net
                     when {
                         bf.hasKpzDosya && bf.isKepezBld -> {
                             cost += if (op == "KPZ_BLD") -7.0 else 26.0
                         }
                         bf.hasMixedBld -> {
-                            if (bf.isBld && op == "OHO") cost += 18.0
-                            else if (!bf.isBld && (op == "BLD" || op == "KPZ_BLD")) cost += 20.0
+                            // BLD <-> ÖHO çapraz takviye yalnızca takvime gerçekten oturuyorsa (< 8 dk hata) kabul edilsin
+                            if (bf.isBld && op == "OHO") cost += 35.0
+                            else if (!bf.isBld && (op == "BLD" || op == "KPZ_BLD")) cost += 35.0
                         }
                     }
                     if (effectiveLocked != null) {
@@ -1121,7 +1129,7 @@ class DosyaEstimator(private val context: Context) {
                     ilaveErr <= 12.0 &&
                     bestErr > ilaveErr + 10.0
 
-                if (bestCand != null && bestErr <= MAX_MATCH_ERROR_MIN && !ilaveClearlyBetter) {
+                if (bestCand != null && bestErr <= candMaxErr && !ilaveClearlyBetter) {
                     costMatrix[bi][di] = bestCost
                     rawErrMatrix[bi][di] = bestErr
                     chosenTripMatrix[bi][di] = bestCand
@@ -1141,9 +1149,10 @@ class DosyaEstimator(private val context: Context) {
                 val dosya = dosyaList[di]
                 val cand = chosenTripMatrix[bi][di]
                 val err = rawErrMatrix[bi][di]
-                if (cand != null && err <= MAX_MATCH_ERROR_MIN) {
+                val isLockedMatch = effectiveLocks[bi] != null && effectiveLocks[bi] == dosya
+                val acceptErrLimit = if (isLockedMatch) MAX_LOCKED_MATCH_ERROR_MIN else MAX_MATCH_ERROR_MIN
+                if (cand != null && err <= acceptErrLimit) {
                     usedDosyas.add(dosya)
-                    val isLockedMatch = effectiveLocks[bi] != null && effectiveLocks[bi] == dosya
                     val isPrevMatch = !autoUnlocked[bi] && bf.prevConfirmedDosya != null && bf.prevConfirmedDosya == dosya
                     val isExactDep = bf.isParkedAtStart && abs(cand.startEffMin - nowEff) <= 3
                     val rivalMargin = secondBestErrByBus[bi] - err
@@ -1232,7 +1241,7 @@ class DosyaEstimator(private val context: Context) {
                     val tag = cand.trip.bld.trim()
                     val isKpzTag = normalizeTr(tag) == "KPZBLD"
                     if (isKpzTag && !bf.isKepezBld) continue
-                    val err = computeBusCandidateError(bf, cand, nowEff)
+                    val err = computeBusCandidateError(bf, cand, nowEff, effectiveLocks[bi])
                     val maxBldErr = if (isKpzTag && bf.isKepezBld) 55.0 else 40.0
                     if (err <= maxBldErr && err < bestBldErr) {
                         bestBldErr = err
@@ -1287,12 +1296,11 @@ class DosyaEstimator(private val context: Context) {
                 if (op == "KPZ_BLD" && !bf.isKepezBld) continue
                 if (bf.hasKpzDosya && bf.isKepezBld && op != "KPZ_BLD") continue
 
-                val err = computeBusCandidateError(bf, cand, nowEff)
+                val err = computeBusCandidateError(bf, cand, nowEff, effectiveLocks[bi])
                 if (err > FALLBACK_MAX_ERR_MIN) continue
-                var score = err
-                if (bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")) {
-                    score += 20.0
-                }
+                val opMismatch = bf.hasMixedBld && bf.isBld != (op == "BLD" || op == "KPZ_BLD")
+                if (opMismatch && err > 8.0) continue
+                var score = err + if (opMismatch) 20.0 else 0.0
                 if (score < bestScore) {
                     bestScore = score
                     bestRawErr = err
@@ -1386,6 +1394,12 @@ class DosyaEstimator(private val context: Context) {
             if ("KEPEZ" in colWords && stopNorm.contains("KEPEZ")) {
                 score += if (specificColWords.isEmpty()) 30 else 8
             }
+            if (score == 0 && colClean.contains("ARASTIRMA")) {
+                // ÇOMÜ Araştırma Hastanesi durağı Kentkart Ç3 güzergâhında "KREŞ" (40.110, 26.411) olarak geçer
+                if (stopNorm.contains("TIP") || stopNorm.contains("ARASTIRMA")) score += 45
+                else if (stopNorm.contains("KRES")) score += 30
+                else if (stopNorm.contains("BELDEMIZ")) score += 18
+            }
             if (score == 0 && colAliases.isNotEmpty()) {
                 val sToks = expandStopTokens(stops[i].name)
                 val aliasHits = colAliases.count { it in sToks }
@@ -1409,7 +1423,8 @@ class DosyaEstimator(private val context: Context) {
     private fun computeBusCandidateError(
         bf: BusFeature,
         cand: CandidateTrip,
-        nowEff: Int
+        nowEff: Int,
+        effectiveLocked: String? = bf.lockedDosya
     ): Double {
         var interStartIdx = 0
         var startFrac = 0.0
@@ -1460,7 +1475,7 @@ class DosyaEstimator(private val context: Context) {
         // Yalnızca YAKLAŞAN (veya en fazla 2 dk geçmiş) kalkışa indirim ver — 5-10 dk önce
         // kalkmış olan komşu dosyanın seferi asla yaklaşan kendi seferini yenemesin!
         val atTripStart = bf.isParkedAtStart ||
-            (bf.stopIdx == 1 && bf.lockedDosya == cand.effectiveKey) ||
+            (bf.stopIdx == 1 && effectiveLocked != null && effectiveLocked == cand.effectiveKey) ||
             (cand.startColIdx > 0 && abs(bf.stopIdx - interStartIdx) <= 2)
         if (atTripStart && cand.startEffMin in (nowEff - 2)..(nowEff + 75)) {
             val deltaFuture = (cand.startEffMin - nowEff).coerceAtLeast(0)
@@ -1686,24 +1701,29 @@ class DosyaEstimator(private val context: Context) {
 
     private fun buildCumulativeStopDistances(lineData: LineDirectionData): DoubleArray {
         val stops = lineData.stops
-        val arr = DoubleArray(stops.size)
-        if (stops.size < 2) return arr
-        val rawSegs = DoubleArray(stops.size - 1)
-        val nonZero = ArrayList<Double>(stops.size - 1)
-        for (i in 1 until stops.size) {
-            val d = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i].lat, stops[i].lng).toDouble()
-            rawSegs[i - 1] = d
-            if (d > 30.0) nonZero.add(d)
+        val n = stops.size
+        val arr = DoubleArray(n)
+        if (n < 2) return arr
+        val segs = DoubleArray(n - 1) { i ->
+            haversineMeters(stops[i].lat, stops[i].lng, stops[i + 1].lat, stops[i + 1].lng).toDouble()
         }
-        val medSeg = if (nonZero.isNotEmpty()) {
-            nonZero.sort()
-            nonZero[nonZero.size / 2]
-        } else {
-            350.0
+        // Geometrik üçgen-sıçrama filtresi: Kentkart'ın yanlış koordinatlı duraklarını
+        // (Ç4 dir=1 ANAFARTALAR KAMPÜSÜ, ÇT2 DARDANOS CAMİİ, Ç5 CEZAEVİ, 11Ç AHMET PİRİŞTİNA)
+        // gerçek komşu mesafesine indirger; Ç10/Ç13/Ç14/11K-E gerçek otoyol geçişlerini korur!
+        for (i in 1 until n - 1) {
+            val dPrev = segs[i - 1]
+            val dNext = segs[i]
+            if (dPrev > 1200.0 && dNext > 1200.0) {
+                val bypass = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i + 1].lat, stops[i + 1].lng).toDouble()
+                if (bypass < 0.45 * (dPrev + dNext)) {
+                    val half = (bypass / 2.0).coerceAtLeast(30.0)
+                    segs[i - 1] = half
+                    segs[i] = half
+                }
+            }
         }
-        val segCap = (medSeg * 4.5).coerceIn(900.0, 1800.0)
-        for (i in 1 until stops.size) {
-            arr[i] = arr[i - 1] + rawSegs[i - 1].coerceIn(30.0, segCap)
+        for (i in 1 until n) {
+            arr[i] = arr[i - 1] + segs[i - 1].coerceAtLeast(30.0)
         }
         return arr
     }

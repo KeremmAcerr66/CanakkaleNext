@@ -1470,22 +1470,36 @@ class TripHistoryCollector:
                             if raw_off.isdigit():
                                 offset_map[sid] = int(raw_off)
                         if parsed_stops:
-                            # Kentkart bozuk durak koordinat sıçramalarını (örn. Ç4 dir=1 +9.4km, ÇT2 +11.7km) kırp!
-                            raw_segs = [
+                            # Geometrik üçgen-sıçrama filtresi: Kentkart'ın yanlış koordinatlı duraklarını
+                            # (Ç4 ANAFARTALAR KAMPÜSÜ, ÇT2 DARDANOS CAMİİ, Ç5 CEZAEVİ, 11Ç AHMET PİRİŞTİNA)
+                            # gerçek komşu mesafesine indirger; Ç10/Ç13/Ç14/11K-E gerçek otoyol geçişlerini korur!
+                            n_st = len(parsed_stops)
+                            segs = [
                                 haversine_m(
                                     parsed_stops[ci - 1]["lat"],
                                     parsed_stops[ci - 1]["lng"],
                                     parsed_stops[ci]["lat"],
                                     parsed_stops[ci]["lng"],
                                 )
-                                for ci in range(1, len(parsed_stops))
+                                for ci in range(1, n_st)
                             ]
-                            non_zero_segs = [seg for seg in raw_segs if seg > 30.0]
-                            med_seg = sorted(non_zero_segs)[len(non_zero_segs) // 2] if non_zero_segs else 350.0
-                            seg_cap = max(900.0, min(1800.0, med_seg * 4.5))
+                            for ci in range(1, n_st - 1):
+                                d_prev = segs[ci - 1]
+                                d_next = segs[ci]
+                                if d_prev > 1200.0 and d_next > 1200.0:
+                                    bypass = haversine_m(
+                                        parsed_stops[ci - 1]["lat"],
+                                        parsed_stops[ci - 1]["lng"],
+                                        parsed_stops[ci + 1]["lat"],
+                                        parsed_stops[ci + 1]["lng"],
+                                    )
+                                    if bypass < 0.45 * (d_prev + d_next):
+                                        half = max(30.0, bypass / 2.0)
+                                        segs[ci - 1] = half
+                                        segs[ci] = half
                             cum_dist = [0.0]
-                            for seg in raw_segs:
-                                cum_dist.append(cum_dist[-1] + max(30.0, min(seg, seg_cap)))
+                            for seg in segs:
+                                cum_dist.append(cum_dist[-1] + max(30.0, seg))
                             tot_dist = max(1.0, cum_dist[-1])
 
                             # Kentkart arrival_offset iç tutarlılık testi (11K-E Cuma Pazarı 15 dk sıçraması vb. elenir)
@@ -1965,6 +1979,7 @@ class TripHistoryCollector:
         # Bugünün sefer kayıtlarından dosya bilgilerini güncelle
         day_trips = self._load_day_trips(cur_service_date)
         dosya_by_plate_line: dict[tuple[str, str], str] = {}
+        seen_trip_plate_lines: set[tuple[str, str]] = set()
         for t in day_trips:
             p = clean_plate(str(t.get("plate") or ""))
             if not p:
@@ -1989,6 +2004,7 @@ class TripHistoryCollector:
                 g_rec["lines"] = ll
                 if not g_rec.get("lastLine"):
                     g_rec["lastLine"] = ln
+                seen_trip_plate_lines.add((p, normalize_tr(ln)))
             ds = str(t.get("dosya") or "").strip()
             if ds and ln:
                 dosya_by_plate_line[(p, normalize_tr(ln))] = ds
@@ -2097,12 +2113,11 @@ class TripHistoryCollector:
                 rec.pop("garageLng", None)
                 rec.pop("garageAt", None)
             last_line_norm = normalize_tr(str(rec.get("lastLine") or ""))
-            if (
-                str(rec.get("lastWorkedDate") or "") == cur_service_date
-                and last_line_norm
-                and (p, last_line_norm) in dosya_by_plate_line
-            ):
-                rec["dosya"] = dosya_by_plate_line[(p, last_line_norm)]
+            if str(rec.get("lastWorkedDate") or "") == cur_service_date and last_line_norm:
+                if (p, last_line_norm) in dosya_by_plate_line:
+                    rec["dosya"] = dosya_by_plate_line[(p, last_line_norm)]
+                elif (p, last_line_norm) in seen_trip_plate_lines:
+                    rec.pop("dosya", None)
             garage_list.append(rec)
 
         garage_payload = {

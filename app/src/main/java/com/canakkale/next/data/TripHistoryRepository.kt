@@ -1416,24 +1416,27 @@ object TripHistoryRepository {
 
     private fun buildClampedCumDist(lineData: LineDirectionData): Pair<DoubleArray, Double> {
         val stops = lineData.stops
-        val arr = DoubleArray(stops.size)
-        if (stops.size < 2) return arr to 1.0
-        val rawSegs = DoubleArray(stops.size - 1)
-        val nonZero = ArrayList<Double>(stops.size - 1)
-        for (i in 1 until stops.size) {
-            val d = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i].lat, stops[i].lng).toDouble()
-            rawSegs[i - 1] = d
-            if (d > 30.0) nonZero.add(d)
+        val n = stops.size
+        val arr = DoubleArray(n)
+        if (n < 2) return arr to 1.0
+        val segs = DoubleArray(n - 1) { i ->
+            haversineMeters(stops[i].lat, stops[i].lng, stops[i + 1].lat, stops[i + 1].lng).toDouble()
         }
-        val medSeg = if (nonZero.isNotEmpty()) {
-            nonZero.sort()
-            nonZero[nonZero.size / 2]
-        } else {
-            350.0
+        // Geometrik üçgen-sıçrama filtresi: hatalı durak koordinatlarını düzeltirken gerçek otoyol geçişlerini korur
+        for (i in 1 until n - 1) {
+            val dPrev = segs[i - 1]
+            val dNext = segs[i]
+            if (dPrev > 1200.0 && dNext > 1200.0) {
+                val bypass = haversineMeters(stops[i - 1].lat, stops[i - 1].lng, stops[i + 1].lat, stops[i + 1].lng).toDouble()
+                if (bypass < 0.45 * (dPrev + dNext)) {
+                    val half = (bypass / 2.0).coerceAtLeast(30.0)
+                    segs[i - 1] = half
+                    segs[i] = half
+                }
+            }
         }
-        val segCap = (medSeg * 4.5).coerceIn(900.0, 1800.0)
-        for (i in 1 until stops.size) {
-            arr[i] = arr[i - 1] + rawSegs[i - 1].coerceIn(30.0, segCap)
+        for (i in 1 until n) {
+            arr[i] = arr[i - 1] + segs[i - 1].coerceAtLeast(30.0)
         }
         val total = arr.lastOrNull()?.takeIf { it > 10.0 } ?: 1.0
         return arr to total
