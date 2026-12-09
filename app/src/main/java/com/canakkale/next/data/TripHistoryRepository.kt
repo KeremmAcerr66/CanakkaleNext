@@ -926,9 +926,12 @@ object TripHistoryRepository {
                 val startStopName = firstStop?.name.orEmpty()
                 val normLine = normalizeTr(bus.line)
                 val ttRoute = resolveRouteFromMap(timetableRoutesByLine, normLine)
-                val matchedDirIdx = if (ttRoute != null) matchDirectionIndices(ttRoute, startStopName).firstOrNull() else null
+                val matchedDirIdx = if (ttRoute != null) matchDirectionIndices(ttRoute, startStopName).singleOrNull() else null
+                val matchedTtDir = if (ttRoute != null && matchedDirIdx != null && matchedDirIdx in ttRoute.directions.indices) {
+                    ttRoute.directions[matchedDirIdx]
+                } else null
                 val routeDurMin = estimateRouteDurationMin(ttRoute, matchedDirIdx)
-                val offsetSec = resolveOffsetSec(bus, lineData, stopIdx, stopCount, routeDurMin)
+                val offsetSec = resolveOffsetSec(bus, lineData, stopIdx, stopCount, routeDurMin, matchedTtDir)
                 val distFromStart = if (firstStop != null) {
                     haversineMeters(bus.lat, bus.lng, firstStop.lat, firstStop.lng)
                 } else {
@@ -1505,12 +1508,165 @@ object TripHistoryRepository {
         return arr to total
     }
 
+    private fun resolveColumnStopIndex(
+        lineData: LineDirectionData,
+        colName: String
+    ): Int {
+        val stops = lineData.stops
+        if (stops.size < 3 || colName.isBlank()) return -1
+        val genericWords = setOf(
+            "KALKIS", "VARIS", "DURAK", "DURAGI", "SON", "ILK", "SAAT", "SAATI",
+            "HASTANE", "HASTANESI", "FAKULTESI", "CADDESI", "SOKAK", "MAHALLESI", "MEVKII"
+        )
+        val colWords = colName
+            .split(Regex("[\\s/\\-.,()]+"))
+            .map { normalizeTr(it) }
+            .filter { it.length >= 2 && it !in genericWords }
+        val colClean = colWords.joinToString("")
+        val colAliases = expandStopTokens(colName)
+        if (colClean.isEmpty() && colAliases.isEmpty()) return -1
+
+        val specificColWords = colWords.filter { it != "KEPEZ" }
+        var bestIdx = -1
+        var bestScore = 0
+        for (i in stops.indices) {
+            val stopNorm = normalizeTr(stops[i].name)
+            if (stopNorm.isEmpty()) continue
+            var score = 0
+            if (colClean.length >= 4 && stopNorm == colClean) {
+                score += 120
+            } else if (colClean.length >= 5 && (stopNorm.contains(colClean) || colClean.contains(stopNorm))) {
+                score += 80
+            }
+            for (w in specificColWords) {
+                if (w.length >= 3 && stopNorm.contains(w)) score += 35
+            }
+            if ("KEPEZ" in colWords && stopNorm.contains("KEPEZ")) {
+                score += if (specificColWords.isEmpty()) 30 else 8
+            }
+            if (colClean == "KEPEZMEYDAN" && stopNorm.contains("KEPEZBELEDIYE")) {
+                score += 45
+            }
+            if (score == 0 && (colClean.contains("ARASTIRMA") || colClean.contains("ARASTIMA"))) {
+                if (stopNorm.contains("TIPFAK") || stopNorm.contains("ARASTIRMA")) score += 45
+                else if (stopNorm.contains("KRES")) score += 30
+            }
+            if (score == 0 && colAliases.isNotEmpty()) {
+                val sToks = expandStopTokens(stops[i].name)
+                val aliasHits = colAliases.count { it in sToks }
+                if (aliasHits > 0) score += aliasHits * 6
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestIdx = i
+            }
+        }
+        return if (bestScore >= 25) bestIdx else -1
+    }
+
+    private fun buildDirectionCheckpointAnchors(
+        lineData: LineDirectionData,
+        cumDist: DoubleArray,
+        ttDir: TimetableDirection?
+    ): List<Pair<Int, Double>> {
+        val stops = lineData.stops
+        if (ttDir == null || stops.size < 3 || cumDist.size != stops.size) return emptyList()
+        val cols = ttDir.columns
+        val trips = ttDir.trips
+        if (cols.size < 3 || trips.isEmpty()) return emptyList()
+
+        val colStopIdxs = IntArray(cols.size) { ci ->
+            when (ci) {
+                0 -> 0
+                cols.lastIndex -> stops.lastIndex
+                else -> resolveColumnStopIndex(lineData, cols[ci])
+            }
+        }
+        val colDeltas = Array(cols.size) { ArrayList<Int>() }
+        val cutoffMin = SERVICE_DAY_CUTOFF_HOURS * 60
+        for (tr in trips) {
+            if (tr.times.isEmpty()) continue
+            val t0 = parseClockMinutes(tr.times[0]) ?: continue
+            colDeltas[0].add(0)
+            val t0Eff = if (t0 < cutoffMin) t0 + 1440 else t0
+            var prevEff = t0Eff
+            val limit = minOf(cols.size, tr.times.size)
+            for (ci in 1 until limit) {
+                val tm = parseClockMinutes(tr.times[ci]) ?: continue
+                var eff = if (tm < cutoffMin) tm + 1440 else tm
+                if (eff < prevEff - 720) eff += 1440
+                val delta = eff - t0Eff
+                if (delta in 1..120) {
+                    colDeltas[ci].add(delta)
+                    prevEff = eff
+                }
+            }
+        }
+
+        val rawAnchors = ArrayList<Pair<Int, Double>>(cols.size)
+        for (ci in cols.indices) {
+            val si = colStopIdxs[ci]
+            val deltas = colDeltas[ci]
+            if (si < 0 || deltas.isEmpty()) continue
+            if (ci > 0 && deltas.size < 2 && trips.size >= 3) continue
+            deltas.sort()
+            val medMin = deltas[deltas.size / 2].toDouble()
+            if (rawAnchors.isEmpty() || (si > rawAnchors.last().first && medMin > rawAnchors.last().second)) {
+                rawAnchors.add(si to medMin)
+            }
+        }
+        if (rawAnchors.size < 3) return emptyList()
+
+        val cleaned = ArrayList<Pair<Int, Double>>(rawAnchors.size)
+        cleaned.add(rawAnchors.first())
+        for (k in 1 until rawAnchors.lastIndex) {
+            val (si, tm) = rawAnchors[k]
+            val (prevSi, prevTm) = cleaned.last()
+            val segM = cumDist[si] - cumDist[prevSi]
+            val dtMin = tm - prevTm
+            val speedKmh = if (dtMin > 0.0) (segM / 1000.0) / (dtMin / 60.0) else 99.0
+            if ((si - prevSi <= 2 && speedKmh < 10.0) || (segM < 1800.0 && speedKmh < 8.5)) {
+                continue
+            }
+            cleaned.add(si to tm)
+        }
+        cleaned.add(rawAnchors.last())
+        return if (cleaned.size >= 3) cleaned else emptyList()
+    }
+
+    private fun interpolateCheckpointOffsetSec(
+        anchors: List<Pair<Int, Double>>,
+        cumDist: DoubleArray,
+        stopIdx: Int
+    ): Int {
+        if (anchors.isEmpty()) return 0
+        if (stopIdx <= anchors.first().first) return (anchors.first().second * 60.0).roundToInt().coerceAtLeast(0)
+        if (stopIdx >= anchors.last().first) return (anchors.last().second * 60.0).roundToInt().coerceAtLeast(60)
+        for (ai in 0 until anchors.lastIndex) {
+            val (s0, t0) = anchors[ai]
+            val (s1, t1) = anchors[ai + 1]
+            if (stopIdx in s0..s1) {
+                val segD = cumDist[s1] - cumDist[s0]
+                val fDist = if (segD > 10.0) {
+                    ((cumDist[stopIdx] - cumDist[s0]) / segD).coerceIn(0.0, 1.0)
+                } else {
+                    ((stopIdx - s0).toDouble() / maxOf(1, s1 - s0).toDouble()).coerceIn(0.0, 1.0)
+                }
+                val fIdx = ((stopIdx - s0).toDouble() / maxOf(1, s1 - s0).toDouble()).coerceIn(0.0, 1.0)
+                val frac = (0.70 * fDist + 0.30 * fIdx).coerceIn(0.0, 1.0)
+                return ((t0 + frac * (t1 - t0)) * 60.0).roundToInt().coerceAtLeast(60)
+            }
+        }
+        return 0
+    }
+
     private fun resolveOffsetSec(
         bus: LiveBus,
         lineData: LineDirectionData,
         stopIdx: Int,
         stopCount: Int,
-        routeDurMin: Int = 35
+        routeDurMin: Int = 35,
+        ttDir: TimetableDirection? = null
     ): Int {
         if (stopIdx <= 0) return 0
         val (cumDist, totalDist) = buildClampedCumDist(lineData)
@@ -1562,6 +1718,10 @@ object TripHistoryRepository {
             }
         }
         if (stopCount > 1 && stopIdx in cumDist.indices) {
+            val anchors = buildDirectionCheckpointAnchors(lineData, cumDist, ttDir)
+            if (anchors.size >= 3) {
+                return interpolateCheckpointOffsetSec(anchors, cumDist, stopIdx)
+            }
             val distFrac = (cumDist[stopIdx] / totalDist).coerceIn(0.0, 1.0)
             val idxFrac = (stopIdx.toDouble() / (stopCount - 1).toDouble()).coerceIn(0.0, 1.0)
             val progress = (0.70 * distFrac + 0.30 * idxFrac).coerceIn(0.0, 1.0)

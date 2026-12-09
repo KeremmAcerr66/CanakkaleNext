@@ -1400,6 +1400,9 @@ class DosyaEstimator(private val context: Context) {
             if ("KEPEZ" in colWords && stopNorm.contains("KEPEZ")) {
                 score += if (specificColWords.isEmpty()) 30 else 8
             }
+            if (colClean == "KEPEZMEYDAN" && stopNorm.contains("KEPEZBELEDIYE")) {
+                score += 45
+            }
             if (score == 0 && (colClean.contains("ARASTIRMA") || colClean.contains("ARASTIMA"))) {
                 // ÇOMÜ Araştırma Hastanesi durağı Kentkart Ç1/Ç3/Ç4/Ç8 güzergâhlarında "KREŞ" olarak geçer
                 // (TIPFAK kullan -> "İMAM HATİP" kelimesindeki "TIP" ile yanlış eşleşmez!)
@@ -1478,19 +1481,38 @@ class DosyaEstimator(private val context: Context) {
             offsetRatio != null &&
             offsetRatio in 0.75..1.15
 
-        // Geçerli Kentkart offseti yoksa ve tarifede >=3 çözülmüş durak sütunu varsa
-        // (örn. Ç4 Bahriye->Eski Hst->İskele->Elbi, 11K-E Gazi->İskele->Kepez->Dardanos, 960)
-        // ara kontrol noktaları arasında parçalı doğrusal zaman hesabı yap!
+        // Geçerli Kentkart offseti yoksa (veya ara sütundan kalkışlı seferse) ve tarifede >=3 çözülmüş
+        // durak sütunu varsa (örn. Ç4, 11K, 11K-E, 11G, Ç8 dir=1, ÇT3 dir=1) ara kontrol noktaları
+        // arasında parçalı doğrusal zaman hesabı yap; geçerli 40 noktalı Kentkart GPS eğrisini koru!
         var checkpointErr: Double? = null
-        if (!useRawOffset && cand.checkpoints.size >= 3 && bf.colStopIndices.isNotEmpty()) {
-            val anchors = ArrayList<Pair<Int, Int>>(cand.checkpoints.size)
+        if ((bf.offsetElapsedMins == null || cand.startColIdx > 0) &&
+            cand.checkpoints.size >= 3 &&
+            bf.colStopIndices.isNotEmpty()
+        ) {
+            val rawAnchors = ArrayList<Pair<Int, Int>>(cand.checkpoints.size)
             for ((colIdx, effMin) in cand.checkpoints) {
                 val si = bf.colStopIndices.getOrNull(colIdx) ?: -1
                 if (si >= 0 && si < bf.geom.cumDist.size &&
-                    (anchors.isEmpty() || (si > anchors.last().first && effMin > anchors.last().second))
+                    (rawAnchors.isEmpty() || (si > rawAnchors.last().first && effMin > rawAnchors.last().second))
                 ) {
-                    anchors.add(si to effMin)
+                    rawAnchors.add(si to effMin)
                 }
+            }
+            val anchors = ArrayList<Pair<Int, Int>>(rawAnchors.size)
+            if (rawAnchors.size >= 3) {
+                anchors.add(rawAnchors.first())
+                for (k in 1 until rawAnchors.lastIndex) {
+                    val (si, tm) = rawAnchors[k]
+                    val (prevSi, prevTm) = anchors.last()
+                    val segM = bf.geom.cumDist[si] - bf.geom.cumDist[prevSi]
+                    val dtMin = (tm - prevTm).toDouble()
+                    val speedKmh = if (dtMin > 0.0) (segM / 1000.0) / (dtMin / 60.0) else 99.0
+                    if ((si - prevSi <= 2 && speedKmh < 10.0) || (segM < 1800.0 && speedKmh < 8.5)) {
+                        continue
+                    }
+                    anchors.add(si to tm)
+                }
+                anchors.add(rawAnchors.last())
             }
             if (anchors.size >= 3) {
                 val s = bf.stopIdx

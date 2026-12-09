@@ -702,6 +702,168 @@ def estimate_route_duration_min(route: dict[str, Any] | None, dir_idx: int | Non
     return durs[len(durs) // 2]
 
 
+CHECKPOINT_GENERIC_WORDS: set[str] = {
+    "KALKIS", "VARIS", "DURAK", "DURAGI", "SON", "ILK", "SAAT", "SAATI",
+    "HASTANE", "HASTANESI", "FAKULTESI", "CADDESI", "SOKAK", "MAHALLESI", "MEVKII",
+}
+
+
+def resolve_column_stop_index(stops: list[dict[str, Any]], col_name: str) -> int:
+    """Tarife ara sütun adını (örn. İskele, Kepez Meydan, Araştırma Hastanesi) Kentkart durak indeksine eşler."""
+    if len(stops) < 3 or not (col_name or "").strip():
+        return -1
+    col_words = [
+        normalize_tr(w)
+        for w in re.split(r"[\s/\-.,()]+", col_name)
+        if w
+    ]
+    col_words = [w for w in col_words if len(w) >= 2 and w not in CHECKPOINT_GENERIC_WORDS]
+    col_clean = "".join(col_words)
+    col_aliases = expand_stop_tokens(col_name)
+    if not col_clean and not col_aliases:
+        return -1
+
+    specific_words = [w for w in col_words if w != "KEPEZ"]
+    best_idx = -1
+    best_score = 0
+    for i, s in enumerate(stops):
+        stop_norm = normalize_tr(str(s.get("name") or ""))
+        if not stop_norm:
+            continue
+        score = 0
+        if len(col_clean) >= 4 and stop_norm == col_clean:
+            score += 120
+        elif len(col_clean) >= 5 and (col_clean in stop_norm or stop_norm in col_clean):
+            score += 80
+        for w in specific_words:
+            if len(w) >= 3 and w in stop_norm:
+                score += 35
+        if "KEPEZ" in col_words and "KEPEZ" in stop_norm:
+            score += 30 if not specific_words else 8
+        if col_clean == "KEPEZMEYDAN" and "KEPEZBELEDIYE" in stop_norm:
+            score += 45
+        if score == 0 and ("ARASTIRMA" in col_clean or "ARASTIMA" in col_clean):
+            # ÇOMÜ Araştırma Hastanesi durağı Kentkart Ç1/Ç3/Ç4/Ç8 güzergâhlarında "KREŞ" olarak geçer
+            # (TIPFAK kullan -> "İMAM HATİP" kelimesindeki "TIP" ile yanlış eşleşmez!)
+            if "TIPFAK" in stop_norm or "ARASTIRMA" in stop_norm:
+                score += 45
+            elif "KRES" in stop_norm:
+                score += 30
+        if score == 0 and col_aliases:
+            s_toks = expand_stop_tokens(str(s.get("name") or ""))
+            hits = sum(1 for a in col_aliases if a in s_toks)
+            if hits > 0:
+                score += hits * 6
+        if score > best_score:
+            best_score = score
+            best_idx = i
+    return best_idx if best_score >= 25 else -1
+
+
+def build_direction_checkpoint_anchors(
+    stops: list[dict[str, Any]],
+    cum_dist: list[float],
+    tt_dir: dict[str, Any] | None,
+) -> list[tuple[int, float]]:
+    """
+    Tarife yönündeki ara sütunlardan monoton ve fiziksel olarak tutarlı (stop_idx, medyan_dk)
+    kontrol noktaları üretir. 1-2 duraklık 5 dk yuvarlama sapmalarını (< 8.5–10 km/s) filtreler.
+    """
+    if not tt_dir or not stops or len(stops) < 3 or len(cum_dist) != len(stops):
+        return []
+    cols = tt_dir.get("columns") or []
+    trips = tt_dir.get("trips") or []
+    if len(cols) < 3 or not trips:
+        return []
+
+    n_stops = len(stops)
+    col_stop_idxs: list[int] = []
+    for ci, cname in enumerate(cols):
+        if ci == 0:
+            col_stop_idxs.append(0)
+        elif ci == len(cols) - 1:
+            col_stop_idxs.append(n_stops - 1)
+        else:
+            col_stop_idxs.append(resolve_column_stop_index(stops, str(cname)))
+
+    col_deltas: dict[int, list[int]] = {ci: [] for ci in range(len(cols))}
+    for tr in trips:
+        times = tr.get("times") or []
+        if not times:
+            continue
+        t0 = parse_clock_min(str(times[0]))
+        if t0 is None:
+            continue
+        col_deltas[0].append(0)
+        t0_eff = service_order_min(t0)
+        prev_eff = t0_eff
+        for ci in range(1, min(len(cols), len(times))):
+            tm = parse_clock_min(str(times[ci]))
+            if tm is None:
+                continue
+            eff = service_order_min(tm)
+            if eff < prev_eff - 720:
+                eff += 1440
+            delta = eff - t0_eff
+            if 0 < delta <= 120:
+                col_deltas[ci].append(delta)
+                prev_eff = eff
+
+    raw_anchors: list[tuple[int, float]] = []
+    for ci in range(len(cols)):
+        si = col_stop_idxs[ci]
+        deltas = sorted(col_deltas[ci])
+        if si < 0 or not deltas:
+            continue
+        if ci > 0 and len(deltas) < 2 and len(trips) >= 3:
+            continue
+        med_min = float(deltas[len(deltas) // 2])
+        if not raw_anchors or (si > raw_anchors[-1][0] and med_min > raw_anchors[-1][1]):
+            raw_anchors.append((si, med_min))
+
+    if len(raw_anchors) < 3:
+        return []
+
+    # 1-2 duraklık 5 dk yuvarlama sapmalarını (örn. 400m -> 5 dk = 4.8 km/s) filtrele
+    cleaned: list[tuple[int, float]] = [raw_anchors[0]]
+    for k in range(1, len(raw_anchors) - 1):
+        si, tm = raw_anchors[k]
+        prev_si, prev_tm = cleaned[-1]
+        seg_m = cum_dist[si] - cum_dist[prev_si]
+        dt_min = tm - prev_tm
+        speed_kmh = (seg_m / 1000.0) / (dt_min / 60.0) if dt_min > 0 else 99.0
+        if (si - prev_si <= 2 and speed_kmh < 10.0) or (seg_m < 1800.0 and speed_kmh < 8.5):
+            continue
+        cleaned.append((si, tm))
+    cleaned.append(raw_anchors[-1])
+    return cleaned if len(cleaned) >= 3 else []
+
+
+def interpolate_checkpoint_offset_sec(
+    anchors: list[tuple[int, float]],
+    cum_dist: list[float],
+    stop_idx: int,
+) -> int:
+    """Doğrulanmış (stop_idx, dk) ara kontrol noktaları arasında parçalı doğrusal süre enterpolasyonu."""
+    if not anchors or stop_idx <= anchors[0][0]:
+        return max(0, int(round(anchors[0][1] * 60.0))) if anchors else 0
+    if stop_idx >= anchors[-1][0]:
+        return max(60, int(round(anchors[-1][1] * 60.0)))
+    for ai in range(len(anchors) - 1):
+        s0, t0 = anchors[ai]
+        s1, t1 = anchors[ai + 1]
+        if s0 <= stop_idx <= s1:
+            seg_d = cum_dist[s1] - cum_dist[s0]
+            if seg_d > 10.0:
+                f_d = max(0.0, min(1.0, (cum_dist[stop_idx] - cum_dist[s0]) / seg_d))
+            else:
+                f_d = max(0.0, min(1.0, (stop_idx - s0) / float(max(1, s1 - s0))))
+            f_i = max(0.0, min(1.0, (stop_idx - s0) / float(max(1, s1 - s0))))
+            frac = max(0.0, min(1.0, 0.70 * f_d + 0.30 * f_i))
+            return max(60, int(round((t0 + frac * (t1 - t0)) * 60.0)))
+    return 0
+
+
 def estimate_dir_headway_min(departures: list[int]) -> int:
     """Sefer kalkış aralıklarının medyanını döndürür (sık hatlarda snap/eşleşme toleransını sıkılaştırmak için)."""
     if len(departures) < 3:
@@ -1214,6 +1376,7 @@ class TripHistoryCollector:
         self.new_trips_added: int = 0
         self.tt_cache_date: str = ""
         self.tt_routes_map: dict[str, dict[str, Any]] = {}
+        self.checkpoint_anchors_cache: dict[tuple[str, str, int], list[tuple[int, float]]] = {}
 
         self._load_state()
         self._load_garage()
@@ -1387,6 +1550,7 @@ class TripHistoryCollector:
         if d_str != self.tt_cache_date:
             self.tt_routes_map = load_timetable_routes(self.timetables_path, service_dt)
             self.tt_cache_date = d_str
+            self.checkpoint_anchors_cache.clear()
 
     def _locate_bus_on_route(
         self,
@@ -1395,6 +1559,7 @@ class TripHistoryCollector:
         lat: float,
         lng: float,
         route_dur_min: int = 35,
+        checkpoint_anchors: list[tuple[int, float]] | None = None,
     ) -> tuple[int, int, float, int]:
         """(stop_idx, offset_sec, dist_from_start_m, stop_count) döndürür."""
         if not geom or not geom.get("stops"):
@@ -1441,6 +1606,13 @@ class TripHistoryCollector:
         if offset_sec is None:
             if idx <= 0:
                 offset_sec = 0
+            elif (
+                checkpoint_anchors
+                and len(checkpoint_anchors) >= 3
+                and geom.get("cum_dist")
+                and len(geom["cum_dist"]) == stop_count
+            ):
+                offset_sec = interpolate_checkpoint_offset_sec(checkpoint_anchors, geom["cum_dist"], idx)
             elif stop_count > 1:
                 idx_frac = min(1.0, max(0.0, idx / float(stop_count - 1)))
                 cum = geom.get("cum_dist")
@@ -1584,6 +1756,22 @@ class TripHistoryCollector:
                 tt_route_geo = resolve_timetable_route(self.tt_routes_map, line)
                 d_idx_geo = match_direction_index(tt_route_geo, start_name, end_name) if tt_route_geo else None
                 route_dur_geo = estimate_route_duration_min(tt_route_geo, d_idx_geo)
+                cp_anchors_geo: list[tuple[int, float]] | None = None
+                if (
+                    geom
+                    and not geom.get("offsets_valid", False)
+                    and tt_route_geo is not None
+                    and d_idx_geo is not None
+                ):
+                    tt_dirs_geo = tt_route_geo.get("directions") or []
+                    if 0 <= d_idx_geo < len(tt_dirs_geo):
+                        anc_key = (line, direction, len(geom.get("stops") or []))
+                        cp_anchors_geo = self.checkpoint_anchors_cache.get(anc_key)
+                        if cp_anchors_geo is None:
+                            cp_anchors_geo = build_direction_checkpoint_anchors(
+                                geom["stops"], geom.get("cum_dist") or [], tt_dirs_geo[d_idx_geo]
+                            )
+                            self.checkpoint_anchors_cache[anc_key] = cp_anchors_geo
 
                 for b in p.get("busList") or []:
                     plate = clean_plate(str(b.get("plateNumber") or ""))
@@ -1598,7 +1786,7 @@ class TripHistoryCollector:
                         continue
                     stop_id = str(b.get("stopId") or "").strip()
                     stop_idx, offset_sec, dist_start, stop_count = self._locate_bus_on_route(
-                        geom, stop_id, lat, lng, route_dur_geo
+                        geom, stop_id, lat, lng, route_dur_geo, cp_anchors_geo
                     )
                     stop_name = ""
                     if geom and geom.get("stops") and 0 <= stop_idx < len(geom["stops"]):
