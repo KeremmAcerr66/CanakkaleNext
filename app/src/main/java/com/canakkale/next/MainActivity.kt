@@ -19,6 +19,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -29,6 +30,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -2077,6 +2080,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showStopDetailSheet(stop: BusStop) {
         val dialog = BottomSheetDialog(this)
+        dialog.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        )
         val b = SheetStopDetailBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
@@ -2106,34 +2113,90 @@ class MainActivity : AppCompatActivity() {
         val allApproaching = findApproachingBuses(snapshot, stop, limit = 40)
         val selectedFilterLines = LinkedHashSet<String>() // Durak içi çoklu hat filtresi
 
-        val visibleFrame = Rect()
-        binding.root.getWindowVisibleDisplayFrame(visibleFrame)
-        val screenHeight = if (visibleFrame.height() > 0) {
-            visibleFrame.height()
-        } else {
-            resources.displayMetrics.heightPixels
-        }
-        val maxSheetHeight = (screenHeight * 0.35f).toInt()
+        var activeBottomSheet: FrameLayout? = null
+        var activeCoordinator: View? = null
+        var activeBehavior: BottomSheetBehavior<FrameLayout>? = null
+        var sheetContentHeight = 0
+        var sheetPeekHeight = 0
+        var effectiveNavBottom = 0
+        var isExpandedScrollMode = false
 
-        fun clampScrollHeight() {
+        fun syncApproachingScrollHeight(expanded: Boolean = isExpandedScrollMode) {
             b.root.post {
                 if (b.approachingScrollView.visibility != View.VISIBLE) return@post
-                val maxScrollH = (maxSheetHeight - b.approachingScrollView.top - b.root.paddingBottom)
-                    .coerceAtLeast(dp(56))
-                val contentH = b.approachingContainer.height
-                val desiredH = if (contentH > maxScrollH) maxScrollH else LinearLayout.LayoutParams.WRAP_CONTENT
+                if (sheetContentHeight <= 0 || sheetPeekHeight <= 0) return@post
+                val scrollTop = b.approachingScrollView.top.takeIf { it > 0 } ?: dp(104)
+                val targetContainerH = if (expanded) sheetContentHeight else sheetPeekHeight
+                val targetScrollH = (targetContainerH - effectiveNavBottom - scrollTop)
+                    .coerceAtLeast(dp(96))
                 val lp = b.approachingScrollView.layoutParams
-                if (lp.height != desiredH) {
-                    lp.height = desiredH
+                if (lp != null && lp.height != targetScrollH) {
+                    lp.height = targetScrollH
                     b.approachingScrollView.layoutParams = lp
                 }
             }
         }
 
+        fun applySheetMetrics() {
+            val bottomSheet = activeBottomSheet ?: return
+            val behavior = activeBehavior ?: return
+            val actInsets = ViewCompat.getRootWindowInsets(window.decorView)
+            val dlgInsets = ViewCompat.getRootWindowInsets(bottomSheet)
+            val statusBarTop = maxOf(
+                actInsets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0,
+                dlgInsets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+            )
+            val navBarBottom = maxOf(
+                actInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0,
+                dlgInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+            )
+            // Klavyeden etkilenmeyen tam ekran ölçümü + Android 10-14 / Android 15 (edge-to-edge) uyumu
+            val decorH = window.decorView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+            val decorLoc = IntArray(2)
+            window.decorView.getLocationOnScreen(decorLoc)
+            val statusBottomOnScreen = decorLoc[1] + statusBarTop
+            val navTopOnScreen = decorLoc[1] + decorH - navBarBottom
+
+            val coord = activeCoordinator
+            val coordH = coord?.height?.takeIf { it > 0 } ?: decorH
+            val topOverlap: Int
+            val bottomOverlap: Int
+            if (coord != null && coord.height > 0) {
+                val coordLoc = IntArray(2)
+                coord.getLocationOnScreen(coordLoc)
+                val coordTop = coordLoc[1]
+                val coordBottom = coordTop + coordH
+                topOverlap = (statusBottomOnScreen - coordTop).coerceIn(0, statusBarTop)
+                bottomOverlap = (coordBottom - navTopOnScreen).coerceIn(0, navBarBottom)
+            } else {
+                topOverlap = statusBarTop
+                bottomOverlap = navBarBottom
+            }
+
+            val contentH = (coordH - topOverlap).coerceAtLeast(dp(360))
+            val usableH = (coordH - topOverlap - bottomOverlap).coerceAtLeast(dp(300))
+            val peekH = (usableH * 0.50f).toInt() + bottomOverlap
+            val extraBottomPad = (bottomOverlap - bottomSheet.paddingBottom).coerceAtLeast(0)
+
+            sheetContentHeight = contentH
+            sheetPeekHeight = peekH
+            effectiveNavBottom = maxOf(bottomOverlap, bottomSheet.paddingBottom)
+
+            if (b.root.paddingBottom != extraBottomPad) {
+                b.root.setPadding(b.root.paddingLeft, b.root.paddingTop, b.root.paddingRight, extraBottomPad)
+            }
+            if (bottomSheet.layoutParams.height != contentH) {
+                bottomSheet.layoutParams = bottomSheet.layoutParams.apply { height = contentH }
+            }
+            behavior.maxHeight = contentH
+            behavior.peekHeight = peekH
+            syncApproachingScrollHeight(isExpandedScrollMode)
+        }
+
         fun renderApproachingList() {
             b.approachingContainer.removeAllViews()
             val shown = if (selectedFilterLines.isEmpty()) {
-                allApproaching.take(12)
+                allApproaching
             } else {
                 allApproaching.filter { normalizeTr(it.bus.line) in selectedFilterLines }
             }
@@ -2266,7 +2329,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             b.approachingScrollView.scrollTo(0, 0)
-            clampScrollHeight()
+            syncApproachingScrollHeight(isExpandedScrollMode)
         }
 
         // Duraktan geçen hat kapsülleri (çoklu seçim -> yalnızca yaklaşan araçları filtreler, hat sayfasına gitmez)
@@ -2284,7 +2347,7 @@ class MainActivity : AppCompatActivity() {
                 val selected = pv.normCode in selectedFilterLines
                 pv.container.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(15).toFloat()
+                    cornerRadius = dp(13).toFloat()
                     if (selected) {
                         setColor(pv.color)
                         setStroke(dp(1), pv.color)
@@ -2301,14 +2364,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (selectedFilterLines.isEmpty()) {
-                b.tvStopRoutesHint.text = "${uniqueRoutes.size} hat • Filtrele"
-                b.tvStopRoutesHint.setTextColor(mutedText)
-                b.tvStopRoutesHint.typeface = Typeface.DEFAULT
+                b.tvStopRoutesHint.visibility = View.GONE
                 b.tvStopRoutesHint.setOnClickListener(null)
             } else {
-                b.tvStopRoutesHint.text = "Temizle (${selectedFilterLines.size})"
+                b.tvStopRoutesHint.text = "× Temizle (${selectedFilterLines.size})"
                 b.tvStopRoutesHint.setTextColor(accentCol)
                 b.tvStopRoutesHint.typeface = Typeface.DEFAULT_BOLD
+                b.tvStopRoutesHint.visibility = View.VISIBLE
                 b.tvStopRoutesHint.setOnClickListener {
                     selectedFilterLines.clear()
                     updateRoutePillsUi()
@@ -2328,17 +2390,17 @@ class MainActivity : AppCompatActivity() {
                 val pill = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(30)
-                    setPadding(dp(10), dp(4), dp(11), dp(4))
+                    minimumHeight = dp(26)
+                    setPadding(dp(8), dp(2), dp(9), dp(2))
                     if (selectableAttr.resourceId != 0) {
                         foreground = ContextCompat.getDrawable(this@MainActivity, selectableAttr.resourceId)
                         clipToOutline = true
                     }
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
-                        dp(30)
+                        dp(26)
                     ).apply {
-                        if (idx < uniqueRoutes.lastIndex) marginEnd = dp(6)
+                        if (idx < uniqueRoutes.lastIndex) marginEnd = dp(5)
                     }
                     setOnClickListener {
                         if (normCode in selectedFilterLines) {
@@ -2352,14 +2414,14 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val dot = View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply {
-                        marginEnd = dp(6)
+                    layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply {
+                        marginEnd = dp(5)
                     }
                 }
 
                 val label = TextView(this).apply {
                     text = lineCode
-                    textSize = 12f
+                    textSize = 11.5f
                     typeface = Typeface.DEFAULT_BOLD
                     maxLines = 1
                 }
@@ -2378,12 +2440,65 @@ class MainActivity : AppCompatActivity() {
             val bottomSheet = dialog.findViewById<FrameLayout>(
                 com.google.android.material.R.id.design_bottom_sheet
             ) ?: return@setOnShowListener
+            val coordinator = dialog.findViewById<View>(
+                com.google.android.material.R.id.coordinator
+            )
+            bottomSheet.setBackgroundColor(Color.TRANSPARENT)
+
             val behavior = BottomSheetBehavior.from(bottomSheet)
-            behavior.maxHeight = maxSheetHeight
-            behavior.peekHeight = maxSheetHeight
-            behavior.skipCollapsed = true
-            behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            clampScrollHeight()
+            activeBottomSheet = bottomSheet
+            activeCoordinator = coordinator
+            activeBehavior = behavior
+
+            behavior.isFitToContents = true
+            behavior.isHideable = true
+            behavior.skipCollapsed = false
+
+            applySheetMetrics()
+            behavior.state = BottomSheetBehavior.STATE_COLLAPSED
+
+            ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
+                applySheetMetrics()
+                insets
+            }
+            coordinator?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if ((bottom - top) != (oldBottom - oldTop)) {
+                    applySheetMetrics()
+                }
+            }
+
+            behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
+                override fun onStateChanged(sheet: View, newState: Int) {
+                    when (newState) {
+                        BottomSheetBehavior.STATE_EXPANDED -> {
+                            isExpandedScrollMode = true
+                            syncApproachingScrollHeight(true)
+                        }
+                        BottomSheetBehavior.STATE_COLLAPSED -> {
+                            isExpandedScrollMode = false
+                            syncApproachingScrollHeight(false)
+                        }
+                    }
+                }
+
+                override fun onSlide(sheet: View, slideOffset: Float) {
+                    if (slideOffset > 0.01f && !isExpandedScrollMode) {
+                        isExpandedScrollMode = true
+                        syncApproachingScrollHeight(true)
+                    }
+                }
+            })
+
+            b.root.post {
+                applySheetMetrics()
+                if (behavior.state != BottomSheetBehavior.STATE_EXPANDED &&
+                    behavior.state != BottomSheetBehavior.STATE_DRAGGING &&
+                    behavior.state != BottomSheetBehavior.STATE_SETTLING &&
+                    behavior.state != BottomSheetBehavior.STATE_HIDDEN
+                ) {
+                    behavior.state = BottomSheetBehavior.STATE_COLLAPSED
+                }
+            }
         }
 
         dialog.show()
@@ -2481,6 +2596,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideKeyboard() {
+        binding.etSearch.clearFocus()
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
     }

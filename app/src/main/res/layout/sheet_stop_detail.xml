@@ -2,28 +2,27 @@
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@color/surface"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:paddingTop="10dp"
-    android:paddingBottom="12dp">
+    android:paddingTop="6dp">
 
     <!-- Üst tutma çubuğu -->
     <View
         android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="10dp"
+        android:layout_marginBottom="6dp"
         android:background="@drawable/bg_pill_track" />
 
-    <!-- Durak adı ve kodu -->
+    <!-- Kompakt başlık: Durak adı + durak kodu -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp">
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
         <TextView
             android:id="@+id/tvStopName"
@@ -33,7 +32,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="16.5sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -42,57 +41,31 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_pill_track"
-            android:paddingStart="8dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="2dp"
+            android:paddingStart="7dp"
+            android:paddingTop="1.5dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="1.5dp"
             android:textColor="@color/text_muted"
-            android:textSize="11.5sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Geçen hatlar: tek satır, ferah, yatay kaydırılabilir sade filtre şeridi -->
+    <!-- Geçen hatlar: tek satır, kompakt yatay filtre şeridi -->
     <LinearLayout
         android:id="@+id/stopRoutesSection"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="6dp"
         android:orientation="vertical">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Geçen Hatlar"
-                android:textColor="@color/text_muted"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvStopRoutesHint"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text_muted"
-                android:textSize="11sp" />
-        </LinearLayout>
 
         <HorizontalScrollView
             android:id="@+id/hsvStopRoutes"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -108,21 +81,21 @@
         android:id="@+id/dividerApproaching"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginStart="18dp"
-        android:layout_marginTop="10dp"
-        android:layout_marginEnd="18dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="7dp"
+        android:layout_marginEnd="16dp"
         android:background="@color/border" />
 
-    <!-- Yaklaşan canlı araçlar başlığı -->
+    <!-- Yaklaşan canlı araçlar başlığı + aktif filtre temizleme -->
     <LinearLayout
         android:id="@+id/approachingHeaderRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp">
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
         <TextView
             android:id="@+id/tvApproachingHeader"
@@ -133,6 +106,16 @@
             android:textColor="@color/text_muted"
             android:textSize="11.5sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvStopRoutesHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:textColor="@color/accent"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvApproachingCount"
@@ -147,21 +130,22 @@
         android:id="@+id/tvApproachingEmpty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="4dp"
+        android:layout_marginTop="12dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp"
         android:text="Şu an bu durağa yaklaşan aktif araç yok."
         android:textColor="@color/text_muted"
         android:textSize="12.5sp"
         android:visibility="gone" />
 
-    <!-- 35% ekran yüksekliği tavanı içinde akıcı kaydırılan araç listesi -->
+    <!-- 50% başlangıç -> tam ekran genişleyebilir, tuş takımı korumalı kaydırılabilir araç listesi -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/approachingScrollView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
+        android:clipToPadding="false"
         android:overScrollMode="never"
         android:scrollbars="vertical">
 
@@ -170,7 +154,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp" />
+            android:paddingStart="16dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="14dp" />
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>
