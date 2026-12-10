@@ -80,6 +80,7 @@ class KentkartRepository(private val context: Context) {
     private var cycleCount = 0
 
     suspend fun loadBundledGtfs(): TransitSnapshot = withContext(Dispatchers.IO) {
+        OsmRouteShapeRepository.ensureLoaded(context)
         try {
             val raw = context.assets.open("static_gtfs.json").bufferedReader().use { it.readText() }
             val root = JSONObject(raw)
@@ -149,6 +150,13 @@ class KentkartRepository(private val context: Context) {
                                 if (v > 0) bundledOffsets[sid] = v
                             }
                         }
+                        val (resolvedPts, hasOsmShape) = OsmRouteShapeRepository.resolveRoutePoints(
+                            context = context,
+                            line = line,
+                            dir = dir,
+                            rawPoints = pts,
+                            stops = stopList
+                        )
                         linesMap[key] = LineDirectionData(
                             key = key,
                             line = line,
@@ -156,11 +164,12 @@ class KentkartRepository(private val context: Context) {
                             longName = cleanRouteLongName(l.optString("longName")),
                             headSign = cleanRouteLongName(l.optString("headSign")),
                             colorInt = fixRouteColor(l.optString("color"), line),
-                            points = pts,
+                            points = resolvedPts,
                             stops = stopList,
                             buses = emptyList(),
                             time = "",
-                            stopOffsetsSec = bundledOffsets
+                            stopOffsetsSec = bundledOffsets,
+                            hasOsmShape = hasOsmShape
                         )
                     }
                 }
@@ -374,20 +383,6 @@ class KentkartRepository(private val context: Context) {
                     .ifEmpty { existing?.headSign.orEmpty() }
                     .ifEmpty { meta.longName }
 
-                val points = if (includeGeo) {
-                    val ptsArr = p.optJSONArray("pointList")
-                    if (ptsArr != null && ptsArr.length() > 0) {
-                        val list = ArrayList<LatLngPoint>(ptsArr.length())
-                        for (j in 0 until ptsArr.length()) {
-                            val pt = ptsArr.getJSONObject(j)
-                            val lat = pt.optString("lat").toDoubleOrNull()
-                            val lng = pt.optString("lng").toDoubleOrNull()
-                            if (lat != null && lng != null) list.add(LatLngPoint(lat, lng))
-                        }
-                        list
-                    } else existing?.points.orEmpty()
-                } else existing?.points.orEmpty()
-
                 val stopOffsets = HashMap<String, Int>()
                 val stops = if (includeGeo) {
                     val stopsArr = p.optJSONArray("busStopList")
@@ -419,6 +414,40 @@ class KentkartRepository(private val context: Context) {
                     } else existing?.stops.orEmpty()
                 } else existing?.stops.orEmpty()
                 val finalOffsets = if (stopOffsets.isNotEmpty()) stopOffsets else existing?.stopOffsetsSec.orEmpty()
+
+                val (points, hasOsmShape) = if (includeGeo) {
+                    val ptsArr = p.optJSONArray("pointList")
+                    val rawList = if (ptsArr != null && ptsArr.length() > 0) {
+                        val list = ArrayList<LatLngPoint>(ptsArr.length())
+                        for (j in 0 until ptsArr.length()) {
+                            val pt = ptsArr.getJSONObject(j)
+                            val lat = pt.optString("lat").toDoubleOrNull()
+                            val lng = pt.optString("lng").toDoubleOrNull()
+                            if (lat != null && lng != null) list.add(LatLngPoint(lat, lng))
+                        }
+                        list
+                    } else null
+                    when {
+                        rawList != null -> OsmRouteShapeRepository.resolveRoutePoints(
+                            context = context,
+                            line = meta.line,
+                            dir = dir,
+                            rawPoints = rawList,
+                            stops = stops
+                        )
+                        (existing == null || existing.points.size < 2) && stops.size >= 2 ->
+                            OsmRouteShapeRepository.resolveRoutePoints(
+                                context = context,
+                                line = meta.line,
+                                dir = dir,
+                                rawPoints = emptyList(),
+                                stops = stops
+                            )
+                        else -> existing?.points.orEmpty() to (existing?.hasOsmShape == true)
+                    }
+                } else {
+                    existing?.points.orEmpty() to (existing?.hasOsmShape == true)
+                }
 
                 val localStopNames = stops.associate { it.id to it.name }
                 if (includeGeo && stops.size < 2) {
@@ -485,7 +514,8 @@ class KentkartRepository(private val context: Context) {
                     stops = stops,
                     buses = buses,
                     time = dateTime,
-                    stopOffsetsSec = finalOffsets
+                    stopOffsetsSec = finalOffsets,
+                    hasOsmShape = hasOsmShape
                 )
                 routeBusCount += buses.size
                 if (plates.isNotEmpty()) platesByKey[key] = plates

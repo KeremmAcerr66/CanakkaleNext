@@ -149,7 +149,8 @@ data class LineDirectionData(
     val stops: List<BusStop>,
     val buses: List<LiveBus>,
     val time: String,
-    val stopOffsetsSec: Map<String, Int> = emptyMap()
+    val stopOffsetsSec: Map<String, Int> = emptyMap(),
+    val hasOsmShape: Boolean = false
 )
 
 data class TransitSnapshot(

@@ -50,7 +50,7 @@ class BusHeadingTracker {
         private const val POLYLINE_SNAP_MAX_METERS = 120.0
         private const val CANDIDATE_TIE_MARGIN_METERS = 22.0
         private const val STOP_ANCHOR_MAX_BUS_DIST_METERS = 350.0
-        private const val MIN_SEGMENT_METERS = 3.0
+        private const val MIN_SEGMENT_METERS = 0.5
         private const val SHORT_SEGMENT_LOOKAHEAD_METERS = 18.0
         private const val STALE_PRUNE_MS = 15 * 60 * 1000L
     }
@@ -348,7 +348,8 @@ class BusHeadingTracker {
                     nextArrows[key] = normalizeAngle(heading)
                 }
 
-                // Haritada görsel yol-oturtma (ham GPS'e dokunmaz; son durak bekleme cebinde yığılmayı önler)
+                // Haritada görsel yol-oturtma (ham GPS'e dokunmaz; yalnızca doğrulanmış OSM yol
+                // çizgisi olan hatlarda çalışır ve son durak bekleme cebinde yığılmayı önler)
                 val isStationaryInBay = inTerminusBay &&
                     snapFreshGps == null &&
                     (apiBearing == null || (nowMs - st.lastMovedMs) >= 12_000L)
@@ -356,6 +357,8 @@ class BusHeadingTracker {
                     resolveDisplayPoint(
                         primarySnap = snapPrimary,
                         otherSnap = snapOther,
+                        primaryHasOsmShape = lineData?.hasOsmShape == true,
+                        otherHasOsmShape = otherLineData?.hasOsmShape == true,
                         resolvedHeading = heading,
                         freshGpsBearing = snapFreshGps,
                         apiBearing = apiBearing,
@@ -380,13 +383,15 @@ class BusHeadingTracker {
     private fun resolveDisplayPoint(
         primarySnap: RouteSnap?,
         otherSnap: RouteSnap?,
+        primaryHasOsmShape: Boolean,
+        otherHasOsmShape: Boolean,
         resolvedHeading: Float?,
         freshGpsBearing: Float?,
         apiBearing: Float?,
         atTerminus: Boolean
     ): LatLngPoint? {
-        val primaryNear = primarySnap != null && primarySnap.distMeters <= ROAD_SNAP_MAX_METERS
-        val otherNear = otherSnap != null && otherSnap.distMeters <= ROAD_SNAP_MAX_METERS
+        val primaryNear = primaryHasOsmShape && primarySnap != null && primarySnap.distMeters <= ROAD_SNAP_MAX_METERS
+        val otherNear = otherHasOsmShape && otherSnap != null && otherSnap.distMeters <= ROAD_SNAP_MAX_METERS
 
         if (primaryNear && primarySnap != null) {
             if (resolvedHeading == null) {
@@ -564,25 +569,30 @@ class BusHeadingTracker {
         val last = rawPts.last()
         val sig = (rawPts.size.toLong() shl 32) xor
             (lineData.stops.size.toLong() shl 16) xor
+            (if (lineData.hasOsmShape) (1L shl 62) else 0L) xor
             first.lat.toBits() xor
             last.lng.toBits()
 
         val cached = polylineCache[lineKey]
         if (cached != null && cached.signature == sig) return cached
 
-        // Bazı hatlarda (ör. Ç14 gidiş) Kentkart pointList'i sondan başa verebiliyor;
-        // durak sırasına göre artan/azalan kontrolüyle otomatik ileri yöne çevir.
-        val orientedPts = if (isPolylineReversed(rawPts, lineData)) rawPts.asReversed() else rawPts
+        // Gömülü OSM güzergâhları zaten baştan sona ileri yönlüdür; yalnızca ham Kentkart
+        // pointList'inde (ör. Ç14 gidiş) ters kayıt varsa durak sırasına göre otomatik düzelt.
+        val orientedPts = if (!lineData.hasOsmShape && isPolylineReversed(rawPts, lineData)) {
+            rawPts.asReversed()
+        } else {
+            rawPts
+        }
 
         val cum = DoubleArray(orientedPts.size)
         var acc = 0.0
         for (i in 0 until orientedPts.lastIndex) {
-            acc += haversineMeters(
+            acc += exactMeters(
                 orientedPts[i].lat,
                 orientedPts[i].lng,
                 orientedPts[i + 1].lat,
                 orientedPts[i + 1].lng
-            ).toDouble()
+            )
             cum[i + 1] = acc
         }
 
@@ -636,6 +646,12 @@ class BusHeadingTracker {
             prevIdx = bestIdx
         }
         return dec > inc
+    }
+
+    private fun exactMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val mLat = 111_320.0
+        val mLng = 111_320.0 * cos(Math.toRadians((lat1 + lat2) * 0.5))
+        return hypot((lng2 - lng1) * mLng, (lat2 - lat1) * mLat)
     }
 
     private data class SegProj(val distMeters: Double, val t: Double)
