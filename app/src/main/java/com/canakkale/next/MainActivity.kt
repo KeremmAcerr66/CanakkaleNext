@@ -150,7 +150,6 @@ class MainActivity : AppCompatActivity() {
         private const val SRC_HIGHLIGHT_BUS = "highlight-bus-source"
 
         private const val LYR_ROUTES_SOLID = "routes-solid-layer"
-        private const val LYR_ROUTES_DASHED = "routes-dashed-layer"
         private const val LYR_STOPS_HALO = "stops-halo-layer"
         private const val LYR_STOPS = "stops-layer"
         private const val LYR_STOPS_CORE = "stops-core-layer"
@@ -458,28 +457,15 @@ class MainActivity : AppCompatActivity() {
         )
         style.addSource(GeoJsonSource(SRC_HIGHLIGHT_BUS))
 
-        // 2. Güzergâh Çizgileri (GPU LineLayer)
+        // 2. Güzergâh Çizgileri (her iki yön de kesintisiz düz GPU LineLayer)
         style.addLayer(
             LineLayer(LYR_ROUTES_SOLID, SRC_ROUTES)
-                .withFilter(Expression.eq(Expression.get("dir"), Expression.literal("0")))
                 .withProperties(
                     PropertyFactory.lineColor(Expression.get("color")),
                     PropertyFactory.lineWidth(4.5f),
                     PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     PropertyFactory.lineOpacity(0.88f)
-                )
-        )
-        style.addLayer(
-            LineLayer(LYR_ROUTES_DASHED, SRC_ROUTES)
-                .withFilter(Expression.eq(Expression.get("dir"), Expression.literal("1")))
-                .withProperties(
-                    PropertyFactory.lineColor(Expression.get("color")),
-                    PropertyFactory.lineWidth(4.0f),
-                    PropertyFactory.lineDasharray(arrayOf(2.5f, 2.0f)),
-                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                    PropertyFactory.lineOpacity(0.85f)
                 )
         )
 
