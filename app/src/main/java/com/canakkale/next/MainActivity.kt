@@ -838,7 +838,7 @@ class MainActivity : AppCompatActivity() {
                 val key = feat.getStringProperty("busKey") ?: continue
                 if (!seenKeys.add(key)) continue
                 val bus = busByStableKey[key] ?: continue
-                val busPt = map.projection.toScreenLocation(LatLng(bus.lat, bus.lng))
+                val busPt = map.projection.toScreenLocation(displayLatLngFor(bus))
                 val distPx = hypot(screenPt.x - busPt.x, screenPt.y - busPt.y)
                 if (distPx > busCircleHitRadiusPx) continue
 
@@ -978,12 +978,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun displayLatLngFor(bus: LiveBus, snap: TransitSnapshot = snapshot): LatLng {
+        if (bus.isGarage ||
+            GarageRepository.isPhysicallyInGarage(bus.plate) ||
+            GarageRepository.isInsideGarageZone(bus.plate, bus, snap)
+        ) {
+            return LatLng(bus.lat, bus.lng)
+        }
+        val snapped = headingTracker.getDisplayPosition(bus)
+        return if (snapped != null && snapped.lat.isFinite() && snapped.lng.isFinite()) {
+            LatLng(snapped.lat, snapped.lng)
+        } else {
+            LatLng(bus.lat, bus.lng)
+        }
+    }
+
     private fun pushBusesToGpu() {
         val style = mapStyle ?: return
         if (!layersReady) return
 
         ensureRouteIcons(style)
 
+        val snapForRender = snapshot
         val busesToShow = displayBusState.allDisplayBuses
         val selLines = selectedLines.toSet()
         val selDir = selectedDir
@@ -995,7 +1011,7 @@ class MainActivity : AppCompatActivity() {
                 val normalFeatures = ArrayList<Feature>(busesToShow.size)
                 val garageFeatures = ArrayList<Feature>()
                 val hlFeatures = ArrayList<Feature>(2)
-                var followed: LiveBus? = null
+                var followedPos: LatLng? = null
 
                 for (bus in busesToShow) {
                     val normPlate = normalizeTr(bus.plate)
@@ -1009,9 +1025,11 @@ class MainActivity : AppCompatActivity() {
                         if (selLines.isNotEmpty() && normLine !in selLines) continue
                         if (selDir != "all" && bus.dir != selDir) continue
                     }
-                    if (isFollowed) followed = bus
 
-                    val f = Feature.fromGeometry(Point.fromLngLat(bus.lng, bus.lat))
+                    val dispPos = displayLatLngFor(bus, snapForRender)
+                    if (isFollowed) followedPos = dispPos
+
+                    val f = Feature.fromGeometry(Point.fromLngLat(dispPos.longitude, dispPos.latitude))
                     val arrowBearing = if (bus.isGarage) null else headingTracker.getArrowBearing(bus)
                     f.addStringProperty("busKey", bus.stableKey)
                     f.addNumberProperty("showArrow", if (arrowBearing != null) 1.0 else 0.0)
@@ -1029,7 +1047,7 @@ class MainActivity : AppCompatActivity() {
                     normal = FeatureCollection.fromFeatures(normalFeatures),
                     garage = FeatureCollection.fromFeatures(garageFeatures),
                     highlighted = FeatureCollection.fromFeatures(hlFeatures),
-                    followed = followed
+                    followedPos = followedPos
                 )
             }
 
@@ -1038,10 +1056,10 @@ class MainActivity : AppCompatActivity() {
             style.getSourceAs<GeoJsonSource>(SRC_GARAGE_BUSES)?.setGeoJson(renderData.garage)
             style.getSourceAs<GeoJsonSource>(SRC_HIGHLIGHT_BUS)?.setGeoJson(renderData.highlighted)
 
-            val followedBus = renderData.followed
-            if (followedBus != null) {
+            val followedPos = renderData.followedPos
+            if (followedPos != null) {
                 mapLibreMap?.animateCamera(
-                    CameraUpdateFactory.newLatLng(LatLng(followedBus.lat, followedBus.lng)),
+                    CameraUpdateFactory.newLatLng(followedPos),
                     500
                 )
             }
@@ -1052,7 +1070,7 @@ class MainActivity : AppCompatActivity() {
         val normal: FeatureCollection,
         val garage: FeatureCollection,
         val highlighted: FeatureCollection,
-        val followed: LiveBus?
+        val followedPos: LatLng?
     )
 
     // =========================================================================
@@ -1531,7 +1549,7 @@ class MainActivity : AppCompatActivity() {
             routeDetailBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
         }
         mapLibreMap?.animateCamera(
-            CameraUpdateFactory.newLatLngZoom(LatLng(bus.lat, bus.lng), 16.0),
+            CameraUpdateFactory.newLatLngZoom(displayLatLngFor(bus), 16.0),
             550
         )
         showBusDetailSheet(bus)

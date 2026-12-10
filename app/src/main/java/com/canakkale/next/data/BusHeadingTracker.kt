@@ -42,6 +42,9 @@ class BusHeadingTracker {
         private const val IDLE_HIDE_TERMINUS_MS = 90_000L    // 1,5 dk (ilk/son durak molası)
 
         private const val TERMINUS_RADIUS_METERS = 140
+        private const val TERMINUS_BAY_NO_SNAP_METERS = 75
+        private const val ROAD_SNAP_MAX_METERS = 25.0
+        private const val ROAD_SNAP_NO_HEADING_MAX_METERS = 20.0
         private const val ON_ROUTE_STRICT_METERS = 28.0
         private const val NEAR_ROUTE_METERS = 75.0
         private const val POLYLINE_SNAP_MAX_METERS = 120.0
@@ -68,7 +71,9 @@ class BusHeadingTracker {
     private data class RouteSnap(
         val bearing: Float,
         val distMeters: Double,
-        val projCumMeters: Double
+        val projCumMeters: Double,
+        val projLat: Double,
+        val projLng: Double
     )
 
     private data class TrackState(
@@ -94,15 +99,26 @@ class BusHeadingTracker {
     @Volatile
     private var activeArrowByKey: Map<String, Float> = emptyMap()
 
+    @Volatile
+    private var displayPosByKey: Map<String, LatLngPoint> = emptyMap()
+
     /**
      * Araç için gösterilecek yön oku açısını [0, 360) döner;
      * araç uzun süredir mola/bekleme halindeyse `null` döner (ok gizlenir).
      */
     fun getArrowBearing(bus: LiveBus): Float? = activeArrowByKey[bus.stableKey]
 
+    /**
+     * Haritada çizim için güzergâha (<= 25m) hizalanmış görsel koordinatı döner;
+     * araç güzergâh dışındaysa, sapma/garaj manevrasındaysa veya son durak cebinde bekliyorsa
+     * `null` döner (çağıran taraf ham GPS koordinatını korur).
+     */
+    fun getDisplayPosition(bus: LiveBus): LatLngPoint? = displayPosByKey[bus.stableKey]
+
     fun update(snapshot: TransitSnapshot, nowMs: Long = System.currentTimeMillis()) {
         if (snapshot.allBuses.isEmpty()) {
             activeArrowByKey = emptyMap()
+            displayPosByKey = emptyMap()
             return
         }
 
@@ -113,6 +129,7 @@ class BusHeadingTracker {
         }
 
         val nextArrows = HashMap<String, Float>(snapshot.allBuses.size)
+        val nextDisplayPos = HashMap<String, LatLngPoint>(snapshot.allBuses.size)
 
         synchronized(lock) {
             for (bus in snapshot.allBuses) {
@@ -136,10 +153,15 @@ class BusHeadingTracker {
                 } else null
 
                 val atTerminus = isNearTerminus(bus, lineData)
+                val inTerminusBay = isNearTerminus(bus, lineData, TERMINUS_BAY_NO_SNAP_METERS)
                 val idleLimitMs = if (atTerminus) IDLE_HIDE_TERMINUS_MS else IDLE_HIDE_MID_ROUTE_MS
                 val rawBearing = if (bus.bearing.isFinite()) bus.bearing else 0f
                 val hasApiBearing = rawBearing > 0.5f && rawBearing <= 360.5f
                 val apiBearing = if (hasApiBearing) normalizeAngle(rawBearing) else null
+
+                var snapPrimary: RouteSnap? = null
+                var snapOther: RouteSnap? = null
+                var snapFreshGps: Float? = null
 
                 val existing = states[key]
                 val st = if (existing == null) {
@@ -153,6 +175,7 @@ class BusHeadingTracker {
                         apiBearing = apiBearing,
                         prevCum = null
                     )
+                    snapPrimary = primarySnap
                     val initialHeading = if (atTerminus && apiBearing == null) {
                         null // İlk açılışta son durakta bearing=0 ile mola veriyor
                     } else {
@@ -168,6 +191,7 @@ class BusHeadingTracker {
                                 prevCum = null
                             )
                         } else null
+                        snapOther = otherSnap
                         resolveHeading(
                             primarySnap = primarySnap,
                             otherSnap = otherSnap,
@@ -263,6 +287,7 @@ class BusHeadingTracker {
                     } else if (freshGpsBearing != null) {
                         existing.lastGpsMoveMeters
                     } else 0.0
+                    snapFreshGps = freshGpsBearing
 
                     // 3) Her güncellemede güzergâh segmenti + GPS + API füzyonu ile açıyı doğrula
                     val keepHiddenAtTerminus = existing.lastHeading == null &&
@@ -293,6 +318,8 @@ class BusHeadingTracker {
                                 prevCum = null
                             )
                         } else null
+                        snapPrimary = primarySnap
+                        snapOther = otherSnap
 
                         val resolved = resolveHeading(
                             primarySnap = primarySnap,
@@ -320,6 +347,21 @@ class BusHeadingTracker {
                 if (heading != null && heading.isFinite() && (nowMs - st.lastMovedMs) < idleLimitMs) {
                     nextArrows[key] = normalizeAngle(heading)
                 }
+
+                // Haritada görsel yol-oturtma (ham GPS'e dokunmaz; son durak bekleme cebinde yığılmayı önler)
+                val isStationaryInBay = inTerminusBay &&
+                    snapFreshGps == null &&
+                    (apiBearing == null || (nowMs - st.lastMovedMs) >= 12_000L)
+                if (!isStationaryInBay) {
+                    resolveDisplayPoint(
+                        primarySnap = snapPrimary,
+                        otherSnap = snapOther,
+                        resolvedHeading = heading,
+                        freshGpsBearing = snapFreshGps,
+                        apiBearing = apiBearing,
+                        atTerminus = atTerminus
+                    )?.let { nextDisplayPos[key] = it }
+                }
             }
 
             // Uzun süredir görünmeyen eski araç kayıtlarını temizle
@@ -332,6 +374,47 @@ class BusHeadingTracker {
         }
 
         activeArrowByKey = nextArrows
+        displayPosByKey = nextDisplayPos
+    }
+
+    private fun resolveDisplayPoint(
+        primarySnap: RouteSnap?,
+        otherSnap: RouteSnap?,
+        resolvedHeading: Float?,
+        freshGpsBearing: Float?,
+        apiBearing: Float?,
+        atTerminus: Boolean
+    ): LatLngPoint? {
+        val primaryNear = primarySnap != null && primarySnap.distMeters <= ROAD_SNAP_MAX_METERS
+        val otherNear = otherSnap != null && otherSnap.distMeters <= ROAD_SNAP_MAX_METERS
+
+        if (primaryNear && primarySnap != null) {
+            if (resolvedHeading == null) {
+                return if (!atTerminus && primarySnap.distMeters <= ROAD_SNAP_NO_HEADING_MAX_METERS) {
+                    LatLngPoint(primarySnap.projLat, primarySnap.projLng)
+                } else null
+            }
+            if (angleDiff(resolvedHeading, primarySnap.bearing) <= 50f) {
+                return LatLngPoint(primarySnap.projLat, primarySnap.projLng)
+            }
+            // Araç karşı şeride döndüyse ve gidiş açısı karşı şerit çizgisiyle örtüşüyorsa karşı şeride oturt
+            if (otherNear && otherSnap != null && angleDiff(resolvedHeading, otherSnap.bearing) <= 45f) {
+                return LatLngPoint(otherSnap.projLat, otherSnap.projLng)
+            }
+            // Araç tali sokağa/sapmaya döndüyse zorla yola çekme -> ham GPS'te bırak
+            return null
+        }
+
+        // Geniş bölünmüş bulvarda Kentkart dir geçişi geciktiyse karşı şerit çizgisine güvenli oturt
+        if (otherNear && otherSnap != null &&
+            resolvedHeading != null &&
+            (freshGpsBearing != null || apiBearing != null) &&
+            angleDiff(resolvedHeading, otherSnap.bearing) <= 35f
+        ) {
+            return LatLngPoint(otherSnap.projLat, otherSnap.projLng)
+        }
+
+        return null
     }
 
     private fun shouldCheckOpposite(
@@ -341,6 +424,7 @@ class BusHeadingTracker {
         prevHeading: Float?
     ): Boolean {
         if (primarySnap == null) return true
+        if (primarySnap.distMeters > ROAD_SNAP_MAX_METERS) return true
         if (freshGpsBearing != null && angleDiff(freshGpsBearing, primarySnap.bearing) > 45f) {
             return true
         }
@@ -648,7 +732,9 @@ class BusHeadingTracker {
             if (proj.distMeters <= POLYLINE_SNAP_MAX_METERS) {
                 if (proj.distMeters < minDist) minDist = proj.distMeters
                 val brg = segmentTangentBearing(pts, cum, i, proj.t)
-                candidates.add(RouteSnap(brg, proj.distMeters, cum[i] + proj.t * segLen))
+                val projLat = pts[i].lat + proj.t * (pts[i + 1].lat - pts[i].lat)
+                val projLng = pts[i].lng + proj.t * (pts[i + 1].lng - pts[i].lng)
+                candidates.add(RouteSnap(brg, proj.distMeters, cum[i] + proj.t * segLen, projLat, projLng))
             }
         }
         if (candidates.isEmpty()) return null
@@ -695,15 +781,19 @@ class BusHeadingTracker {
         return best
     }
 
-    private fun isNearTerminus(bus: LiveBus, lineData: LineDirectionData?): Boolean {
+    private fun isNearTerminus(
+        bus: LiveBus,
+        lineData: LineDirectionData?,
+        radiusMeters: Int = TERMINUS_RADIUS_METERS
+    ): Boolean {
         val stops = lineData?.stops ?: return false
         if (stops.isEmpty()) return false
         val first = stops.first()
-        if (haversineMeters(bus.lat, bus.lng, first.lat, first.lng) <= TERMINUS_RADIUS_METERS) {
+        if (haversineMeters(bus.lat, bus.lng, first.lat, first.lng) <= radiusMeters) {
             return true
         }
         val last = stops.last()
-        return haversineMeters(bus.lat, bus.lng, last.lat, last.lng) <= TERMINUS_RADIUS_METERS
+        return haversineMeters(bus.lat, bus.lng, last.lat, last.lng) <= radiusMeters
     }
 
     private fun angleDiff(a: Float, b: Float): Float {
