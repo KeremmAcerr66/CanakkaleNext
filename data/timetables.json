@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-11T11:30:48+03:00",
+  "generatedAt": "2026-12-11T12:30:57+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 11.12.2026",
@@ -13951,7 +13951,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 11.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "fe2975d67542de52",
+    "pdfHash": "08f7c15d685c11be",
     "routes": [
       {
         "code": "Ç1",
@@ -16120,7 +16120,7 @@
                   "22:05",
                   "22:30"
                 ],
-                "note": ""
+                "note": "22:40 AVM-Nusrat Yurdu Ç14"
               },
               {
                 "dosya": "5",
@@ -16130,7 +16130,7 @@
                   "22:15",
                   "22:40"
                 ],
-                "note": ""
+                "note": "22:50 AVM-Nusrat Yurdu Ç14"
               },
               {
                 "dosya": "6",
@@ -16140,7 +16140,7 @@
                   "22:25",
                   "22:50"
                 ],
-                "note": ""
+                "note": "23:00 AVM-Nusrat Yurdu Ç14"
               },
               {
                 "dosya": "7",
@@ -23004,6 +23004,26 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:fe2975d67542de52->08f7c15d685c11be",
+      "detectedAt": "2026-12-11T12:30:57+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 11.12.2026",
+      "toPeriod": "Güncel Tarife • 11.12.2026",
+      "routes": [
+        {
+          "code": "Ç4",
+          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
+          "color": "#DF4F37",
+          "items": [
+            "Bahriye Üçok Caddesi kalkışlı 21:55 seferi '22:40 AVM-Nusrat Yurdu Ç14' olarak güncellenmiştir.",
+            "Bahriye Üçok Caddesi kalkışlı 22:05 seferi '22:50 AVM-Nusrat Yurdu Ç14' olarak güncellenmiştir.",
+            "Bahriye Üçok Caddesi kalkışlı 22:15 seferi '23:00 AVM-Nusrat Yurdu Ç14' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:fb6d8d0702fca241->fe2975d67542de52",
       "detectedAt": "2026-12-11T11:30:48+03:00",
       "dayType": "weekend",
@@ -23259,8 +23279,8 @@
   ],
   "announcements": [
     {
-      "id": "ec0f792de63a",
-      "text": "Ç960 — Hafta sonu sefer saatleri 12.12.2026 itibarıyla değişiyor.",
+      "id": "8d8bbcfd07d6",
+      "text": "Ç960 — Sefer saatleri 12.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c960"
     },
