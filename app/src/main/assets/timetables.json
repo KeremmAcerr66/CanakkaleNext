@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-11T12:30:57+03:00",
+  "generatedAt": "2026-12-11T13:30:50+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 11.12.2026",
@@ -23289,6 +23289,12 @@
       "text": "ÇT3 Ekspres — Sefer saatleri 14.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3-ekspres"
+    },
+    {
+      "id": "2a409876373f",
+      "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite-960 Toki",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/duyurular/kapali-guzergahlar-hakkinda"
     },
     {
       "id": "bd5c2e5bb03e",
