@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-11T10:01:04+03:00",
+  "generatedAt": "2026-12-11T11:30:48+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 11.12.2026",
@@ -13951,7 +13951,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 11.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "fb6d8d0702fca241",
+    "pdfHash": "fe2975d67542de52",
     "routes": [
       {
         "code": "Ç1",
@@ -22209,9 +22209,9 @@
                 "dosya": "4",
                 "bld": "BLD",
                 "times": [
-                  "08:05",
-                  "08:10",
-                  "09:15"
+                  "08:35",
+                  "08:40",
+                  "09:35"
                 ],
                 "note": ""
               },
@@ -23003,6 +23003,24 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekend:fb6d8d0702fca241->fe2975d67542de52",
+      "detectedAt": "2026-12-11T11:30:48+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 11.12.2026",
+      "toPeriod": "Güncel Tarife • 11.12.2026",
+      "routes": [
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Eski Hastane kalkışlı 08:05 seferi 08:35 yapılmıştır."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekday:5a9a8ebb8b72e468->c450954f47da875c",
       "detectedAt": "2026-12-09T16:30:47+03:00",
