@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-12T00:01:05+03:00",
+  "generatedAt": "2026-12-14T00:01:03+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 12.12.2026",
+    "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "1cfeee40b041308c",
+    "pdfHash": "cc377e6fe78e32d6",
     "routes": [
       {
         "code": "OGR1",
@@ -9153,9 +9153,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "07:20",
-                  "07:25",
-                  "07:50"
+                  "07:00",
+                  "07:05",
+                  "07:30"
                 ],
                 "note": ""
               },
@@ -9163,9 +9163,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "07:40",
-                  "07:45",
-                  "08:10"
+                  "07:30",
+                  "07:35",
+                  "08:00"
                 ],
                 "note": ""
               },
@@ -9180,22 +9180,12 @@
                 "note": ""
               },
               {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "08:20",
-                  "08:25",
-                  "08:50"
-                ],
-                "note": ""
-              },
-              {
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "08:47",
-                  "08:52",
-                  "09:17"
+                  "08:30",
+                  "08:35",
+                  "09:00"
                 ],
                 "note": ""
               },
@@ -9213,19 +9203,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "09:20",
-                  "09:25",
-                  "09:50"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "09:45",
-                  "09:50",
-                  "10:15"
+                  "09:30",
+                  "09:35",
+                  "10:00"
                 ],
                 "note": ""
               },
@@ -9233,9 +9213,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
+                  "10:00",
                   "10:05",
-                  "10:10",
-                  "10:35"
+                  "10:30"
                 ],
                 "note": ""
               },
@@ -9243,24 +9223,14 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "10:25",
                   "10:30",
-                  "10:55"
+                  "10:35",
+                  "11:00"
                 ],
                 "note": ""
               },
               {
                 "dosya": "3",
-                "bld": "",
-                "times": [
-                  "10:45",
-                  "10:50",
-                  "11:15"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
                 "bld": "",
                 "times": [
                   "11:00",
@@ -9273,9 +9243,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "11:20",
-                  "11:25",
-                  "11:50"
+                  "11:30",
+                  "11:35",
+                  "12:00"
                 ],
                 "note": ""
               },
@@ -9283,9 +9253,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "11:50",
-                  "11:55",
-                  "12:20"
+                  "12:00",
+                  "12:05",
+                  "12:30"
                 ],
                 "note": ""
               },
@@ -9293,19 +9263,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "12:15",
-                  "12:20",
-                  "12:45"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "12:40",
-                  "12:45",
-                  "13:10"
+                  "12:30",
+                  "12:35",
+                  "13:00"
                 ],
                 "note": ""
               },
@@ -9323,24 +9283,14 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "13:20",
-                  "13:25",
-                  "13:50"
+                  "13:30",
+                  "13:35",
+                  "14:00"
                 ],
                 "note": ""
               },
               {
                 "dosya": "3",
-                "bld": "",
-                "times": [
-                  "13:40",
-                  "13:45",
-                  "14:10"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
                 "bld": "",
                 "times": [
                   "14:00",
@@ -9353,9 +9303,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "14:20",
-                  "14:25",
-                  "14:50"
+                  "14:30",
+                  "14:35",
+                  "15:00"
                 ],
                 "note": ""
               },
@@ -9363,49 +9313,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "14:45",
-                  "14:50",
-                  "15:15"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "3",
-                "bld": "",
-                "times": [
+                  "15:00",
                   "15:05",
-                  "15:10",
-                  "15:35"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "15:20",
-                  "15:25",
-                  "15:50"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "1",
-                "bld": "",
-                "times": [
-                  "15:40",
-                  "15:45",
-                  "16:10"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "2",
-                "bld": "",
-                "times": [
-                  "16:05",
-                  "16:10",
-                  "16:35"
+                  "15:30"
                 ],
                 "note": ""
               },
@@ -9413,29 +9323,49 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "16:25",
-                  "16:30",
-                  "16:55"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "16:40",
-                  "16:45",
-                  "17:10"
+                  "15:30",
+                  "15:35",
+                  "16:00"
                 ],
                 "note": ""
               },
               {
                 "dosya": "1",
+                "bld": "",
+                "times": [
+                  "16:00",
+                  "16:05",
+                  "16:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "",
+                "times": [
+                  "16:30",
+                  "16:35",
+                  "17:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
                 "bld": "",
                 "times": [
                   "17:00",
                   "17:05",
                   "17:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "17:30",
+                  "17:35",
+                  "18:00"
                 ],
                 "note": ""
               }
@@ -9461,22 +9391,12 @@
                 "note": ""
               },
               {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "07:40",
-                  "07:50",
-                  "08:10"
-                ],
-                "note": ""
-              },
-              {
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "08:07",
-                  "08:17",
-                  "08:37"
+                  "07:45",
+                  "07:55",
+                  "08:15"
                 ],
                 "note": ""
               },
@@ -9484,9 +9404,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "08:20",
-                  "08:30",
-                  "08:50"
+                  "08:15",
+                  "08:25",
+                  "08:45"
                 ],
                 "note": ""
               },
@@ -9494,19 +9414,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "08:40",
-                  "08:50",
-                  "09:10"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "09:05",
-                  "09:15",
-                  "09:35"
+                  "08:45",
+                  "08:55",
+                  "09:15"
                 ],
                 "note": ""
               },
@@ -9514,9 +9424,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
+                  "09:15",
                   "09:25",
-                  "09:35",
-                  "09:55"
+                  "09:45"
                 ],
                 "note": ""
               },
@@ -9534,19 +9444,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "10:05",
                   "10:15",
-                  "10:35"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "10:20",
-                  "10:30",
-                  "10:50"
+                  "10:25",
+                  "10:45"
                 ],
                 "note": ""
               },
@@ -9554,9 +9454,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "10:40",
-                  "10:50",
-                  "11:10"
+                  "10:45",
+                  "10:55",
+                  "11:15"
                 ],
                 "note": ""
               },
@@ -9564,9 +9464,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "11:10",
-                  "11:20",
-                  "11:40"
+                  "11:15",
+                  "11:25",
+                  "11:45"
                 ],
                 "note": ""
               },
@@ -9574,19 +9474,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "11:35",
                   "11:45",
-                  "12:05"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "12:00",
-                  "12:10",
-                  "12:30"
+                  "11:55",
+                  "12:15"
                 ],
                 "note": ""
               },
@@ -9594,9 +9484,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "12:20",
-                  "12:30",
-                  "12:50"
+                  "12:15",
+                  "12:25",
+                  "12:45"
                 ],
                 "note": ""
               },
@@ -9604,9 +9494,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "12:40",
-                  "12:50",
-                  "13:10"
+                  "12:45",
+                  "12:55",
+                  "13:15"
                 ],
                 "note": ""
               },
@@ -9614,19 +9504,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "13:00",
-                  "13:10",
-                  "13:30"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "13:20",
-                  "13:30",
-                  "13:50"
+                  "13:15",
+                  "13:25",
+                  "13:45"
                 ],
                 "note": ""
               },
@@ -9634,9 +9514,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "13:40",
-                  "13:50",
-                  "14:10"
+                  "13:45",
+                  "13:55",
+                  "14:15"
                 ],
                 "note": ""
               },
@@ -9644,9 +9524,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "14:05",
                   "14:15",
-                  "14:35"
+                  "14:25",
+                  "14:45"
                 ],
                 "note": ""
               },
@@ -9654,19 +9534,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "14:25",
-                  "14:35",
-                  "14:55"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "4",
-                "bld": "",
-                "times": [
-                  "14:40",
-                  "14:50",
-                  "15:10"
+                  "14:45",
+                  "14:55",
+                  "15:15"
                 ],
                 "note": ""
               },
@@ -9674,24 +9544,14 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "15:00",
-                  "15:10",
-                  "15:30"
+                  "15:15",
+                  "15:25",
+                  "15:45"
                 ],
                 "note": ""
               },
               {
                 "dosya": "2",
-                "bld": "",
-                "times": [
-                  "15:25",
-                  "15:35",
-                  "15:55"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "3",
                 "bld": "",
                 "times": [
                   "15:45",
@@ -9701,12 +9561,12 @@
                 "note": ""
               },
               {
-                "dosya": "4",
+                "dosya": "3",
                 "bld": "",
                 "times": [
-                  "16:00",
-                  "16:10",
-                  "16:30"
+                  "16:15",
+                  "16:25",
+                  "16:45"
                 ],
                 "note": ""
               },
@@ -9714,9 +9574,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "16:20",
-                  "16:30",
-                  "16:50"
+                  "16:45",
+                  "16:55",
+                  "17:15"
                 ],
                 "note": ""
               },
@@ -9724,19 +9584,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "16:40",
-                  "16:50",
-                  "17:10"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "3",
-                "bld": "",
-                "times": [
-                  "17:05",
                   "17:15",
-                  "17:35"
+                  "17:25",
+                  "17:45"
                 ],
                 "note": ""
               }
@@ -23414,6 +23264,59 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:1cfeee40b041308c->cc377e6fe78e32d6",
+      "detectedAt": "2026-12-14T00:01:03+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 12.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "ÇT3E",
+          "name": "Eski Hastane– M.A.E. Devlet Hastanesi",
+          "color": "#BA7249",
+          "items": [
+            "Eski Hastane kalkışlı 07:20 seferi 07:00 yapılmıştır.",
+            "Eski Hastane kalkışlı 07:40 seferi 07:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 08:20, 09:45, 10:45, 12:40, 13:40, 14:45... (8 sefer) kaldırılmıştır.",
+            "Eski Hastane kalkışlı 08:47 seferi 08:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 09:20 seferi 09:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 10:05 seferi 10:00 yapılmıştır.",
+            "Eski Hastane kalkışlı 10:25 seferi 10:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 11:20 seferi 11:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 11:50 seferi 12:00 yapılmıştır.",
+            "Eski Hastane kalkışlı 12:15 seferi 12:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 13:20 seferi 13:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 14:20 seferi 14:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 15:05 seferi 15:00 yapılmıştır.",
+            "Eski Hastane kalkışlı 15:20 seferi 15:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 16:05 seferi 16:00 yapılmıştır.",
+            "Eski Hastane kalkışlı 16:25 seferi 16:30 yapılmıştır.",
+            "Eski Hastane kalkışlı 17:30 seferi eklenmiştir.",
+            "M.A.E. Devlet Hastanesi kalkışlı 07:40 seferi 07:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 08:07, 09:05, 10:20, 12:00, 13:00, 14:25... (8 sefer) kaldırılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 08:20 seferi 08:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 08:40 seferi 08:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 09:25 seferi 09:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 10:05 seferi 10:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 10:40 seferi 10:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 11:10 seferi 11:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 11:35 seferi 11:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 12:20 seferi 12:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 12:40 seferi 12:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 13:20 seferi 13:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 13:40 seferi 13:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 14:05 seferi 14:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 14:40 seferi 14:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 15:00 seferi 15:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 16:20 seferi 16:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 16:40 seferi 16:45 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 17:05 seferi 17:15 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:3685e8ab707b9ac7->1cfeee40b041308c",
       "detectedAt": "2026-12-12T00:01:05+03:00",
       "dayType": "weekday",
@@ -23791,12 +23694,6 @@
     }
   ],
   "announcements": [
-    {
-      "id": "293010fa3a47",
-      "text": "ÇT3 Ekspres — Sefer saatleri 14.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3-ekspres"
-    },
     {
       "id": "2a409876373f",
       "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite-960 Toki",
