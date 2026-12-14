@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T10:30:48+03:00",
+  "generatedAt": "2026-12-14T11:00:59+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "7636ef8129b0f126",
+    "pdfHash": "0de1f85f1f6d02b6",
     "routes": [
       {
         "code": "OGR1",
@@ -9635,7 +9635,7 @@
                   "07:20",
                   "07:40",
                   "07:55",
-                  "08:15"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9646,7 +9646,7 @@
                   "07:30",
                   "07:50",
                   "08:05",
-                  "08:25"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9657,7 +9657,7 @@
                   "07:40",
                   "08:00",
                   "08:15",
-                  "08:35"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9734,7 +9734,7 @@
                   "13:05",
                   "13:25",
                   "13:40",
-                  "14:00"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9756,7 +9756,7 @@
                   "15:10",
                   "15:30",
                   "15:45",
-                  "16:05"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9778,7 +9778,7 @@
                   "16:50",
                   "17:10",
                   "17:25",
-                  "17:45"
+                  ""
                 ],
                 "note": "Çınarlı"
               },
@@ -9902,7 +9902,7 @@
                   "07:35",
                   "08:25"
                 ],
-                "note": "Çınarlı"
+                "note": "07:20 ÇINARLI"
               },
               {
                 "dosya": "11KE-6",
@@ -9946,7 +9946,7 @@
                   "09:05",
                   "10:00"
                 ],
-                "note": "Çınarlı"
+                "note": "08:50 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -9968,7 +9968,7 @@
                   "10:25",
                   "11:20"
                 ],
-                "note": "Çınarlı"
+                "note": "10:10 ÇINARLI"
               },
               {
                 "dosya": "2",
@@ -10012,7 +10012,7 @@
                   "14:20",
                   "15:15"
                 ],
-                "note": "Çınarlı"
+                "note": "14:05 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -10023,7 +10023,7 @@
                   "15:05",
                   "16:00"
                 ],
-                "note": "Çınarlı"
+                "note": "14:50 ÇINARLI"
               },
               {
                 "dosya": "1",
@@ -10045,7 +10045,7 @@
                   "16:45",
                   "17:40"
                 ],
-                "note": "Çınarlı"
+                "note": "16:30 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -10067,7 +10067,7 @@
                   "18:25",
                   "19:20"
                 ],
-                "note": "Çınarlı"
+                "note": "18:10 ÇINARLI"
               },
               {
                 "dosya": "2",
@@ -10078,7 +10078,7 @@
                   "19:10",
                   "20:00"
                 ],
-                "note": "Çınarlı"
+                "note": "18:50 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -13420,7 +13420,7 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "19:00",
+                  "18:50",
                   "Ç-11K Esenler - 2. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
@@ -23263,6 +23263,45 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekday:7636ef8129b0f126->0de1f85f1f6d02b6",
+      "detectedAt": "2026-12-14T11:00:59+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:15 → —).",
+            "SSK kalkışlı 07:30 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:25 → —).",
+            "SSK kalkışlı 07:40 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:35 → —).",
+            "SSK kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 14:00 → —).",
+            "SSK kalkışlı 15:10 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 16:05 → —).",
+            "SSK kalkışlı 16:50 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:45 → —).",
+            "Kepez 144 TOKİ kalkışlı 07:30 seferi '07:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 09:00 seferi '08:50 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 10:20 seferi '10:10 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 14:15 seferi '14:05 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 15:00 seferi '14:50 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 16:40 seferi '16:30 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 18:20 seferi '18:10 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 19:00 seferi '18:50 ÇINARLI' olarak güncellenmiştir."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Köy kalkışlı 19:00 seferi 18:50 yapılmıştır."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekday:cc377e6fe78e32d6->7636ef8129b0f126",
       "detectedAt": "2026-12-14T10:30:48+03:00",
