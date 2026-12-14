@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T15:30:50+03:00",
+  "generatedAt": "2026-12-14T16:01:04+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "7be8670a9f3f9969",
+    "pdfHash": "0731781d55ecb9b1",
     "routes": [
       {
         "code": "OGR1",
@@ -9696,10 +9696,10 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "09:00",
-                  "09:20",
-                  "09:35",
-                  "09:55"
+                  "09:10",
+                  "09:30",
+                  "10:00",
+                  ""
                 ],
                 "note": ""
               },
@@ -9729,10 +9729,10 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "11:20",
-                  "11:40",
-                  "11:55",
-                  "12:15"
+                  "11:30",
+                  "11:50",
+                  "12:00",
+                  "12:10"
                 ],
                 "note": ""
               },
@@ -9984,11 +9984,11 @@
                 "bld": "",
                 "times": [
                   "",
-                  "10:20",
                   "10:25",
-                  "11:20"
+                  "10:30",
+                  "11:30"
                 ],
-                "note": "10:10 ÇINARLI"
+                "note": "10:15ÇINARLI"
               },
               {
                 "dosya": "2",
@@ -23314,6 +23314,26 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:7be8670a9f3f9969->0731781d55ecb9b1",
+      "detectedAt": "2026-12-14T16:01:04+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 09:00 seferi 09:10 yapılmıştır.",
+            "SSK kalkışlı 11:20 seferi 11:30 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 10:20 seferi 10:25 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:43df22084479ed38->0898442e5676d2eb",
       "detectedAt": "2026-12-14T15:30:50+03:00",
       "dayType": "weekend",
@@ -23750,32 +23770,6 @@
             "M.A.E. Devlet Hastanesi kalkışlı 16:20 seferi 16:15 yapılmıştır.",
             "M.A.E. Devlet Hastanesi kalkışlı 16:40 seferi 16:45 yapılmıştır.",
             "M.A.E. Devlet Hastanesi kalkışlı 17:05 seferi 17:15 yapılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:3685e8ab707b9ac7->1cfeee40b041308c",
-      "detectedAt": "2026-12-12T00:01:05+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 11.12.2026",
-      "toPeriod": "Güncel Tarife • 12.12.2026",
-      "routes": [
-        {
-          "code": "960",
-          "name": "Park 17 Evleri – Balıkesir Caddesi",
-          "color": "#4F46E5",
-          "items": [
-            "Park-17 Evleri kalkışlı 20:35 seferi 20:40 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 20:50 seferi 21:00 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 11:35 seferi 11:30 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 12:05 seferi 12:00 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 12:35 seferi 12:30 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 13:05 seferi 13:00 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 13:35 seferi 13:30 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 17:00 seferi 17:05 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 22:05 seferi eklenmiştir."
           ]
         }
       ]
