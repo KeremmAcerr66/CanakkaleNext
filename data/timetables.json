@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T09:30:52+03:00",
+  "generatedAt": "2026-12-14T10:01:03+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
@@ -13811,7 +13811,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "19465705cad6cdcc",
+    "pdfHash": "c9b97a7cbbc35c0d",
     "routes": [
       {
         "code": "Ç1",
@@ -20566,11 +20566,11 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "07:20",
                   "07:30",
-                  "08:30"
+                  "07:35",
+                  "08:25"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "1",
@@ -20586,11 +20586,11 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "09:20",
-                  "09:25",
+                  "09:30",
+                  "09:35",
                   "10:30"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
@@ -21186,7 +21186,7 @@
                   "15:50",
                   "16:20"
                 ],
-                "note": "Kalabaklı"
+                "note": ""
               },
               {
                 "dosya": "4",
@@ -21206,7 +21206,7 @@
                   "16:10",
                   "16:40"
                 ],
-                "note": ""
+                "note": "Kalabaklı"
               },
               {
                 "dosya": "8",
@@ -21326,7 +21326,7 @@
                   "18:10",
                   "18:40"
                 ],
-                "note": "Kalabaklı"
+                "note": ""
               },
               {
                 "dosya": "3",
@@ -21607,7 +21607,7 @@
                   "07:35",
                   "08:05"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "1",
@@ -22077,7 +22077,7 @@
                   "16:35",
                   "17:00"
                 ],
-                "note": "Kalabaklı"
+                "note": ""
               },
               {
                 "dosya": "4",
@@ -22097,7 +22097,7 @@
                   "17:00",
                   "17:25"
                 ],
-                "note": ""
+                "note": "Kalabaklı"
               },
               {
                 "dosya": "8",
@@ -23012,8 +23012,8 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "15:45",
-                  "Ç-11K Ekspres - 7. dosya"
+                  "16:05",
+                  "Ç-11K Ekspres - 5. dosya"
                 ],
                 "note": "Kalabaklı Seferi Gazi Okulu"
               },
@@ -23059,7 +23059,7 @@
                 "bld": "",
                 "times": [
                   "07:20",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Esenler - 3. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23068,7 +23068,7 @@
                 "bld": "",
                 "times": [
                   "09:20",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 3. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23077,7 +23077,7 @@
                 "bld": "",
                 "times": [
                   "12:50",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 8. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23086,7 +23086,7 @@
                 "bld": "",
                 "times": [
                   "14:20",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 1. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23095,7 +23095,7 @@
                 "bld": "",
                 "times": [
                   "16:30",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 4. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23103,8 +23103,8 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "16:35",
-                  "Ç-11K Ekspres - 7. dosya"
+                  "16:55",
+                  "Ç-11K Ekspres - 5. dosya"
                 ],
                 "note": "Kalabaklı'dan hareket"
               },
@@ -23113,7 +23113,7 @@
                 "bld": "",
                 "times": [
                   "18:20",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 1. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23122,7 +23122,7 @@
                 "bld": "",
                 "times": [
                   "19:20",
-                  "Çınarlı kalkışlı"
+                  "Ç-11K Ekspres - 5. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               }
@@ -23263,6 +23263,54 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekend:19465705cad6cdcc->c9b97a7cbbc35c0d",
+      "detectedAt": "2026-12-14T10:01:03+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez TOKİ kalkışlı 07:20 seferi 07:30 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 09:20 seferi 09:30 yapılmıştır."
+          ]
+        },
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 15:45 seferindeki 'Kalabaklı' notu kaldırılmıştır.",
+            "Gazi Okulu kalkışlı 16:05 seferi 'Kalabaklı' olarak güncellenmiştir.",
+            "Gazi Okulu kalkışlı 18:05 seferindeki 'Kalabaklı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 07:30 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 16:30 seferindeki 'Kalabaklı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 16:55 seferi 'Kalabaklı' olarak güncellenmiştir."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Çanakkale kalkışlı 15:45 seferi 16:05 yapılmıştır.",
+            "Köy kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Esenler - 3. dosya).",
+            "Köy kalkışlı 09:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 3. dosya).",
+            "Köy kalkışlı 12:50 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 8. dosya).",
+            "Köy kalkışlı 14:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 1. dosya).",
+            "Köy kalkışlı 16:30 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 4. dosya).",
+            "Köy kalkışlı 16:35 seferi 16:55 yapılmıştır.",
+            "Köy kalkışlı 18:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 1. dosya).",
+            "Köy kalkışlı 19:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Çınarlı kalkışlı → Ç-11K Ekspres - 5. dosya)."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekend:37f00316f5ec043d->19465705cad6cdcc",
       "detectedAt": "2026-12-14T09:30:52+03:00",
@@ -23746,7 +23794,7 @@
   "announcements": [
     {
       "id": "2a409876373f",
-      "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite-960 Toki",
+      "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite Yolu açılmıştır",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/duyurular/kapali-guzergahlar-hakkinda"
     },
