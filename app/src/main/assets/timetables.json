@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T15:01:04+03:00",
+  "generatedAt": "2026-12-14T15:30:50+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
@@ -13831,7 +13831,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "43df22084479ed38",
+    "pdfHash": "0898442e5676d2eb",
     "routes": [
       {
         "code": "Ç1",
@@ -20761,6 +20761,16 @@
                   "23:40"
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "23:30",
+                  "23:35",
+                  "00:30"
+                ],
+                "note": ""
               }
             ]
           }
@@ -23304,6 +23314,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:43df22084479ed38->0898442e5676d2eb",
+      "detectedAt": "2026-12-14T15:30:50+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez TOKİ kalkışlı 23:30 seferi eklenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:c5e5d95be21e69f3->7be8670a9f3f9969",
       "detectedAt": "2026-12-14T15:01:04+03:00",
       "dayType": "weekday",
@@ -23748,83 +23776,6 @@
             "Nusrat Yurdu Durağı kalkışlı 13:35 seferi 13:30 yapılmıştır.",
             "Nusrat Yurdu Durağı kalkışlı 17:00 seferi 17:05 yapılmıştır.",
             "Nusrat Yurdu Durağı kalkışlı 22:05 seferi eklenmiştir."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekend:08f7c15d685c11be->37f00316f5ec043d",
-      "detectedAt": "2026-12-12T00:01:05+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 11.12.2026",
-      "toPeriod": "Güncel Tarife • 12.12.2026",
-      "routes": [
-        {
-          "code": "960",
-          "name": "Park 17 Evleri – Balıkesir Caddesi",
-          "color": "#4F46E5",
-          "items": [
-            "Park-17 Evleri kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 08:20 → 08:10).",
-            "Park-17 Evleri kalkışlı 07:40 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 08:40 → 08:30).",
-            "Park-17 Evleri kalkışlı 08:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 09:00 → 08:50).",
-            "Park-17 Evleri kalkışlı 08:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 09:20 → 09:10).",
-            "Park-17 Evleri kalkışlı 08:40 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 09:40 → 09:30).",
-            "Park-17 Evleri kalkışlı 09:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 10:00 → 09:50).",
-            "Park-17 Evleri kalkışlı 09:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 10:20 → 10:10).",
-            "Park-17 Evleri kalkışlı 09:40 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 10:40 → 10:30).",
-            "Park-17 Evleri kalkışlı 10:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 11:00 → 10:50).",
-            "Park-17 Evleri kalkışlı 10:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 11:20 → 11:10).",
-            "Park-17 Evleri kalkışlı 10:40 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 11:40 → 11:30).",
-            "Park-17 Evleri kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 12:00 → 11:50).",
-            "Park-17 Evleri kalkışlı 11:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 01:00 → 00:50).",
-            "Park-17 Evleri kalkışlı 11:40 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 01:00 → 00:50).",
-            "Park-17 Evleri kalkışlı 12:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 13:00 → 12:50).",
-            "Park-17 Evleri kalkışlı 12:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 13:20 → 13:10).",
-            "Park-17 Evleri kalkışlı 12:35 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 13:35 → 13:25).",
-            "Park-17 Evleri kalkışlı 12:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 13:50 → 13:40).",
-            "Park-17 Evleri kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 14:05 → 13:55).",
-            "Park-17 Evleri kalkışlı 13:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 14:20 → 14:10).",
-            "Park-17 Evleri kalkışlı 13:35 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 14:35 → 14:25).",
-            "Park-17 Evleri kalkışlı 13:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 14:50 → 14:40).",
-            "Park-17 Evleri kalkışlı 14:05 seferi 14:00 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 14:10, 14:40, 15:00, 15:40, 16:10, 16:40... (21 sefer) eklenmiştir.",
-            "Park-17 Evleri kalkışlı 14:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 15:20 → 15:10).",
-            "Park-17 Evleri kalkışlı 14:35 seferi 14:30 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 14:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 15:50 → 15:40).",
-            "Park-17 Evleri kalkışlı 15:05 seferi 15:10 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 15:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 16:20 → 16:10).",
-            "Park-17 Evleri kalkışlı 15:35 seferi 15:30 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 15:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 16:50 → 16:40).",
-            "Park-17 Evleri kalkışlı 16:05 seferi 16:00 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 16:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 17:20 → 17:10).",
-            "Park-17 Evleri kalkışlı 16:35 seferi 16:30 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 16:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 17:50 → 17:40).",
-            "Park-17 Evleri kalkışlı 17:05 seferi 17:00 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 17:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 18:20 → 18:10).",
-            "Park-17 Evleri kalkışlı 17:35 seferi 17:30 yapılmıştır.",
-            "Park-17 Evleri kalkışlı 17:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 18:50 → 18:40).",
-            "Park-17 Evleri kalkışlı 18:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 19:20 → 19:10).",
-            "Park-17 Evleri kalkışlı 18:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 19:50 → 19:40).",
-            "Park-17 Evleri kalkışlı 19:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 20:20 → 20:10).",
-            "Park-17 Evleri kalkışlı 19:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 20:50 → 20:40).",
-            "Park-17 Evleri kalkışlı 20:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 21:20 → 21:10).",
-            "Park-17 Evleri kalkışlı 20:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 21:50 → 21:40).",
-            "Park-17 Evleri kalkışlı 21:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 22:20 → 22:10).",
-            "Park-17 Evleri kalkışlı 21:50 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 22:50 → 22:40).",
-            "Park-17 Evleri kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 23:00 → 22:50).",
-            "Park-17 Evleri kalkışlı 22:10 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 23:10 → 23:00).",
-            "Park-17 Evleri kalkışlı 22:20 seferinde ara/varış saati güncellenmiştir (Nusrat Yurdu Durağı 23:20 → 23:10).",
-            "Park-17 Evleri kalkışlı 22:40 seferi 22:35 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 13:15 seferi 13:10 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 13:20, 13:50, 14:10, 14:50, 15:20, 15:50... (19 sefer) eklenmiştir.",
-            "Nusrat Yurdu Durağı kalkışlı 13:45 seferi 13:40 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 14:15 seferi 14:20 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 14:45 seferi 14:40 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 15:15 seferi 15:10 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 15:45 seferi 15:40 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 16:15 seferi 16:10 yapılmıştır.",
-            "Nusrat Yurdu Durağı kalkışlı 16:45 seferi 16:40 yapılmıştır."
           ]
         }
       ]
