@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T16:01:04+03:00",
+  "generatedAt": "2026-12-14T16:30:57+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "0731781d55ecb9b1",
+    "pdfHash": "479d5dedfc3d0f1f",
     "routes": [
       {
         "code": "OGR1",
@@ -9988,7 +9988,7 @@
                   "10:30",
                   "11:30"
                 ],
-                "note": "10:15ÇINARLI"
+                "note": "10:15 ÇINARLI"
               },
               {
                 "dosya": "2",
@@ -10019,7 +10019,7 @@
                   "13:00",
                   "13:10",
                   "13:15",
-                  "14:10"
+                  "14:00"
                 ],
                 "note": ""
               },
@@ -13395,7 +13395,7 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "10:10",
+                  "10:15",
                   "Ç-11K Esenler - 1. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
@@ -23314,6 +23314,33 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:0731781d55ecb9b1->479d5dedfc3d0f1f",
+      "detectedAt": "2026-12-14T16:30:57+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez 144 TOKİ kalkışlı 10:25 seferi '10:15 ÇINARLI' olarak güncellenmiştir.",
+            "Dardanos Yerleşke kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (SSK 14:10 → 14:00)."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Köy kalkışlı 10:10 seferi 10:15 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:7be8670a9f3f9969->0731781d55ecb9b1",
       "detectedAt": "2026-12-14T16:01:04+03:00",
       "dayType": "weekday",
@@ -23720,59 +23747,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:1cfeee40b041308c->cc377e6fe78e32d6",
-      "detectedAt": "2026-12-14T00:01:03+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 12.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "ÇT3E",
-          "name": "Eski Hastane– M.A.E. Devlet Hastanesi",
-          "color": "#BA7249",
-          "items": [
-            "Eski Hastane kalkışlı 07:20 seferi 07:00 yapılmıştır.",
-            "Eski Hastane kalkışlı 07:40 seferi 07:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 08:20, 09:45, 10:45, 12:40, 13:40, 14:45... (8 sefer) kaldırılmıştır.",
-            "Eski Hastane kalkışlı 08:47 seferi 08:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 09:20 seferi 09:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 10:05 seferi 10:00 yapılmıştır.",
-            "Eski Hastane kalkışlı 10:25 seferi 10:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 11:20 seferi 11:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 11:50 seferi 12:00 yapılmıştır.",
-            "Eski Hastane kalkışlı 12:15 seferi 12:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 13:20 seferi 13:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 14:20 seferi 14:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 15:05 seferi 15:00 yapılmıştır.",
-            "Eski Hastane kalkışlı 15:20 seferi 15:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 16:05 seferi 16:00 yapılmıştır.",
-            "Eski Hastane kalkışlı 16:25 seferi 16:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 17:30 seferi eklenmiştir.",
-            "M.A.E. Devlet Hastanesi kalkışlı 07:40 seferi 07:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 08:07, 09:05, 10:20, 12:00, 13:00, 14:25... (8 sefer) kaldırılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 08:20 seferi 08:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 08:40 seferi 08:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 09:25 seferi 09:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 10:05 seferi 10:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 10:40 seferi 10:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 11:10 seferi 11:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 11:35 seferi 11:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 12:20 seferi 12:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 12:40 seferi 12:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 13:20 seferi 13:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 13:40 seferi 13:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 14:05 seferi 14:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 14:40 seferi 14:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 15:00 seferi 15:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 16:20 seferi 16:15 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 16:40 seferi 16:45 yapılmıştır.",
-            "M.A.E. Devlet Hastanesi kalkışlı 17:05 seferi 17:15 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23783,8 +23757,8 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
     },
     {
-      "id": "2a409876373f",
-      "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite Yolu açılmıştır",
+      "id": "bbf18431f982",
+      "text": "Ç3 EKSPRES GÜZERGAH DEĞİŞİKLİĞİ (14 Aralık 2026)\n\nÇ3 EKSPRES GÜZERGAH DEĞİŞİKLİĞİ",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/duyurular/kapali-guzergahlar-hakkinda"
     },
