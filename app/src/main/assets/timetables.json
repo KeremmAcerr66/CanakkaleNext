@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T12:01:03+03:00",
+  "generatedAt": "2026-12-14T12:30:52+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "0de1f85f1f6d02b6",
+    "pdfHash": "fdb1d2a45f47f4ec",
     "routes": [
       {
         "code": "OGR1",
@@ -1672,7 +1672,7 @@
         "routeSummary": "Cuma Pazarı · Troya Cad. · Adliye · Sosyal Bilimler · Terzioğlu Kampüs",
         "routePaths": [
           "Cuma Pazarı - Troya Cad. - Adliye - Sosyal Bilimler - Terzioğlu Kampüs",
-          "Terzioğlu Kampüs - Sosyal Bilimler - Adliye - Troya Cad. - Gazi Okulu"
+          "Terzioğlu Kampüs - Sosyal Bilimler - Adliye - Troya Cad. - Cuma Pazarı"
         ],
         "notes": [],
         "directions": [
@@ -10232,8 +10232,8 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "08:20",
-                  "08:25",
+                  "08:10",
+                  "08:15",
                   "08:50",
                   "09:00"
                 ],
@@ -10243,8 +10243,8 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "08:40",
-                  "08:45",
+                  "08:30",
+                  "08:35",
                   "09:10",
                   "09:20"
                 ],
@@ -13811,7 +13811,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "6307411a92e7a199",
+    "pdfHash": "d8c7b384385bf712",
     "routes": [
       {
         "code": "Ç1",
@@ -14944,7 +14944,7 @@
         "routeSummary": "Cuma Pazarı · Troya Cad. · Adliye · Sosyal Bilimler · Terzioğlu Kampüs",
         "routePaths": [
           "Cuma Pazarı - Troya Cad. - Adliye - Sosyal Bilimler - Terzioğlu Kampüs",
-          "Terzioğlu Kampüs - Sosyal Bilimler - Adliye - Troya Cad. - Gazi Okulu"
+          "Terzioğlu Kampüs - Sosyal Bilimler - Adliye - Troya Cad. - Cuma Pazarı"
         ],
         "notes": [],
         "directions": [
@@ -23284,6 +23284,25 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:0de1f85f1f6d02b6->fdb1d2a45f47f4ec",
+      "detectedAt": "2026-12-14T12:30:52+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 08:20 seferi 08:10 yapılmıştır.",
+            "Gazi Okulu kalkışlı 08:40 seferi 08:30 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:b8dcff8482cd1f92->6307411a92e7a199",
       "detectedAt": "2026-12-14T12:01:03+03:00",
       "dayType": "weekend",
@@ -23900,24 +23919,6 @@
             "Park-17 Evleri kalkışlı 21:55 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 22:35 → 22:10).",
             "Park-17 Evleri kalkışlı 22:30 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 23:10 → 22:45).",
             "Park-17 Evleri kalkışlı 23:00 seferinde ara/varış saati güncellenmiştir (Araştıma Hastanesi 23:40 → 23:15)."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "friday:ac5e0e19980a7bd6->4f53cda18c2baa0c",
-      "detectedAt": "2026-12-09T09:30:46+03:00",
-      "dayType": "friday",
-      "dayLabel": "Cuma",
-      "fromPeriod": "Cuma Özel • 09.12.2026",
-      "toPeriod": "Cuma Özel • 09.12.2026",
-      "routes": [
-        {
-          "code": "Ç4",
-          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
-          "color": "#DF4F37",
-          "items": [
-            "Bahriye Üçok Caddesi – Terzioğlu Kampüs hattı Cuma tarifesinden kaldırılmıştır."
           ]
         }
       ]
