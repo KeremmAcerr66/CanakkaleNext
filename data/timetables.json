@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T10:01:03+03:00",
+  "generatedAt": "2026-12-14T10:30:48+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "cc377e6fe78e32d6",
+    "pdfHash": "7636ef8129b0f126",
     "routes": [
       {
         "code": "OGR1",
@@ -9897,12 +9897,12 @@
                 "dosya": "11KE-3",
                 "bld": "",
                 "times": [
-                  "07:20",
+                  "",
                   "07:30",
                   "07:35",
                   "08:25"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "11KE-6",
@@ -9941,12 +9941,12 @@
                 "dosya": "11KE-7",
                 "bld": "",
                 "times": [
-                  "08:50",
+                  "",
                   "09:00",
                   "09:05",
                   "10:00"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
@@ -9963,12 +9963,12 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "10:10",
+                  "",
                   "10:20",
                   "10:25",
                   "11:20"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "2",
@@ -10007,23 +10007,23 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "14:05",
+                  "",
                   "14:15",
                   "14:20",
                   "15:15"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "14:50",
+                  "",
                   "15:00",
                   "15:05",
                   "16:00"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "1",
@@ -10040,12 +10040,12 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "16:30",
+                  "",
                   "16:40",
                   "16:45",
                   "17:40"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
@@ -10062,12 +10062,12 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "18:10",
+                  "",
                   "18:20",
                   "18:25",
                   "19:20"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "2",
@@ -10078,7 +10078,7 @@
                   "19:10",
                   "20:00"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
@@ -13811,7 +13811,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "c9b97a7cbbc35c0d",
+    "pdfHash": "b8dcff8482cd1f92",
     "routes": [
       {
         "code": "Ç1",
@@ -20616,11 +20616,11 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "12:25",
                   "12:30",
+                  "12:35",
                   "13:35"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
@@ -20636,11 +20636,11 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "14:20",
-                  "14:25",
+                  "14:30",
+                  "14:35",
                   "15:30"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "2",
@@ -20657,17 +20657,17 @@
                 "bld": "",
                 "times": [
                   "16:30",
-                  "16:45",
+                  "16:35",
                   "17:40"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "17:20",
                   "17:25",
+                  "17:30",
                   "18:30"
                 ],
                 "note": ""
@@ -20676,21 +20676,21 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "18:20",
+                  "18:30",
                   "18:35",
                   "19:30"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "19:20",
+                  "19:30",
                   "19:35",
                   "20:30"
                 ],
-                "note": "ÇINARLI"
+                "note": "Çınarlı"
               },
               {
                 "dosya": "1",
@@ -21366,7 +21366,7 @@
                   "18:50",
                   "19:20"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "8",
@@ -21687,7 +21687,7 @@
                   "09:35",
                   "10:05"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "4",
@@ -21867,7 +21867,7 @@
                   "13:05",
                   "13:35"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "1",
@@ -21957,7 +21957,7 @@
                   "14:35",
                   "15:05"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "2",
@@ -22087,7 +22087,7 @@
                   "16:45",
                   "17:15"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "5",
@@ -22197,7 +22197,7 @@
                   "18:35",
                   "19:05"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "2",
@@ -22257,7 +22257,7 @@
                   "19:35",
                   "20:05"
                 ],
-                "note": "Çınarlı"
+                "note": ""
               },
               {
                 "dosya": "8",
@@ -22988,7 +22988,16 @@
                   "07:45",
                   "Ç-11K Esenler - 2. dosya"
                 ],
-                "note": "SSK dan hareket"
+                "note": "Çınarlı seferi"
+              },
+              {
+                "dosya": "",
+                "bld": "",
+                "times": [
+                  "08:25",
+                  "Ç-11K Esenler - 3. dosya"
+                ],
+                "note": "Çınarlı seferi"
               },
               {
                 "dosya": "",
@@ -22997,7 +23006,7 @@
                   "13:00",
                   "Ç-11K Esenler - 1. dosya"
                 ],
-                "note": "SSK dan hareket"
+                "note": "Çınarlı seferi"
               },
               {
                 "dosya": "",
@@ -23006,7 +23015,7 @@
                   "15:00",
                   "Ç-11K Esenler - 3. dosya"
                 ],
-                "note": "SSK dan hareket"
+                "note": "Çınarlı seferi"
               },
               {
                 "dosya": "",
@@ -23024,7 +23033,7 @@
                   "17:00",
                   "Ç-11K Esenler - 2. dosya"
                 ],
-                "note": "SSK dan hareket"
+                "note": "Çınarlı seferi"
               },
               {
                 "dosya": "",
@@ -23033,16 +23042,7 @@
                   "18:00",
                   "Ç-11K Esenler - 3. dosya"
                 ],
-                "note": "SSK dan hareket"
-              },
-              {
-                "dosya": "",
-                "bld": "",
-                "times": [
-                  "18:45",
-                  "Ç-11K Ekspres - 5. dosya"
-                ],
-                "note": "Gazi Okulu hareket"
+                "note": "Çınarlı seferi"
               }
             ]
           },
@@ -23068,7 +23068,7 @@
                 "bld": "",
                 "times": [
                   "09:20",
-                  "Ç-11K Ekspres - 3. dosya"
+                  "Ç-11K Esenler - 2. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23076,8 +23076,8 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "12:50",
-                  "Ç-11K Ekspres - 8. dosya"
+                  "12:20",
+                  "Ç-11K Esenler - 2. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23086,7 +23086,7 @@
                 "bld": "",
                 "times": [
                   "14:20",
-                  "Ç-11K Ekspres - 1. dosya"
+                  "Ç-11K Esenler - 1. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23094,8 +23094,8 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "16:30",
-                  "Ç-11K Ekspres - 4. dosya"
+                  "16:20",
+                  "Ç-11K Esenler - 3. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23113,7 +23113,7 @@
                 "bld": "",
                 "times": [
                   "18:20",
-                  "Ç-11K Ekspres - 1. dosya"
+                  "Ç-11K Esenler - 2. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               },
@@ -23122,7 +23122,7 @@
                 "bld": "",
                 "times": [
                   "19:20",
-                  "Ç-11K Ekspres - 5. dosya"
+                  "Ç-11K Esenler - 3. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
               }
@@ -23263,6 +23263,89 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekday:cc377e6fe78e32d6->7636ef8129b0f126",
+      "detectedAt": "2026-12-14T10:30:48+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez 144 TOKİ kalkışlı 07:20 seferi 07:30 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 08:50 seferi 09:00 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 10:10 seferi 10:20 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 14:05 seferi 14:15 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 14:50 seferi 15:00 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 16:30 seferi 16:40 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 18:10 seferi 18:20 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 19:00 seferi 'Çınarlı' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weekend:c9b97a7cbbc35c0d->b8dcff8482cd1f92",
+      "detectedAt": "2026-12-14T10:30:48+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez TOKİ kalkışlı 12:25 seferi 12:30 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 14:20 seferi 14:30 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 16:30 seferinde ara/varış saati güncellenmiştir (Kepez Meydan 16:45 → 16:35).",
+            "Kepez TOKİ kalkışlı 17:20 seferi 17:25 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 18:20 seferi 18:30 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 19:20 seferi 19:30 yapılmıştır."
+          ]
+        },
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 18:45 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 09:30 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 13:00 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 14:30 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 16:40 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 18:30 seferindeki 'Çınarlı' notu kaldırılmıştır.",
+            "Kepez TOKİ kalkışlı 19:30 seferindeki 'Çınarlı' notu kaldırılmıştır."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Çanakkale kalkışlı 07:45 seferi 'Çınarlı seferi' olarak güncellenmiştir.",
+            "Çanakkale kalkışlı 08:25 seferi eklenmiştir.",
+            "Çanakkale kalkışlı 13:00 seferi 'Çınarlı seferi' olarak güncellenmiştir.",
+            "Çanakkale kalkışlı 15:00 seferi 'Çınarlı seferi' olarak güncellenmiştir.",
+            "Çanakkale kalkışlı 17:00 seferi 'Çınarlı seferi' olarak güncellenmiştir.",
+            "Çanakkale kalkışlı 18:00 seferi 'Çınarlı seferi' olarak güncellenmiştir.",
+            "Çanakkale kalkışlı 18:45 seferi kaldırılmıştır.",
+            "Köy kalkışlı 09:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Ç-11K Ekspres - 3. dosya → Ç-11K Esenler - 2. dosya).",
+            "Köy kalkışlı 12:20 seferi eklenmiştir.",
+            "Köy kalkışlı 12:50 seferi kaldırılmıştır.",
+            "Köy kalkışlı 14:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Ç-11K Ekspres - 1. dosya → Ç-11K Esenler - 1. dosya).",
+            "Köy kalkışlı 16:30 seferi 16:20 yapılmıştır.",
+            "Köy kalkışlı 18:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Ç-11K Ekspres - 1. dosya → Ç-11K Esenler - 2. dosya).",
+            "Köy kalkışlı 19:20 seferinde ara/varış saati güncellenmiştir (Görevi Yapan Hat / Dosya Ç-11K Ekspres - 5. dosya → Ç-11K Esenler - 3. dosya)."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekend:19465705cad6cdcc->c9b97a7cbbc35c0d",
       "detectedAt": "2026-12-14T10:01:03+03:00",
