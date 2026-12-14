@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-14T11:00:59+03:00",
+  "generatedAt": "2026-12-14T12:01:03+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
@@ -13811,7 +13811,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 14.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "b8dcff8482cd1f92",
+    "pdfHash": "6307411a92e7a199",
     "routes": [
       {
         "code": "Ç1",
@@ -20386,7 +20386,7 @@
                 "bld": "",
                 "times": [
                   "07:00",
-                  "07:25",
+                  "07:20",
                   "08:00"
                 ],
                 "note": ""
@@ -20396,7 +20396,7 @@
                 "bld": "",
                 "times": [
                   "07:45",
-                  "08:10",
+                  "08:05",
                   "08:55"
                 ],
                 "note": "Çınarlı"
@@ -20406,7 +20406,7 @@
                 "bld": "",
                 "times": [
                   "08:25",
-                  "08:50",
+                  "08:45",
                   "09:00"
                 ],
                 "note": "Çınarlı"
@@ -20416,7 +20416,7 @@
                 "bld": "",
                 "times": [
                   "09:45",
-                  "10:10",
+                  "10:05",
                   "10:55"
                 ],
                 "note": ""
@@ -20426,7 +20426,7 @@
                 "bld": "",
                 "times": [
                   "11:00",
-                  "11:25",
+                  "11:20",
                   "12:10"
                 ],
                 "note": ""
@@ -20436,7 +20436,7 @@
                 "bld": "",
                 "times": [
                   "12:00",
-                  "12:25",
+                  "12:20",
                   "13:10"
                 ],
                 "note": ""
@@ -20446,7 +20446,7 @@
                 "bld": "",
                 "times": [
                   "13:00",
-                  "13:25",
+                  "13:20",
                   "14:10"
                 ],
                 "note": "Çınarlı"
@@ -20456,7 +20456,7 @@
                 "bld": "",
                 "times": [
                   "14:00",
-                  "14:25",
+                  "14:20",
                   "15:10"
                 ],
                 "note": ""
@@ -20466,7 +20466,7 @@
                 "bld": "",
                 "times": [
                   "15:00",
-                  "15:25",
+                  "15:20",
                   "16:10"
                 ],
                 "note": "Çınarlı"
@@ -20476,7 +20476,7 @@
                 "bld": "",
                 "times": [
                   "16:00",
-                  "16:25",
+                  "16:20",
                   "17:10"
                 ],
                 "note": ""
@@ -20486,7 +20486,7 @@
                 "bld": "",
                 "times": [
                   "17:00",
-                  "17:25",
+                  "17:20",
                   "18:10"
                 ],
                 "note": "Çınarlı"
@@ -20496,7 +20496,7 @@
                 "bld": "",
                 "times": [
                   "18:00",
-                  "18:25",
+                  "18:20",
                   "19:10"
                 ],
                 "note": "Çınarlı"
@@ -20506,7 +20506,7 @@
                 "bld": "",
                 "times": [
                   "19:00",
-                  "19:25",
+                  "19:20",
                   "20:10"
                 ],
                 "note": ""
@@ -20516,7 +20516,7 @@
                 "bld": "",
                 "times": [
                   "20:00",
-                  "20:25",
+                  "20:20",
                   "21:10"
                 ],
                 "note": ""
@@ -20526,7 +20526,7 @@
                 "bld": "",
                 "times": [
                   "21:00",
-                  "21:25",
+                  "21:20",
                   "22:10"
                 ],
                 "note": ""
@@ -20536,8 +20536,28 @@
                 "bld": "",
                 "times": [
                   "22:00",
-                  "22:25",
+                  "22:20",
                   "23:10"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "",
+                "times": [
+                  "23:00",
+                  "23:20",
+                  "00:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
+                "bld": "",
+                "times": [
+                  "23:40",
+                  "00:00",
+                  "00:30"
                 ],
                 "note": ""
               }
@@ -23264,6 +23284,41 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:b8dcff8482cd1f92->6307411a92e7a199",
+      "detectedAt": "2026-12-14T12:01:03+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 14.12.2026",
+      "toPeriod": "Güncel Tarife • 14.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 07:00 seferinde ara/varış saati güncellenmiştir (İskele 07:25 → 07:20).",
+            "SSK kalkışlı 07:45 seferinde ara/varış saati güncellenmiştir (İskele 08:10 → 08:05).",
+            "SSK kalkışlı 08:25 seferinde ara/varış saati güncellenmiştir (İskele 08:50 → 08:45).",
+            "SSK kalkışlı 09:45 seferinde ara/varış saati güncellenmiştir (İskele 10:10 → 10:05).",
+            "SSK kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (İskele 11:25 → 11:20).",
+            "SSK kalkışlı 12:00 seferinde ara/varış saati güncellenmiştir (İskele 12:25 → 12:20).",
+            "SSK kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (İskele 13:25 → 13:20).",
+            "SSK kalkışlı 14:00 seferinde ara/varış saati güncellenmiştir (İskele 14:25 → 14:20).",
+            "SSK kalkışlı 15:00 seferinde ara/varış saati güncellenmiştir (İskele 15:25 → 15:20).",
+            "SSK kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (İskele 16:25 → 16:20).",
+            "SSK kalkışlı 17:00 seferinde ara/varış saati güncellenmiştir (İskele 17:25 → 17:20).",
+            "SSK kalkışlı 18:00 seferinde ara/varış saati güncellenmiştir (İskele 18:25 → 18:20).",
+            "SSK kalkışlı 19:00 seferinde ara/varış saati güncellenmiştir (İskele 19:25 → 19:20).",
+            "SSK kalkışlı 20:00 seferinde ara/varış saati güncellenmiştir (İskele 20:25 → 20:20).",
+            "SSK kalkışlı 21:00 seferinde ara/varış saati güncellenmiştir (İskele 21:25 → 21:20).",
+            "SSK kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (İskele 22:25 → 22:20).",
+            "SSK kalkışlı 23:00 seferi eklenmiştir.",
+            "SSK kalkışlı 23:40 seferi eklenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:7636ef8129b0f126->0de1f85f1f6d02b6",
       "detectedAt": "2026-12-14T11:00:59+03:00",
       "dayType": "weekday",
@@ -23866,54 +23921,15 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:4194b928e57d5d04->0d6ef381eab6a15b",
-      "detectedAt": "2026-12-02T19:48:12+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güz Dönemi • 01.12.2026",
-      "toPeriod": "Güz Dönemi • 03.12.2026",
-      "routes": [
-        {
-          "code": "Ç4",
-          "name": "Ç-4 ESENLER",
-          "color": "#DF4F37",
-          "items": [
-            "Hüseyin Elbi kalkışlı 17:40 seferi 17:45 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 18:20 seferi 18:16 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 18:40 seferi 18:32 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 18:48, 20:08, 21:28, 22:16 (4 sefer) eklenmiştir.",
-            "Hüseyin Elbi kalkışlı 19:00 seferi 19:04 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 19:20 seferindeki 'Bahriye Üçok Cad. varışlı' notu kaldırılmıştır.",
-            "Hüseyin Elbi kalkışlı 19:40 seferi 19:36 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 20:00 seferi 19:52 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 20:20 seferi 20:24 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 20:40 seferinde ara/varış saati güncellenmiştir (B.Üçok / E.Hst. 21:05 → 21:10).",
-            "Hüseyin Elbi kalkışlı 21:00 seferi 20:56 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 21:20 seferi 21:12 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 21:40 seferi 21:44 yapılmıştır.",
-            "Hüseyin Elbi kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (B.Üçok / E.Hst. 22:25 → 22:30).",
-            "B.Üçok kalkışlı 18:14 seferi 18:10 yapılmıştır.",
-            "B.Üçok kalkışlı 18:34 seferi 18:25 yapılmıştır.",
-            "B.Üçok kalkışlı 18:40, 19:28, 20:48, 22:08, 22:40 (5 sefer) eklenmiştir.",
-            "B.Üçok kalkışlı 19:00 seferi 18:56 yapılmıştır.",
-            "B.Üçok kalkışlı 19:20 seferi 19:12 yapılmıştır.",
-            "B.Üçok kalkışlı 19:40 seferi 19:44 yapılmıştır.",
-            "20:00 seferi Eski Hst. yerine B.Üçok kalkışlı yapılmıştır.",
-            "B.Üçok kalkışlı 20:20 seferi 20:16 yapılmıştır.",
-            "B.Üçok kalkışlı 20:40 seferi 20:32 yapılmıştır.",
-            "B.Üçok kalkışlı 21:00 seferi 21:04 yapılmıştır.",
-            "21:20 seferi Eski Hst. yerine B.Üçok kalkışlı yapılmıştır.",
-            "B.Üçok kalkışlı 21:40 seferi 21:36 yapılmıştır.",
-            "B.Üçok kalkışlı 22:00 seferi 21:52 yapılmıştır.",
-            "B.Üçok kalkışlı 22:20 seferi 22:24 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
+    {
+      "id": "4c1b21559bbf",
+      "text": "Ç3 Ekspres — Sefer saatleri 16.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
+    },
     {
       "id": "2a409876373f",
       "text": "Kapalı Güzergahlar Hakkında (11 Aralık 2026)\n\nÜniversite Yolu açılmıştır",
