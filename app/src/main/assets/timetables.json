@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-16T09:30:59+03:00",
+  "generatedAt": "2026-12-16T10:01:07+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 16.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "16c5a4a71c433c4a",
+    "pdfHash": "dfbeaaa667163eaa",
     "routes": [
       {
         "code": "OGR1",
@@ -5484,17 +5484,17 @@
                 "note": ""
               },
               {
-                "dosya": "8",
+                "dosya": "1",
                 "bld": "",
                 "times": [
-                  "09:40",
-                  "10:00",
+                  "09:45",
+                  "10:05",
                   "10:40"
                 ],
                 "note": ""
               },
               {
-                "dosya": "1",
+                "dosya": "8",
                 "bld": "",
                 "times": [
                   "10:00",
@@ -5935,24 +5935,24 @@
                 "note": ""
               },
               {
-                "dosya": "8",
+                "dosya": "1",
                 "bld": "",
                 "times": [
                   "08:30",
                   "08:40",
                   "09:35"
                 ],
-                "note": "07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE"
+                "note": ""
               },
               {
-                "dosya": "1",
+                "dosya": "8",
                 "bld": "",
                 "times": [
                   "08:50",
                   "09:00",
                   "09:55"
                 ],
-                "note": ""
+                "note": "07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE"
               },
               {
                 "dosya": "2",
@@ -23344,6 +23344,26 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:16c5a4a71c433c4a->dfbeaaa667163eaa",
+      "detectedAt": "2026-12-16T10:01:07+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 16.12.2026",
+      "toPeriod": "Güncel Tarife • 16.12.2026",
+      "routes": [
+        {
+          "code": "Ç8",
+          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Havaalanı)",
+          "color": "#D99B00",
+          "items": [
+            "Nusrat Yurdu Durağı kalkışlı 09:40 seferi 09:45 yapılmıştır.",
+            "Hüseyin Elbi Yurdu kalkışlı 08:30 seferindeki '07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE' notu kaldırılmıştır.",
+            "Hüseyin Elbi Yurdu kalkışlı 08:50 seferi '07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:b744eeb3f33d8803->16c5a4a71c433c4a",
       "detectedAt": "2026-12-16T09:30:59+03:00",
       "dayType": "weekday",
@@ -23792,31 +23812,6 @@
           "color": "#0284C7",
           "items": [
             "Köy kalkışlı 19:00 seferi 18:50 yapılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:cc377e6fe78e32d6->7636ef8129b0f126",
-      "detectedAt": "2026-12-14T10:30:48+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "Kepez 144 TOKİ kalkışlı 07:20 seferi 07:30 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 08:50 seferi 09:00 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 10:10 seferi 10:20 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 14:05 seferi 14:15 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 14:50 seferi 15:00 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 16:30 seferi 16:40 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 18:10 seferi 18:20 yapılmıştır.",
-            "Kepez 144 TOKİ kalkışlı 19:00 seferi 'Çınarlı' olarak güncellenmiştir."
           ]
         }
       ]
