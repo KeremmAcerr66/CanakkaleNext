@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-18T12:30:55+03:00",
+  "generatedAt": "2026-12-18T13:01:04+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 18.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "509abb6ec2407512",
+    "pdfHash": "606e0076fb6f9b0b",
     "routes": [
       {
         "code": "OGR1",
@@ -7455,7 +7455,7 @@
                   "15:40",
                   ""
                 ],
-                "note": "Nusrat yurdundan sefer kapalı dönecek"
+                "note": "16:50'da Nusrat Yurdu-Üniversite Ç8 olarak devam eder"
               },
               {
                 "dosya": "5",
@@ -7483,15 +7483,6 @@
                   "17:25"
                 ],
                 "note": "18:15'te Gazi Meclisi (Ç1) olarak devam eder"
-              },
-              {
-                "dosya": "4",
-                "bld": "BLD",
-                "times": [
-                  "17:25",
-                  "18:00"
-                ],
-                "note": ""
               }
             ]
           }
@@ -23353,6 +23344,25 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:509abb6ec2407512->606e0076fb6f9b0b",
+      "detectedAt": "2026-12-18T13:01:04+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 18.12.2026",
+      "toPeriod": "Güncel Tarife • 18.12.2026",
+      "routes": [
+        {
+          "code": "Ç10",
+          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
+          "color": "#9333EA",
+          "items": [
+            "Ardes Yurdu kalkışlı 15:40 seferi '16:50'da Nusrat Yurdu-Üniversite Ç8 olarak devam eder' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 17:25 seferi kaldırılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:7d439d1a578d7bda->509abb6ec2407512",
       "detectedAt": "2026-12-18T12:30:55+03:00",
       "dayType": "weekday",
@@ -23763,29 +23773,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekend:d8c7b384385bf712->43df22084479ed38",
-      "detectedAt": "2026-12-14T14:30:54+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "Ç4",
-          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
-          "color": "#DF4F37",
-          "items": [
-            "Bahriye Üçok Caddesi kalkışlı 21:25 seferindeki '22:05 Araştırma Hastanesi Ç960' notu kaldırılmıştır.",
-            "Bahriye Üçok Caddesi kalkışlı 21:35 seferindeki '22:10 Araştırma Hastanesi Ç960' notu kaldırılmıştır.",
-            "Bahriye Üçok Caddesi kalkışlı 21:45 seferindeki '22:25 Araştırma Hastanesi Ç960' notu kaldırılmıştır.",
-            "Bahriye Üçok Caddesi kalkışlı 21:55 seferindeki '22:40 AVM-Nusrat Yurdu Ç14' notu kaldırılmıştır.",
-            "Bahriye Üçok Caddesi kalkışlı 22:05 seferindeki '22:50 AVM-Nusrat Yurdu Ç14' notu kaldırılmıştır.",
-            "Bahriye Üçok Caddesi kalkışlı 22:15 seferindeki '23:00 AVM-Nusrat Yurdu Ç14' notu kaldırılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23800,6 +23787,12 @@
       "text": "Ç8 — Hafta içi gidiş sefer saatleri 21.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
+    },
+    {
+      "id": "2a7b331ce99c",
+      "text": "Ç10 — Hafta içi dönüş sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c10"
     },
     {
       "id": "d9d1c9385856",
