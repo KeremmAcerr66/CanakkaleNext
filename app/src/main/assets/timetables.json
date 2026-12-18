@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-18T12:01:07+03:00",
+  "generatedAt": "2026-12-18T12:30:55+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 18.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "7d439d1a578d7bda",
+    "pdfHash": "509abb6ec2407512",
     "routes": [
       {
         "code": "OGR1",
@@ -9924,7 +9924,7 @@
                 "times": [
                   "23:40",
                   "23:55",
-                  "00:15",
+                  "00:25",
                   ""
                 ],
                 "note": ""
@@ -23353,6 +23353,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:7d439d1a578d7bda->509abb6ec2407512",
+      "detectedAt": "2026-12-18T12:30:55+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 18.12.2026",
+      "toPeriod": "Güncel Tarife • 18.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 00:15 → 00:25)."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:dfbeaaa667163eaa->7d439d1a578d7bda",
       "detectedAt": "2026-12-18T12:01:07+03:00",
       "dayType": "weekday",
@@ -23768,25 +23786,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:0de1f85f1f6d02b6->fdb1d2a45f47f4ec",
-      "detectedAt": "2026-12-14T12:30:52+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K-E",
-          "name": "Kepez Ekspres",
-          "color": "#92400E",
-          "items": [
-            "Gazi Okulu kalkışlı 08:20 seferi 08:10 yapılmıştır.",
-            "Gazi Okulu kalkışlı 08:40 seferi 08:30 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23803,8 +23802,14 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
     },
     {
-      "id": "b4ac42ad402f",
-      "text": "Ç11G — Hafta sonu sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "id": "d9d1c9385856",
+      "text": "Ç11K — Sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
+    },
+    {
+      "id": "be12e89d2e0c",
+      "text": "Ç11G — Hafta içi sefer saatleri 21.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
     },
