@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-18T11:30:14+03:00",
+  "generatedAt": "2026-12-18T12:01:07+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 16.12.2026",
+    "period": "Güncel Tarife • 18.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "dfbeaaa667163eaa",
+    "pdfHash": "7d439d1a578d7bda",
     "routes": [
       {
         "code": "OGR1",
@@ -7455,7 +7455,7 @@
                   "15:40",
                   ""
                 ],
-                "note": "16:50'de Nusrat Yurdu-Üniversite Ç8 olarak devam eder"
+                "note": "Nusrat yurdundan sefer kapalı dönecek"
               },
               {
                 "dosya": "5",
@@ -7483,6 +7483,15 @@
                   "17:25"
                 ],
                 "note": "18:15'te Gazi Meclisi (Ç1) olarak devam eder"
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "17:25",
+                  "18:00"
+                ],
+                "note": ""
               }
             ]
           }
@@ -13859,9 +13868,9 @@
   },
   "weekend": {
     "title": "Hafta Sonu Sefer Saatleri",
-    "period": "Güncel Tarife • 16.12.2026",
+    "period": "Güncel Tarife • 18.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "aa41a1a7f7bf5ce8",
+    "pdfHash": "4beb2dbcb6eb6add",
     "routes": [
       {
         "code": "Ç1",
@@ -22761,7 +22770,7 @@
                 "times": [
                   "23:40",
                   "23:45",
-                  "00:00"
+                  "00:40"
                 ],
                 "note": ""
               }
@@ -23344,6 +23353,43 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:dfbeaaa667163eaa->7d439d1a578d7bda",
+      "detectedAt": "2026-12-18T12:01:07+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 16.12.2026",
+      "toPeriod": "Güncel Tarife • 18.12.2026",
+      "routes": [
+        {
+          "code": "Ç10",
+          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
+          "color": "#9333EA",
+          "items": [
+            "Ardes Yurdu kalkışlı 15:40 seferi 'Nusrat yurdundan sefer kapalı dönecek' olarak güncellenmiştir.",
+            "Ardes Yurdu kalkışlı 17:25 seferi eklenmiştir."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weekend:aa41a1a7f7bf5ce8->4beb2dbcb6eb6add",
+      "detectedAt": "2026-12-18T12:01:07+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 16.12.2026",
+      "toPeriod": "Güncel Tarife • 18.12.2026",
+      "routes": [
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Eski Hastane kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Güzelyalı 00:00 → 00:40)."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:16c5a4a71c433c4a->dfbeaaa667163eaa",
       "detectedAt": "2026-12-16T10:01:07+03:00",
       "dayType": "weekday",
@@ -23741,86 +23787,24 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekend:b8dcff8482cd1f92->6307411a92e7a199",
-      "detectedAt": "2026-12-14T12:01:03+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "SSK kalkışlı 07:00 seferinde ara/varış saati güncellenmiştir (İskele 07:25 → 07:20).",
-            "SSK kalkışlı 07:45 seferinde ara/varış saati güncellenmiştir (İskele 08:10 → 08:05).",
-            "SSK kalkışlı 08:25 seferinde ara/varış saati güncellenmiştir (İskele 08:50 → 08:45).",
-            "SSK kalkışlı 09:45 seferinde ara/varış saati güncellenmiştir (İskele 10:10 → 10:05).",
-            "SSK kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (İskele 11:25 → 11:20).",
-            "SSK kalkışlı 12:00 seferinde ara/varış saati güncellenmiştir (İskele 12:25 → 12:20).",
-            "SSK kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (İskele 13:25 → 13:20).",
-            "SSK kalkışlı 14:00 seferinde ara/varış saati güncellenmiştir (İskele 14:25 → 14:20).",
-            "SSK kalkışlı 15:00 seferinde ara/varış saati güncellenmiştir (İskele 15:25 → 15:20).",
-            "SSK kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (İskele 16:25 → 16:20).",
-            "SSK kalkışlı 17:00 seferinde ara/varış saati güncellenmiştir (İskele 17:25 → 17:20).",
-            "SSK kalkışlı 18:00 seferinde ara/varış saati güncellenmiştir (İskele 18:25 → 18:20).",
-            "SSK kalkışlı 19:00 seferinde ara/varış saati güncellenmiştir (İskele 19:25 → 19:20).",
-            "SSK kalkışlı 20:00 seferinde ara/varış saati güncellenmiştir (İskele 20:25 → 20:20).",
-            "SSK kalkışlı 21:00 seferinde ara/varış saati güncellenmiştir (İskele 21:25 → 21:20).",
-            "SSK kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (İskele 22:25 → 22:20).",
-            "SSK kalkışlı 23:00 seferi eklenmiştir.",
-            "SSK kalkışlı 23:40 seferi eklenmiştir."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:7636ef8129b0f126->0de1f85f1f6d02b6",
-      "detectedAt": "2026-12-14T11:00:59+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "SSK kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:15 → —).",
-            "SSK kalkışlı 07:30 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:25 → —).",
-            "SSK kalkışlı 07:40 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 08:35 → —).",
-            "SSK kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 14:00 → —).",
-            "SSK kalkışlı 15:10 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 16:05 → —).",
-            "SSK kalkışlı 16:50 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:45 → —).",
-            "Kepez 144 TOKİ kalkışlı 07:30 seferi '07:20 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 09:00 seferi '08:50 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 10:20 seferi '10:10 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 14:15 seferi '14:05 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 15:00 seferi '14:50 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 16:40 seferi '16:30 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 18:20 seferi '18:10 ÇINARLI' olarak güncellenmiştir.",
-            "Kepez 144 TOKİ kalkışlı 19:00 seferi '18:50 ÇINARLI' olarak güncellenmiştir."
-          ]
-        },
-        {
-          "code": "11Ç",
-          "name": "Çınarlı",
-          "color": "#0284C7",
-          "items": [
-            "Köy kalkışlı 19:00 seferi 18:50 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
     {
-      "id": "114074ddb38b",
-      "text": "Ç11G — Sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "id": "b00ebdb98597",
+      "text": "Ç1 — Hafta içi sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
+    },
+    {
+      "id": "95140b150d8c",
+      "text": "Ç8 — Hafta içi gidiş sefer saatleri 21.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
+    },
+    {
+      "id": "b4ac42ad402f",
+      "text": "Ç11G — Hafta sonu sefer saatleri 21.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
     },
