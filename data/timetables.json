@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-18T13:01:04+03:00",
+  "generatedAt": "2026-12-19T15:31:15+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 18.12.2026",
@@ -13859,9 +13859,9 @@
   },
   "weekend": {
     "title": "Hafta Sonu Sefer Saatleri",
-    "period": "Güncel Tarife • 18.12.2026",
+    "period": "Güncel Tarife • 19.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "4beb2dbcb6eb6add",
+    "pdfHash": "984181401f94abe3",
     "routes": [
       {
         "code": "Ç1",
@@ -22539,8 +22539,8 @@
                 "dosya": "3",
                 "bld": "BLD",
                 "times": [
-                  "08:00",
-                  "08:05",
+                  "",
+                  "08:20",
                   "09:10"
                 ],
                 "note": ""
@@ -22784,7 +22784,7 @@
                   "07:25",
                   "07:50"
                 ],
-                "note": "SSK İSTASYONUNDAN HAREKETLE"
+                "note": "07:00 SSK-GÜZELYALI, 08:00 SSK İSTASYONUNDAN HAREKETLE"
               },
               {
                 "dosya": "4",
@@ -23344,6 +23344,25 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:4beb2dbcb6eb6add->984181401f94abe3",
+      "detectedAt": "2026-12-19T15:31:15+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 18.12.2026",
+      "toPeriod": "Güncel Tarife • 19.12.2026",
+      "routes": [
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Cuma Pazarı kalkışlı 08:00 seferi 08:20 yapılmıştır.",
+            "Güzelyalı kalkışlı 07:00 seferi '07:00 SSK-GÜZELYALI, 08:00 SSK İSTASYONUNDAN HAREKETLE' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:509abb6ec2407512->606e0076fb6f9b0b",
       "detectedAt": "2026-12-18T13:01:04+03:00",
       "dayType": "weekday",
@@ -23752,24 +23771,6 @@
           "items": [
             "Araştırma Hastanesi kalkışlı 22:22 seferi eklenmiştir.",
             "Araştırma Hastanesi kalkışlı 22:38 seferi eklenmiştir."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "friday:4f53cda18c2baa0c->ac5e0e19980a7bd6",
-      "detectedAt": "2026-12-14T14:30:54+03:00",
-      "dayType": "friday",
-      "dayLabel": "Cuma",
-      "fromPeriod": "Cuma Özel • 09.12.2026",
-      "toPeriod": "Cuma Özel • 14.12.2026",
-      "routes": [
-        {
-          "code": "Ç4",
-          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
-          "color": "#DF4F37",
-          "items": [
-            "Bahriye Üçok Caddesi – Terzioğlu Kampüs hattı Cuma tarifesine eklenmiştir."
           ]
         }
       ]
