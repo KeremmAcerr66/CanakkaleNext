@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-21T00:01:07+03:00",
+  "generatedAt": "2026-12-21T10:01:02+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 21.12.2026",
@@ -13729,9 +13729,9 @@
   },
   "weekend": {
     "title": "Hafta Sonu Sefer Saatleri",
-    "period": "Güncel Tarife • 19.12.2026",
+    "period": "Güncel Tarife • 21.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "984181401f94abe3",
+    "pdfHash": "adef066ef762d9ae",
     "routes": [
       {
         "code": "Ç1",
@@ -21154,9 +21154,9 @@
                 "times": [
                   "16:05",
                   "16:10",
-                  "16:40"
+                  "16:35"
                 ],
-                "note": "Kalabaklı"
+                "note": "16:05 Gazi Okulu-Kalabaklı"
               },
               {
                 "dosya": "8",
@@ -22047,7 +22047,7 @@
                   "17:00",
                   "17:25"
                 ],
-                "note": "Kalabaklı"
+                "note": "16:45 Kalabaklı-Gazi Okulu"
               },
               {
                 "dosya": "8",
@@ -22920,7 +22920,9 @@
           "Çınarlı Köyü - Kepez - Atatürk Cad. - Cuma Pazarı"
         ],
         "notes": [
-          "Seferler belirtilen Ç-11K Esenler / Ekspres araçları ile gerçekleştirilmektedir."
+          "Seferler belirtilen Ç-11K Esenler / Ekspres araçları ile gerçekleştirilmektedir.",
+          "11KE-5: 16:05 Gazi Okulu-Kalabaklı",
+          "11KE-5: 16:45 Kalabaklı-Gazi Okulu"
         ],
         "directions": [
           {
@@ -22966,15 +22968,6 @@
                   "Ç-11K Esenler - 3. dosya"
                 ],
                 "note": "Çınarlı seferi"
-              },
-              {
-                "dosya": "",
-                "bld": "",
-                "times": [
-                  "16:05",
-                  "Ç-11K Ekspres - 5. dosya"
-                ],
-                "note": "Kalabaklı Seferi Gazi Okulu"
               },
               {
                 "dosya": "",
@@ -23048,15 +23041,6 @@
                   "Ç-11K Esenler - 3. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
-              },
-              {
-                "dosya": "",
-                "bld": "",
-                "times": [
-                  "16:55",
-                  "Ç-11K Ekspres - 5. dosya"
-                ],
-                "note": "Kalabaklı'dan hareket"
               },
               {
                 "dosya": "",
@@ -23213,6 +23197,34 @@
     ]
   },
   "scheduleChanges": [
+    {
+      "id": "weekend:984181401f94abe3->adef066ef762d9ae",
+      "detectedAt": "2026-12-21T10:01:02+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 19.12.2026",
+      "toPeriod": "Güncel Tarife • 21.12.2026",
+      "routes": [
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 16:05 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 16:40 → 16:35).",
+            "Kepez TOKİ kalkışlı 16:55 seferi '16:45 Kalabaklı-Gazi Okulu' olarak güncellenmiştir."
+          ]
+        },
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Çanakkale kalkışlı 16:05 seferi kaldırılmıştır.",
+            "Köy kalkışlı 16:55 seferi kaldırılmıştır."
+          ]
+        }
+      ]
+    },
     {
       "id": "weekday:606e0076fb6f9b0b->e6b238c88514d0c1",
       "detectedAt": "2026-12-21T00:01:07+03:00",
@@ -23740,24 +23752,6 @@
           "color": "#BA7249",
           "items": [
             "M.A.E. Devlet Hastanesi kalkışlı 07:15 seferi 07:25 yapılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "friday:ac5e0e19980a7bd6->4f53cda18c2baa0c",
-      "detectedAt": "2026-12-14T15:01:04+03:00",
-      "dayType": "friday",
-      "dayLabel": "Cuma",
-      "fromPeriod": "Cuma Özel • 14.12.2026",
-      "toPeriod": "Cuma Özel • 14.12.2026",
-      "routes": [
-        {
-          "code": "Ç4",
-          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
-          "color": "#DF4F37",
-          "items": [
-            "Bahriye Üçok Caddesi – Terzioğlu Kampüs hattı Cuma tarifesinden kaldırılmıştır."
           ]
         }
       ]
