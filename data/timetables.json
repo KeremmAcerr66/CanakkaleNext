@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-21T12:01:04+03:00",
+  "generatedAt": "2026-12-23T12:01:09+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 21.12.2026",
+    "period": "Güncel Tarife • 23.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "54a06cbe3e68f9f6",
+    "pdfHash": "5b36573d73a11d8d",
     "routes": [
       {
         "code": "OGR1",
@@ -864,9 +864,9 @@
                 "dosya": "1",
                 "bld": "BLD",
                 "times": [
-                  "10:20",
-                  "10:40",
-                  "11:30"
+                  "10:10",
+                  "10:30",
+                  "11:20"
                 ],
                 "note": ""
               },
@@ -23198,6 +23198,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:54a06cbe3e68f9f6->5b36573d73a11d8d",
+      "detectedAt": "2026-12-23T12:01:09+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 21.12.2026",
+      "toPeriod": "Güncel Tarife • 23.12.2026",
+      "routes": [
+        {
+          "code": "Ç3",
+          "name": "Eski SSK – Terzioğlu Kampüs",
+          "color": "#CD0B1C",
+          "items": [
+            "SSK kalkışlı 10:20 seferi 10:10 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:e6b238c88514d0c1->54a06cbe3e68f9f6",
       "detectedAt": "2026-12-21T12:01:04+03:00",
       "dayType": "weekday",
@@ -23739,27 +23757,33 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekend:43df22084479ed38->0898442e5676d2eb",
-      "detectedAt": "2026-12-14T15:30:50+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "Kepez TOKİ kalkışlı 23:30 seferi eklenmiştir."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
+    {
+      "id": "adde4af3c217",
+      "text": "Ç1 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
+    },
+    {
+      "id": "d8c565caa3f2",
+      "text": "Ç7 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
+    },
+    {
+      "id": "b3096c928a8f",
+      "text": "Ç8 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
+    },
+    {
+      "id": "ee2b5f5bc720",
+      "text": "ÇT3 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
+    },
     {
       "id": "bbf18431f982",
       "text": "Ç3 EKSPRES GÜZERGAH DEĞİŞİKLİĞİ (14 Aralık 2026)\n\nÇ3 EKSPRES GÜZERGAH DEĞİŞİKLİĞİ",
