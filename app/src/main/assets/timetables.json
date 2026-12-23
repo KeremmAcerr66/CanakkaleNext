@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-23T14:31:10+03:00",
+  "generatedAt": "2026-12-23T14:40:06+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
@@ -23783,8 +23783,20 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
     },
     {
+      "id": "9d7886aedc27",
+      "text": "Ç1 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
+    },
+    {
       "id": "d8c565caa3f2",
       "text": "Ç7 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
+    },
+    {
+      "id": "9a7c6bcd684c",
+      "text": "Ç7 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
     },
@@ -23795,8 +23807,20 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
     },
     {
+      "id": "f03025978e20",
+      "text": "Ç8 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
+    },
+    {
       "id": "ee2b5f5bc720",
       "text": "ÇT3 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
+    },
+    {
+      "id": "b5930df80c1f",
+      "text": "ÇT3 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
     },
@@ -23807,8 +23831,20 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
     },
     {
+      "id": "09756a926b32",
+      "text": "Ç11K — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
+    },
+    {
       "id": "17c8163e4f24",
       "text": "Ç11K Ekspres — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
+    },
+    {
+      "id": "e354491a4389",
+      "text": "Ç11K Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
     },
