@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-23T15:31:00+03:00",
+  "generatedAt": "2026-12-23T16:01:10+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "5b36573d73a11d8d",
+    "pdfHash": "e0b38929eb833168",
     "routes": [
       {
         "code": "OGR1",
@@ -3570,7 +3570,7 @@
                   "",
                   "08:00"
                 ],
-                "note": "07:00'de Kepez Meydan'dan 11K Esenler güzergâhıyla gelir"
+                "note": "07:10'de Kepez Meydan'dan 11K Esenler güzergâhıyla gelir"
               },
               {
                 "dosya": "10",
@@ -23198,6 +23198,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:5b36573d73a11d8d->e0b38929eb833168",
+      "detectedAt": "2026-12-23T16:01:10+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 23.12.2026",
+      "toPeriod": "Güncel Tarife • 23.12.2026",
+      "routes": [
+        {
+          "code": "Ç4",
+          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
+          "color": "#DF4F37",
+          "items": [
+            "Bahriye Üçok Caddesi kalkışlı 08:00 seferi '07:10'de Kepez Meydan'dan 11K Esenler güzergâhıyla gelir' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:8dd7147531750335->662313fde0b39a79",
       "detectedAt": "2026-12-23T14:31:10+03:00",
       "dayType": "weekend",
@@ -23696,83 +23714,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekend:0898442e5676d2eb->aa41a1a7f7bf5ce8",
-      "detectedAt": "2026-12-16T00:01:01+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 16.12.2026",
-      "routes": [
-        {
-          "code": "Ç3EKS",
-          "name": "Cuma Pazarı – Terzioğlu Kampüs",
-          "color": "#EF4444",
-          "items": [
-            "Seramik Müzesi kalkışlı 12:45 seferinde ara/varış saati güncellenmiştir (İskele 12:55 → 12:50, Hüseyin Elbi Yurt 13:20 → 13:25).",
-            "Seramik Müzesi kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (İskele 13:15 → 13:10, Hüseyin Elbi Yurt 13:40 → 13:45).",
-            "Seramik Müzesi kalkışlı 13:25 seferinde ara/varış saati güncellenmiştir (İskele 13:35 → 13:30, Hüseyin Elbi Yurt 14:00 → 14:05).",
-            "Seramik Müzesi kalkışlı 13:45 seferinde ara/varış saati güncellenmiştir (İskele 13:55 → 13:50, Hüseyin Elbi Yurt 14:20 → 14:25).",
-            "Seramik Müzesi kalkışlı 14:05 seferinde ara/varış saati güncellenmiştir (İskele 14:15 → 14:10, Hüseyin Elbi Yurt 14:40 → 14:45).",
-            "Seramik Müzesi kalkışlı 14:25 seferinde ara/varış saati güncellenmiştir (İskele 14:35 → 14:30, Hüseyin Elbi Yurt 15:00 → 15:05).",
-            "Seramik Müzesi kalkışlı 14:45 seferinde ara/varış saati güncellenmiştir (İskele 14:55 → 14:50, Hüseyin Elbi Yurt 15:20 → 15:25).",
-            "Seramik Müzesi kalkışlı 15:05 seferinde ara/varış saati güncellenmiştir (İskele 15:15 → 15:10, Hüseyin Elbi Yurt 15:40 → 15:45).",
-            "Seramik Müzesi kalkışlı 15:25 seferinde ara/varış saati güncellenmiştir (İskele 15:35 → 15:30, Hüseyin Elbi Yurt 16:00 → 16:05).",
-            "Seramik Müzesi kalkışlı 15:45 seferinde ara/varış saati güncellenmiştir (İskele 15:55 → 15:50, Hüseyin Elbi Yurt 16:20 → 16:25).",
-            "Seramik Müzesi kalkışlı 16:05 seferinde ara/varış saati güncellenmiştir (İskele 16:15 → 16:10, Hüseyin Elbi Yurt 16:40 → 16:45).",
-            "Seramik Müzesi kalkışlı 16:25 seferinde ara/varış saati güncellenmiştir (İskele 16:35 → 16:30, Hüseyin Elbi Yurt 17:00 → 17:05).",
-            "Seramik Müzesi kalkışlı 16:45 seferinde ara/varış saati güncellenmiştir (İskele 16:55 → 16:50, Hüseyin Elbi Yurt 17:20 → 17:25).",
-            "Seramik Müzesi kalkışlı 17:05 seferinde ara/varış saati güncellenmiştir (İskele 17:15 → 17:10, Hüseyin Elbi Yurt 17:40 → 17:45).",
-            "Seramik Müzesi kalkışlı 17:25 seferinde ara/varış saati güncellenmiştir (İskele 17:35 → 17:30, Hüseyin Elbi Yurt 18:00 → 18:05).",
-            "Seramik Müzesi kalkışlı 17:45 seferinde ara/varış saati güncellenmiştir (İskele 17:55 → 17:50, Hüseyin Elbi Yurt 18:20 → 18:25).",
-            "Seramik Müzesi kalkışlı 18:05 seferinde ara/varış saati güncellenmiştir (İskele 18:15 → 18:10, Hüseyin Elbi Yurt 18:40 → 18:45).",
-            "Seramik Müzesi kalkışlı 18:25 seferinde ara/varış saati güncellenmiştir (İskele 18:35 → 18:30, Hüseyin Elbi Yurt 19:00 → 19:05).",
-            "Seramik Müzesi kalkışlı 18:45 seferinde ara/varış saati güncellenmiştir (İskele 18:55 → 18:50, Hüseyin Elbi Yurt 19:20 → 19:25).",
-            "Seramik Müzesi kalkışlı 19:05 seferinde ara/varış saati güncellenmiştir (İskele 19:15 → 19:10, Hüseyin Elbi Yurt 19:40 → 19:45).",
-            "Seramik Müzesi kalkışlı 19:25 seferinde ara/varış saati güncellenmiştir (İskele 19:35 → 19:30, Hüseyin Elbi Yurt 20:00 → 20:05).",
-            "Seramik Müzesi kalkışlı 19:45 seferinde ara/varış saati güncellenmiştir (İskele 19:55 → 19:50, Hüseyin Elbi Yurt 20:20 → 20:25).",
-            "Seramik Müzesi kalkışlı 20:05 seferinde ara/varış saati güncellenmiştir (İskele 20:15 → 20:10, Hüseyin Elbi Yurt 20:40 → 20:45).",
-            "Seramik Müzesi kalkışlı 20:25 seferinde ara/varış saati güncellenmiştir (İskele 20:35 → 20:30, Hüseyin Elbi Yurt 21:00 → 21:05).",
-            "Seramik Müzesi kalkışlı 20:45 seferinde ara/varış saati güncellenmiştir (İskele 20:55 → 20:50, Hüseyin Elbi Yurt 21:20 → 21:25).",
-            "Seramik Müzesi kalkışlı 21:05 seferinde ara/varış saati güncellenmiştir (İskele 21:15 → 21:10, Hüseyin Elbi Yurt 21:40 → 21:45).",
-            "Seramik Müzesi kalkışlı 21:25 seferinde ara/varış saati güncellenmiştir (İskele 21:35 → 21:30, Hüseyin Elbi Yurt 22:00 → 22:05).",
-            "Seramik Müzesi kalkışlı 21:45 seferinde ara/varış saati güncellenmiştir (İskele 21:55 → 21:50, Hüseyin Elbi Yurt 22:20 → 22:25).",
-            "Seramik Müzesi kalkışlı 22:00 seferi 22:05 yapılmıştır.",
-            "Seramik Müzesi kalkışlı 22:15 seferi 22:25 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 12:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 12:40 → 12:45).",
-            "Hüseyin Elbi Yurt kalkışlı 12:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 13:00 → 13:05).",
-            "Hüseyin Elbi Yurt kalkışlı 12:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 13:20 → 13:25).",
-            "Hüseyin Elbi Yurt kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 13:40 → 13:45).",
-            "Hüseyin Elbi Yurt kalkışlı 13:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 14:00 → 14:05).",
-            "Hüseyin Elbi Yurt kalkışlı 13:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 14:20 → 14:25).",
-            "Hüseyin Elbi Yurt kalkışlı 14:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 14:40 → 14:45).",
-            "Hüseyin Elbi Yurt kalkışlı 14:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 15:00 → 15:05).",
-            "Hüseyin Elbi Yurt kalkışlı 14:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 15:20 → 15:25).",
-            "Hüseyin Elbi Yurt kalkışlı 15:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 15:40 → 15:45).",
-            "Hüseyin Elbi Yurt kalkışlı 15:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 16:00 → 16:05).",
-            "Hüseyin Elbi Yurt kalkışlı 15:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 16:20 → 16:25).",
-            "Hüseyin Elbi Yurt kalkışlı 16:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 16:40 → 16:45).",
-            "Hüseyin Elbi Yurt kalkışlı 16:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 17:00 → 17:05).",
-            "Hüseyin Elbi Yurt kalkışlı 16:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 17:20 → 17:25).",
-            "Hüseyin Elbi Yurt kalkışlı 17:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 17:40 → 17:45).",
-            "Hüseyin Elbi Yurt kalkışlı 17:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 18:00 → 18:05).",
-            "Hüseyin Elbi Yurt kalkışlı 17:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 18:20 → 18:25).",
-            "Hüseyin Elbi Yurt kalkışlı 18:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 18:40 → 18:45).",
-            "Hüseyin Elbi Yurt kalkışlı 18:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 19:00 → 19:05).",
-            "Hüseyin Elbi Yurt kalkışlı 18:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 19:20 → 19:25).",
-            "Hüseyin Elbi Yurt kalkışlı 19:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 19:40 → 19:45).",
-            "Hüseyin Elbi Yurt kalkışlı 19:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 20:00 → 20:05).",
-            "Hüseyin Elbi Yurt kalkışlı 19:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 20:20 → 20:25).",
-            "Hüseyin Elbi Yurt kalkışlı 20:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 20:40 → 20:45).",
-            "Hüseyin Elbi Yurt kalkışlı 20:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 21:00 → 21:05).",
-            "Hüseyin Elbi Yurt kalkışlı 20:45 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 21:20 → 21:25).",
-            "Hüseyin Elbi Yurt kalkışlı 21:05 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 21:40 → 21:45).",
-            "Hüseyin Elbi Yurt kalkışlı 21:25 seferinde ara/varış saati güncellenmiştir (Seramik Müzesi 22:00 → 22:05).",
-            "Hüseyin Elbi Yurt kalkışlı 21:40 seferi 21:45 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23793,6 +23734,12 @@
       "text": "Ç1 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
+    },
+    {
+      "id": "9c7ed7e8fe61",
+      "text": "Ç3 — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3"
     },
     {
       "id": "d8c565caa3f2",
