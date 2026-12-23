@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-23T14:01:11+03:00",
+  "generatedAt": "2026-12-23T14:31:10+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
@@ -13731,7 +13731,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "8dd7147531750335",
+    "pdfHash": "662313fde0b39a79",
     "routes": [
       {
         "code": "Ç1",
@@ -13760,8 +13760,18 @@
                 "bld": "BLD",
                 "times": [
                   "07:00",
-                  "07:25",
+                  "07:20",
                   "08:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "07:30",
+                  "07:50",
+                  "08:45"
                 ],
                 "note": ""
               },
@@ -13770,7 +13780,7 @@
                 "bld": "BLD",
                 "times": [
                   "08:00",
-                  "08:25",
+                  "08:20",
                   "09:15"
                 ],
                 "note": ""
@@ -13780,7 +13790,7 @@
                 "bld": "BLD",
                 "times": [
                   "08:35",
-                  "09:00",
+                  "08:55",
                   "09:50"
                 ],
                 "note": ""
@@ -13790,7 +13800,7 @@
                 "bld": "BLD",
                 "times": [
                   "09:15",
-                  "09:40",
+                  "09:35",
                   "10:30"
                 ],
                 "note": ""
@@ -13800,8 +13810,18 @@
                 "bld": "BLD",
                 "times": [
                   "09:55",
-                  "10:20",
+                  "10:15",
                   "11:10"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "10:35",
+                  "10:55",
+                  "11:50"
                 ],
                 "note": ""
               },
@@ -13810,7 +13830,7 @@
                 "bld": "BLD",
                 "times": [
                   "11:15",
-                  "11:40",
+                  "11:35",
                   "12:30"
                 ],
                 "note": ""
@@ -13820,7 +13840,7 @@
                 "bld": "BLD",
                 "times": [
                   "11:55",
-                  "12:20",
+                  "12:15",
                   "13:10"
                 ],
                 "note": ""
@@ -13830,7 +13850,7 @@
                 "bld": "BLD",
                 "times": [
                   "12:35",
-                  "13:00",
+                  "12:55",
                   "13:50"
                 ],
                 "note": ""
@@ -13840,7 +13860,7 @@
                 "bld": "BLD",
                 "times": [
                   "13:15",
-                  "13:40",
+                  "13:35",
                   "14:30"
                 ],
                 "note": ""
@@ -13850,7 +13870,7 @@
                 "bld": "",
                 "times": [
                   "13:55",
-                  "14:20",
+                  "14:15",
                   "15:10"
                 ],
                 "note": ""
@@ -13860,7 +13880,7 @@
                 "bld": "BLD",
                 "times": [
                   "14:35",
-                  "15:00",
+                  "14:55",
                   "15:50"
                 ],
                 "note": ""
@@ -13870,7 +13890,7 @@
                 "bld": "BLD",
                 "times": [
                   "15:15",
-                  "15:40",
+                  "15:35",
                   "16:30"
                 ],
                 "note": ""
@@ -13880,7 +13900,7 @@
                 "bld": "BLD",
                 "times": [
                   "15:55",
-                  "16:20",
+                  "16:15",
                   "17:10"
                 ],
                 "note": ""
@@ -13890,7 +13910,7 @@
                 "bld": "BLD",
                 "times": [
                   "16:35",
-                  "17:00",
+                  "16:55",
                   "17:50"
                 ],
                 "note": ""
@@ -13900,7 +13920,7 @@
                 "bld": "",
                 "times": [
                   "17:15",
-                  "17:40",
+                  "17:35",
                   "18:30"
                 ],
                 "note": ""
@@ -13910,7 +13930,7 @@
                 "bld": "BLD",
                 "times": [
                   "17:55",
-                  "18:20",
+                  "18:15",
                   "19:10"
                 ],
                 "note": ""
@@ -13920,7 +13940,7 @@
                 "bld": "BLD",
                 "times": [
                   "18:35",
-                  "19:00",
+                  "18:55",
                   "19:50"
                 ],
                 "note": ""
@@ -13930,7 +13950,7 @@
                 "bld": "BLD",
                 "times": [
                   "19:15",
-                  "19:40",
+                  "19:35",
                   "20:30"
                 ],
                 "note": ""
@@ -13940,7 +13960,7 @@
                 "bld": "BLD",
                 "times": [
                   "19:55",
-                  "20:20",
+                  "20:15",
                   "21:10"
                 ],
                 "note": ""
@@ -13950,7 +13970,7 @@
                 "bld": "",
                 "times": [
                   "20:35",
-                  "21:00",
+                  "20:55",
                   "21:50"
                 ],
                 "note": ""
@@ -13960,7 +13980,7 @@
                 "bld": "BLD",
                 "times": [
                   "21:15",
-                  "21:40",
+                  "21:35",
                   "22:30"
                 ],
                 "note": ""
@@ -13970,7 +13990,7 @@
                 "bld": "BLD",
                 "times": [
                   "21:55",
-                  "22:20",
+                  "22:15",
                   "23:10"
                 ],
                 "note": ""
@@ -13980,7 +14000,7 @@
                 "bld": "BLD",
                 "times": [
                   "22:35",
-                  "23:00",
+                  "22:55",
                   "23:50"
                 ],
                 "note": ""
@@ -13990,7 +14010,7 @@
                 "bld": "BLD",
                 "times": [
                   "23:15",
-                  "23:40",
+                  "23:35",
                   "00:30"
                 ],
                 "note": ""
@@ -14000,7 +14020,7 @@
                 "bld": "BLD",
                 "times": [
                   "23:55",
-                  "00:20",
+                  "00:15",
                   "01:00"
                 ],
                 "note": ""
@@ -23178,6 +23198,50 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:8dd7147531750335->662313fde0b39a79",
+      "detectedAt": "2026-12-23T14:31:10+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 23.12.2026",
+      "toPeriod": "Güncel Tarife • 23.12.2026",
+      "routes": [
+        {
+          "code": "Ç1",
+          "name": "Gazi Meclisi – Terzioğlu Kampüs",
+          "color": "#1C1781",
+          "items": [
+            "Gazi Meclisi kalkışlı 07:00 seferinde ara/varış saati güncellenmiştir (İskele 07:25 → 07:20).",
+            "Gazi Meclisi kalkışlı 07:30 seferi eklenmiştir.",
+            "Gazi Meclisi kalkışlı 08:00 seferinde ara/varış saati güncellenmiştir (İskele 08:25 → 08:20).",
+            "Gazi Meclisi kalkışlı 08:35 seferinde ara/varış saati güncellenmiştir (İskele 09:00 → 08:55).",
+            "Gazi Meclisi kalkışlı 09:15 seferinde ara/varış saati güncellenmiştir (İskele 09:40 → 09:35).",
+            "Gazi Meclisi kalkışlı 09:55 seferinde ara/varış saati güncellenmiştir (İskele 10:20 → 10:15).",
+            "Gazi Meclisi kalkışlı 10:35 seferi eklenmiştir.",
+            "Gazi Meclisi kalkışlı 11:15 seferinde ara/varış saati güncellenmiştir (İskele 11:40 → 11:35).",
+            "Gazi Meclisi kalkışlı 11:55 seferinde ara/varış saati güncellenmiştir (İskele 12:20 → 12:15).",
+            "Gazi Meclisi kalkışlı 12:35 seferinde ara/varış saati güncellenmiştir (İskele 13:00 → 12:55).",
+            "Gazi Meclisi kalkışlı 13:15 seferinde ara/varış saati güncellenmiştir (İskele 13:40 → 13:35).",
+            "Gazi Meclisi kalkışlı 13:55 seferinde ara/varış saati güncellenmiştir (İskele 14:20 → 14:15).",
+            "Gazi Meclisi kalkışlı 14:35 seferinde ara/varış saati güncellenmiştir (İskele 15:00 → 14:55).",
+            "Gazi Meclisi kalkışlı 15:15 seferinde ara/varış saati güncellenmiştir (İskele 15:40 → 15:35).",
+            "Gazi Meclisi kalkışlı 15:55 seferinde ara/varış saati güncellenmiştir (İskele 16:20 → 16:15).",
+            "Gazi Meclisi kalkışlı 16:35 seferinde ara/varış saati güncellenmiştir (İskele 17:00 → 16:55).",
+            "Gazi Meclisi kalkışlı 17:15 seferinde ara/varış saati güncellenmiştir (İskele 17:40 → 17:35).",
+            "Gazi Meclisi kalkışlı 17:55 seferinde ara/varış saati güncellenmiştir (İskele 18:20 → 18:15).",
+            "Gazi Meclisi kalkışlı 18:35 seferinde ara/varış saati güncellenmiştir (İskele 19:00 → 18:55).",
+            "Gazi Meclisi kalkışlı 19:15 seferinde ara/varış saati güncellenmiştir (İskele 19:40 → 19:35).",
+            "Gazi Meclisi kalkışlı 19:55 seferinde ara/varış saati güncellenmiştir (İskele 20:20 → 20:15).",
+            "Gazi Meclisi kalkışlı 20:35 seferinde ara/varış saati güncellenmiştir (İskele 21:00 → 20:55).",
+            "Gazi Meclisi kalkışlı 21:15 seferinde ara/varış saati güncellenmiştir (İskele 21:40 → 21:35).",
+            "Gazi Meclisi kalkışlı 21:55 seferinde ara/varış saati güncellenmiştir (İskele 22:20 → 22:15).",
+            "Gazi Meclisi kalkışlı 22:35 seferinde ara/varış saati güncellenmiştir (İskele 23:00 → 22:55).",
+            "Gazi Meclisi kalkışlı 23:15 seferinde ara/varış saati güncellenmiştir (İskele 23:40 → 23:35).",
+            "Gazi Meclisi kalkışlı 23:55 seferinde ara/varış saati güncellenmiştir (İskele 00:20 → 00:15)."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:adef066ef762d9ae->8dd7147531750335",
       "detectedAt": "2026-12-23T14:01:11+03:00",
       "dayType": "weekend",
@@ -23709,33 +23773,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:0731781d55ecb9b1->479d5dedfc3d0f1f",
-      "detectedAt": "2026-12-14T16:30:57+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 14.12.2026",
-      "toPeriod": "Güncel Tarife • 14.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "Kepez 144 TOKİ kalkışlı 10:25 seferi '10:15 ÇINARLI' olarak güncellenmiştir.",
-            "Dardanos Yerleşke kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (SSK 14:10 → 14:00)."
-          ]
-        },
-        {
-          "code": "11Ç",
-          "name": "Çınarlı",
-          "color": "#0284C7",
-          "items": [
-            "Köy kalkışlı 10:10 seferi 10:15 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23746,26 +23783,8 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
     },
     {
-      "id": "25efe2a8ec29",
-      "text": "Ç1 — Hafta sonu sefer saatleri 01.01.2027 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
-    },
-    {
-      "id": "9d7886aedc27",
-      "text": "Ç1 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
-    },
-    {
       "id": "d8c565caa3f2",
       "text": "Ç7 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
-    },
-    {
-      "id": "9a7c6bcd684c",
-      "text": "Ç7 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
     },
@@ -23776,20 +23795,8 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
     },
     {
-      "id": "f03025978e20",
-      "text": "Ç8 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
-    },
-    {
       "id": "ee2b5f5bc720",
       "text": "ÇT3 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
-    },
-    {
-      "id": "b5930df80c1f",
-      "text": "ÇT3 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
     },
@@ -23800,20 +23807,8 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
     },
     {
-      "id": "09756a926b32",
-      "text": "Ç11K — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
-    },
-    {
       "id": "17c8163e4f24",
       "text": "Ç11K Ekspres — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
-    },
-    {
-      "id": "e354491a4389",
-      "text": "Ç11K Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
     },
