@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-23T12:01:09+03:00",
+  "generatedAt": "2026-12-23T13:31:10+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
@@ -23783,6 +23783,12 @@
       "text": "ÇT3 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
+    },
+    {
+      "id": "2d26e359a97f",
+      "text": "Ç11K — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
     },
     {
       "id": "bbf18431f982",
