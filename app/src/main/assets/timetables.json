@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-23T16:01:10+03:00",
+  "generatedAt": "2026-12-23T16:31:03+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
@@ -13731,7 +13731,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 23.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "662313fde0b39a79",
+    "pdfHash": "3c85fb09f5afd3d9",
     "routes": [
       {
         "code": "Ç1",
@@ -17696,11 +17696,12 @@
         "notes": [],
         "directions": [
           {
-            "title": "Otogar Kalkış → Organize Sanayi",
-            "shortTitle": "→ Organize Sanayi",
+            "title": "Otogar Kalkış → Eski Hastane Varış",
+            "shortTitle": "→ Eski Hst.",
             "columns": [
               "Otogar Kalkış",
-              "Organize Sanayi"
+              "Organize Sanayi",
+              "Eski Hastane Varış"
             ],
             "trips": [
               {
@@ -17708,7 +17709,8 @@
                 "bld": "",
                 "times": [
                   "05:30",
-                  ""
+                  "",
+                  "05:55"
                 ],
                 "note": ""
               },
@@ -17717,7 +17719,8 @@
                 "bld": "",
                 "times": [
                   "06:30",
-                  ""
+                  "",
+                  "06:55"
                 ],
                 "note": ""
               },
@@ -17726,7 +17729,8 @@
                 "bld": "",
                 "times": [
                   "07:00",
-                  ""
+                  "",
+                  "07:25"
                 ],
                 "note": ""
               },
@@ -17735,7 +17739,8 @@
                 "bld": "",
                 "times": [
                   "07:25",
-                  ""
+                  "",
+                  "07:50"
                 ],
                 "note": ""
               },
@@ -17744,7 +17749,8 @@
                 "bld": "",
                 "times": [
                   "08:00",
-                  ""
+                  "",
+                  "08:25"
                 ],
                 "note": ""
               },
@@ -17753,7 +17759,8 @@
                 "bld": "",
                 "times": [
                   "08:25",
-                  "08:35"
+                  "08:35",
+                  "08:50"
                 ],
                 "note": ""
               },
@@ -17762,7 +17769,8 @@
                 "bld": "",
                 "times": [
                   "09:15",
-                  ""
+                  "",
+                  "09:40"
                 ],
                 "note": ""
               },
@@ -17771,7 +17779,8 @@
                 "bld": "",
                 "times": [
                   "09:50",
-                  "10:00"
+                  "10:00",
+                  "10:15"
                 ],
                 "note": ""
               },
@@ -17780,7 +17789,8 @@
                 "bld": "",
                 "times": [
                   "10:25",
-                  ""
+                  "",
+                  "10:50"
                 ],
                 "note": ""
               },
@@ -17789,7 +17799,8 @@
                 "bld": "",
                 "times": [
                   "11:00",
-                  "11:10"
+                  "11:10",
+                  "11:25"
                 ],
                 "note": ""
               },
@@ -17798,7 +17809,8 @@
                 "bld": "",
                 "times": [
                   "11:35",
-                  ""
+                  "",
+                  "12:00"
                 ],
                 "note": ""
               },
@@ -17807,7 +17819,8 @@
                 "bld": "",
                 "times": [
                   "12:10",
-                  "12:10"
+                  "12:20",
+                  "12:35"
                 ],
                 "note": ""
               },
@@ -17816,7 +17829,8 @@
                 "bld": "",
                 "times": [
                   "12:50",
-                  ""
+                  "",
+                  "13:15"
                 ],
                 "note": ""
               },
@@ -17825,7 +17839,8 @@
                 "bld": "",
                 "times": [
                   "13:25",
-                  ""
+                  "",
+                  "13:50"
                 ],
                 "note": ""
               },
@@ -17834,7 +17849,8 @@
                 "bld": "",
                 "times": [
                   "14:00",
-                  "14:10"
+                  "14:10",
+                  "14:25"
                 ],
                 "note": ""
               },
@@ -17843,7 +17859,8 @@
                 "bld": "",
                 "times": [
                   "14:40",
-                  ""
+                  "",
+                  "15:05"
                 ],
                 "note": ""
               },
@@ -17852,7 +17869,8 @@
                 "bld": "",
                 "times": [
                   "15:15",
-                  ""
+                  "",
+                  "15:40"
                 ],
                 "note": ""
               },
@@ -17861,7 +17879,8 @@
                 "bld": "",
                 "times": [
                   "16:00",
-                  "16:10"
+                  "16:10",
+                  "16:25"
                 ],
                 "note": ""
               },
@@ -17870,7 +17889,8 @@
                 "bld": "",
                 "times": [
                   "16:30",
-                  ""
+                  "",
+                  "16:55"
                 ],
                 "note": ""
               },
@@ -17879,7 +17899,8 @@
                 "bld": "",
                 "times": [
                   "17:10",
-                  "17:20"
+                  "17:20",
+                  "17:35"
                 ],
                 "note": ""
               },
@@ -17888,7 +17909,8 @@
                 "bld": "",
                 "times": [
                   "17:40",
-                  "17:50"
+                  "17:50",
+                  "18:05"
                 ],
                 "note": ""
               },
@@ -17897,7 +17919,8 @@
                 "bld": "",
                 "times": [
                   "18:20",
-                  ""
+                  "",
+                  "18:45"
                 ],
                 "note": ""
               },
@@ -17906,7 +17929,8 @@
                 "bld": "",
                 "times": [
                   "18:40",
-                  ""
+                  "",
+                  "19:05"
                 ],
                 "note": ""
               },
@@ -17915,7 +17939,8 @@
                 "bld": "",
                 "times": [
                   "19:20",
-                  ""
+                  "",
+                  "19:45"
                 ],
                 "note": ""
               },
@@ -17924,7 +17949,8 @@
                 "bld": "",
                 "times": [
                   "19:50",
-                  ""
+                  "",
+                  "20:15"
                 ],
                 "note": ""
               },
@@ -17933,7 +17959,8 @@
                 "bld": "",
                 "times": [
                   "20:30",
-                  ""
+                  "",
+                  "20:55"
                 ],
                 "note": ""
               },
@@ -17942,7 +17969,8 @@
                 "bld": "",
                 "times": [
                   "21:10",
-                  ""
+                  "",
+                  "21:35"
                 ],
                 "note": ""
               },
@@ -17951,7 +17979,8 @@
                 "bld": "",
                 "times": [
                   "21:50",
-                  ""
+                  "",
+                  "22:15"
                 ],
                 "note": ""
               },
@@ -17960,7 +17989,8 @@
                 "bld": "",
                 "times": [
                   "22:30",
-                  ""
+                  "",
+                  "22:55"
                 ],
                 "note": ""
               },
@@ -17969,7 +17999,8 @@
                 "bld": "",
                 "times": [
                   "23:15",
-                  ""
+                  "",
+                  "23:40"
                 ],
                 "note": ""
               },
@@ -17978,7 +18009,8 @@
                 "bld": "",
                 "times": [
                   "23:40",
-                  ""
+                  "",
+                  "00:05"
                 ],
                 "note": ""
               },
@@ -17987,7 +18019,8 @@
                 "bld": "",
                 "times": [
                   "00:30",
-                  ""
+                  "",
+                  "00:55"
                 ],
                 "note": ""
               },
@@ -17996,7 +18029,8 @@
                 "bld": "",
                 "times": [
                   "01:30",
-                  ""
+                  "",
+                  "01:55"
                 ],
                 "note": ""
               },
@@ -18005,7 +18039,8 @@
                 "bld": "",
                 "times": [
                   "02:30",
-                  ""
+                  "",
+                  "02:55"
                 ],
                 "note": ""
               },
@@ -18014,7 +18049,8 @@
                 "bld": "",
                 "times": [
                   "03:30",
-                  ""
+                  "",
+                  "03:55"
                 ],
                 "note": ""
               }
@@ -23742,8 +23778,26 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3"
     },
     {
+      "id": "6110b07636b7",
+      "text": "Ç3 Ekspres — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
+    },
+    {
+      "id": "7dfaa79815ca",
+      "text": "Ç4 Ekspres — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c4-ekspres"
+    },
+    {
       "id": "d8c565caa3f2",
       "text": "Ç7 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
+    },
+    {
+      "id": "ce14553ea290",
+      "text": "Ç7 — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
     },
@@ -23756,6 +23810,12 @@
     {
       "id": "b3096c928a8f",
       "text": "Ç8 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
+    },
+    {
+      "id": "7aac1b9f505c",
+      "text": "Ç8 — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
     },
