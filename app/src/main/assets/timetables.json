@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-24T15:30:58+03:00",
+  "generatedAt": "2026-12-24T17:01:03+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 24.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "7c2aad2c78a29ac4",
+    "pdfHash": "ca0aab4fc556b4be",
     "routes": [
       {
         "code": "OGR1",
@@ -13322,7 +13322,7 @@
                 "dosya": "",
                 "bld": "",
                 "times": [
-                  "16:30",
+                  "16:40",
                   "Ç-11K Esenler - 2. dosya"
                 ],
                 "note": "Çınarlı kalkışlı"
@@ -23226,6 +23226,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:7c2aad2c78a29ac4->ca0aab4fc556b4be",
+      "detectedAt": "2026-12-24T17:01:03+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 24.12.2026",
+      "toPeriod": "Güncel Tarife • 24.12.2026",
+      "routes": [
+        {
+          "code": "11Ç",
+          "name": "Çınarlı",
+          "color": "#0284C7",
+          "items": [
+            "Köy kalkışlı 16:30 seferi 16:40 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:34e6711fda8d51a1->7c2aad2c78a29ac4",
       "detectedAt": "2026-12-24T15:30:58+03:00",
       "dayType": "weekday",
@@ -23660,25 +23678,6 @@
           "color": "#7E4C29",
           "items": [
             "SSK kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 00:15 → 00:25)."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:dfbeaaa667163eaa->7d439d1a578d7bda",
-      "detectedAt": "2026-12-18T12:01:07+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 16.12.2026",
-      "toPeriod": "Güncel Tarife • 18.12.2026",
-      "routes": [
-        {
-          "code": "Ç10",
-          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
-          "color": "#9333EA",
-          "items": [
-            "Ardes Yurdu kalkışlı 15:40 seferi 'Nusrat yurdundan sefer kapalı dönecek' olarak güncellenmiştir.",
-            "Ardes Yurdu kalkışlı 17:25 seferi eklenmiştir."
           ]
         }
       ]
