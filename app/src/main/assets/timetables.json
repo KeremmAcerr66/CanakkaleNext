@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-24T11:01:06+03:00",
+  "generatedAt": "2026-12-24T14:01:07+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 24.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "42465828669ed19a",
+    "pdfHash": "34e6711fda8d51a1",
     "routes": [
       {
         "code": "OGR1",
@@ -10900,7 +10900,7 @@
                   "16:52",
                   "16:57",
                   "17:22",
-                  "17:32"
+                  ""
                 ],
                 "note": ""
               },
@@ -10911,7 +10911,7 @@
                   "17:00",
                   "17:05",
                   "17:30",
-                  "17:40"
+                  ""
                 ],
                 "note": ""
               },
@@ -10922,7 +10922,7 @@
                   "17:08",
                   "17:13",
                   "17:38",
-                  "17:48"
+                  ""
                 ],
                 "note": ""
               },
@@ -10933,7 +10933,7 @@
                   "17:16",
                   "17:21",
                   "17:46",
-                  "17:56"
+                  ""
                 ],
                 "note": ""
               },
@@ -10944,7 +10944,7 @@
                   "17:24",
                   "17:29",
                   "17:54",
-                  "18:04"
+                  ""
                 ],
                 "note": ""
               },
@@ -10955,7 +10955,7 @@
                   "17:32",
                   "17:37",
                   "18:02",
-                  "18:12"
+                  ""
                 ],
                 "note": ""
               },
@@ -12196,7 +12196,7 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "17:58",
+                  "",
                   "18:03",
                   "18:08",
                   "18:33"
@@ -12207,7 +12207,7 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "18:08",
+                  "",
                   "18:13",
                   "18:18",
                   "18:43"
@@ -12218,7 +12218,7 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "18:18",
+                  "",
                   "18:23",
                   "18:28",
                   "18:53"
@@ -13731,7 +13731,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 24.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "ee98dbd6769d07b2",
+    "pdfHash": "85b108c914987987",
     "routes": [
       {
         "code": "Ç1",
@@ -18392,7 +18392,9 @@
           "Park 17 Evleri - M.A.E. Devlet Hastanesi - TOKİ - Atatürk Cad. - Belediye - Stadyum - Cezaevi - Balıkesir Cad.",
           "Cezaevi - Stadyum - Belediye - Atatürk Cad. - TOKİ - M.A.E. Devlet Hastanesi - Park 17 Evleri"
         ],
-        "notes": [],
+        "notes": [
+          "8 nolu dosya: 22:00 İskele-Hüseyin Elbi Yurdu Ç4"
+        ],
         "directions": [
           {
             "title": "Park-17 Evleri Kalkış → Nusrat Yurdu Durağı Varış",
@@ -19741,16 +19743,6 @@
                   "21:45",
                   "22:05",
                   "22:35"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "8",
-                "bld": "",
-                "times": [
-                  "22:00",
-                  "22:20",
-                  "22:50"
                 ],
                 "note": ""
               }
@@ -23234,6 +23226,50 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:42465828669ed19a->34e6711fda8d51a1",
+      "detectedAt": "2026-12-24T14:01:07+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 24.12.2026",
+      "toPeriod": "Güncel Tarife • 24.12.2026",
+      "routes": [
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 16:52 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:32 → —).",
+            "Gazi Okulu kalkışlı 17:00 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:40 → —).",
+            "Gazi Okulu kalkışlı 17:08 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:48 → —).",
+            "Gazi Okulu kalkışlı 17:16 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 17:56 → —).",
+            "Gazi Okulu kalkışlı 17:24 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 18:04 → —).",
+            "Gazi Okulu kalkışlı 17:32 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 18:12 → —).",
+            "Kepez TOKİ kalkışlı 17:58 seferi 18:03 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 18:08 seferi 18:13 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 18:18 seferi 18:23 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weekend:ee98dbd6769d07b2->85b108c914987987",
+      "detectedAt": "2026-12-24T14:01:07+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 24.12.2026",
+      "toPeriod": "Güncel Tarife • 24.12.2026",
+      "routes": [
+        {
+          "code": "960",
+          "name": "Park 17 Evleri – Balıkesir Caddesi",
+          "color": "#4F46E5",
+          "items": [
+            "Nusrat Yurdu Durağı kalkışlı 22:00 seferi kaldırılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:e0b38929eb833168->42465828669ed19a",
       "detectedAt": "2026-12-24T10:30:53+03:00",
       "dayType": "weekday",
@@ -23643,46 +23679,6 @@
           "color": "#925711",
           "items": [
             "Eski Hastane kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Güzelyalı 00:00 → 00:40)."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:16c5a4a71c433c4a->dfbeaaa667163eaa",
-      "detectedAt": "2026-12-16T10:01:07+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 16.12.2026",
-      "toPeriod": "Güncel Tarife • 16.12.2026",
-      "routes": [
-        {
-          "code": "Ç8",
-          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Havaalanı)",
-          "color": "#D99B00",
-          "items": [
-            "Nusrat Yurdu Durağı kalkışlı 09:40 seferi 09:45 yapılmıştır.",
-            "Hüseyin Elbi Yurdu kalkışlı 08:30 seferindeki '07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE' notu kaldırılmıştır.",
-            "Hüseyin Elbi Yurdu kalkışlı 08:50 seferi '07:40 ÇT3E ÇEVRE YOLU- M.A.E. HASTANE' olarak güncellenmiştir."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:b744eeb3f33d8803->16c5a4a71c433c4a",
-      "detectedAt": "2026-12-16T09:30:59+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 16.12.2026",
-      "toPeriod": "Güncel Tarife • 16.12.2026",
-      "routes": [
-        {
-          "code": "Ç3EKS",
-          "name": "Cuma Pazarı – Terzioğlu Kampüs",
-          "color": "#EF4444",
-          "items": [
-            "Hüseyin Elbi Yurt kalkışlı 07:10 seferi 07:15 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 07:20 seferi 07:25 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 07:40 seferi 07:45 yapılmıştır."
           ]
         }
       ]
