@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-24T17:01:03+03:00",
+  "generatedAt": "2026-12-24T17:30:56+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 24.12.2026",
@@ -23821,6 +23821,12 @@
       "text": "Ç11K Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
+    },
+    {
+      "id": "6004c019c267",
+      "text": "Ç11G — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
     },
     {
       "id": "65179fc52ab1",
