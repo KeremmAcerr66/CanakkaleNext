@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-25T09:30:57+03:00",
+  "generatedAt": "2026-12-25T10:01:07+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 25.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "c064a8aa86feec71",
+    "pdfHash": "f27b331f794a5805",
     "routes": [
       {
         "code": "OGR1",
@@ -12561,9 +12561,9 @@
                 "dosya": "4",
                 "bld": "BLD",
                 "times": [
-                  "08:30",
                   "08:35",
-                  "09:35"
+                  "08:40",
+                  "09:40"
                 ],
                 "note": ""
               },
@@ -23218,6 +23218,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:c064a8aa86feec71->f27b331f794a5805",
+      "detectedAt": "2026-12-25T10:01:07+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 25.12.2026",
+      "toPeriod": "Güncel Tarife • 25.12.2026",
+      "routes": [
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Eski Hastane kalkışlı 08:30 seferi 08:35 yapılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:ca0aab4fc556b4be->c064a8aa86feec71",
       "detectedAt": "2026-12-25T09:30:57+03:00",
       "dayType": "weekday",
@@ -23654,25 +23672,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:509abb6ec2407512->606e0076fb6f9b0b",
-      "detectedAt": "2026-12-18T13:01:04+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 18.12.2026",
-      "toPeriod": "Güncel Tarife • 18.12.2026",
-      "routes": [
-        {
-          "code": "Ç10",
-          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
-          "color": "#9333EA",
-          "items": [
-            "Ardes Yurdu kalkışlı 15:40 seferi '16:50'da Nusrat Yurdu-Üniversite Ç8 olarak devam eder' olarak güncellenmiştir.",
-            "Ardes Yurdu kalkışlı 17:25 seferi kaldırılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23853,6 +23852,12 @@
     {
       "id": "65179fc52ab1",
       "text": "Ç11G — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
+    },
+    {
+      "id": "1edb0905678c",
+      "text": "Ç11G — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
     },
