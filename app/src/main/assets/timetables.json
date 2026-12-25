@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-25T10:01:07+03:00",
+  "generatedAt": "2026-12-25T11:01:07+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 25.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "f27b331f794a5805",
+    "pdfHash": "febefdf0104e1010",
     "routes": [
       {
         "code": "OGR1",
@@ -12856,7 +12856,7 @@
                   "07:25",
                   ""
                 ],
-                "note": "SSK'ya kadar gider"
+                "note": "07:00 Güzelyalı-SSK"
               },
               {
                 "dosya": "4",
@@ -13046,7 +13046,7 @@
                   "17:55",
                   ""
                 ],
-                "note": "SSK'ya kadar gider"
+                "note": "17:30 Güzelyalı-SSK"
               },
               {
                 "dosya": "4",
@@ -23218,6 +23218,25 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:f27b331f794a5805->febefdf0104e1010",
+      "detectedAt": "2026-12-25T11:01:07+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 25.12.2026",
+      "toPeriod": "Güncel Tarife • 25.12.2026",
+      "routes": [
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Güzelyalı kalkışlı 07:00 seferi '07:00 Güzelyalı-SSK' olarak güncellenmiştir.",
+            "Güzelyalı kalkışlı 17:30 seferi '17:30 Güzelyalı-SSK' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:c064a8aa86feec71->f27b331f794a5805",
       "detectedAt": "2026-12-25T10:01:07+03:00",
       "dayType": "weekday",
@@ -23650,25 +23669,6 @@
             "Güzelyalı kalkışlı 08:00 seferi kaldırılmıştır.",
             "Güzelyalı kalkışlı 10:30 seferi kaldırılmıştır.",
             "Güzelyalı kalkışlı 10:50 seferi 10:40 yapılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekend:4beb2dbcb6eb6add->984181401f94abe3",
-      "detectedAt": "2026-12-19T15:31:15+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 18.12.2026",
-      "toPeriod": "Güncel Tarife • 19.12.2026",
-      "routes": [
-        {
-          "code": "11G",
-          "name": "Güzelyalı",
-          "color": "#925711",
-          "items": [
-            "Cuma Pazarı kalkışlı 08:00 seferi 08:20 yapılmıştır.",
-            "Güzelyalı kalkışlı 07:00 seferi '07:00 SSK-GÜZELYALI, 08:00 SSK İSTASYONUNDAN HAREKETLE' olarak güncellenmiştir."
           ]
         }
       ]
