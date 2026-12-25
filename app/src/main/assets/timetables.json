@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-24T17:30:56+03:00",
+  "generatedAt": "2026-12-25T09:30:57+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 24.12.2026",
+    "period": "Güncel Tarife • 25.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "ca0aab4fc556b4be",
+    "pdfHash": "c064a8aa86feec71",
     "routes": [
       {
         "code": "OGR1",
@@ -7386,7 +7386,9 @@
           "Park 17 Evleri - M.A.E. Devlet Hastanesi - TOKİ - Atatürk Cad. - Belediye - Stadyum - Cezaevi - Balıkesir Cad.",
           "Cezaevi - Stadyum - Belediye - Atatürk Cad. - TOKİ - M.A.E. Devlet Hastanesi - Park 17 Evleri"
         ],
-        "notes": [],
+        "notes": [
+          "1 nolu dosya (BLD): 22:05 Ç3 SSK-Hüseyin Elbi Yurdu"
+        ],
         "directions": [
           {
             "title": "Park-17 Evleri Kalkış → Nusrat Yurdu Durağı Varış",
@@ -8113,16 +8115,6 @@
                   "23:00"
                 ],
                 "note": ""
-              },
-              {
-                "dosya": "1",
-                "bld": "BLD",
-                "times": [
-                  "22:05",
-                  "",
-                  ""
-                ],
-                "note": "Ç4 SSK-Hüseyin Elbi Yurdu"
               },
               {
                 "dosya": "2",
@@ -23226,6 +23218,24 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:ca0aab4fc556b4be->c064a8aa86feec71",
+      "detectedAt": "2026-12-25T09:30:57+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 24.12.2026",
+      "toPeriod": "Güncel Tarife • 25.12.2026",
+      "routes": [
+        {
+          "code": "960",
+          "name": "Park 17 Evleri – Balıkesir Caddesi",
+          "color": "#4F46E5",
+          "items": [
+            "Nusrat Yurdu Durağı kalkışlı 22:05 seferi kaldırılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:7c2aad2c78a29ac4->ca0aab4fc556b4be",
       "detectedAt": "2026-12-24T17:01:03+03:00",
       "dayType": "weekday",
@@ -23663,24 +23673,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:7d439d1a578d7bda->509abb6ec2407512",
-      "detectedAt": "2026-12-18T12:30:55+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 18.12.2026",
-      "toPeriod": "Güncel Tarife • 18.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "SSK kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 00:15 → 00:25)."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23709,14 +23701,32 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3"
     },
     {
+      "id": "a976178b29d0",
+      "text": "Ç3 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3"
+    },
+    {
       "id": "6110b07636b7",
       "text": "Ç3 Ekspres — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
     },
     {
+      "id": "3b91927d6ff3",
+      "text": "Ç3 Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
+    },
+    {
       "id": "7dfaa79815ca",
       "text": "Ç4 Ekspres — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c4-ekspres"
+    },
+    {
+      "id": "65937637d64b",
+      "text": "Ç4 Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c4-ekspres"
     },
@@ -23763,8 +23773,20 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c9"
     },
     {
+      "id": "48dd82acca7f",
+      "text": "Ç9 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c9"
+    },
+    {
       "id": "368c3f30b577",
       "text": "Ç960 — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c960"
+    },
+    {
+      "id": "085a91351f69",
+      "text": "Ç960 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c960"
     },
@@ -23849,6 +23871,12 @@
     {
       "id": "d2e5d2254137",
       "text": "ÇT1 — Cuma sefer saatleri 01.01.2027 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct1"
+    },
+    {
+      "id": "4bfe8070c6f1",
+      "text": "ÇT1 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct1"
     },
