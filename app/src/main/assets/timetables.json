@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-29T12:30:59+03:00",
+  "generatedAt": "2026-12-29T14:01:11+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 28.12.2026",
@@ -23831,6 +23831,12 @@
       "text": "ÇT2 — Sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct2"
+    },
+    {
+      "id": "16be3316701a",
+      "text": "01/01/2027 Tarihi Toplu Taşıma Seferleri (29 Aralık 2026)\n\n01.01.2027 Cuma günü resmî tatil olması nedeniyle toplu taşıma seferlerimiz hafta sonu düzeninde işleyecektir. Güncel saatler için resmi kanallarımızı kontrol edebilirsiniz.",
+      "urgent": false,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/duyurular/01-01-2027-tarihi-toplu-tasima-seferleri"
     },
     {
       "id": "49602ea7731d",
