@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-29T14:01:11+03:00",
+  "generatedAt": "2026-12-30T00:01:15+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 28.12.2026",
+    "period": "Güncel Tarife • 30.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "a5650712bb3f5357",
+    "pdfHash": "f9b2e4fe022d5a10",
     "routes": [
       {
         "code": "OGR1",
@@ -2456,10 +2456,10 @@
         ],
         "directions": [
           {
-            "title": "Bahriye Üçok Caddesi Kalkış → Hüseyin Elbi Yurt Varış",
+            "title": "SSK Varış → Hüseyin Elbi Yurt Varış",
             "shortTitle": "→ Hüseyin Elbi",
             "columns": [
-              "Bahriye Üçok Caddesi Kalkış",
+              "SSK Varış",
               "Eski Hastane",
               "İskele",
               "Hüseyin Elbi Yurt Varış"
@@ -2623,10 +2623,10 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "09:28",
-                  "09:38",
-                  "09:43",
-                  "09:58"
+                  "09:26",
+                  "09:36",
+                  "09:41",
+                  "09:56"
                 ],
                 "note": ""
               },
@@ -2634,10 +2634,10 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "09:36",
-                  "09:46",
-                  "09:51",
-                  "10:06"
+                  "09:38",
+                  "09:48",
+                  "09:53",
+                  "10:08"
                 ],
                 "note": ""
               },
@@ -3305,10 +3305,10 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "17:48",
-                  "17:58",
-                  "18:03",
-                  "18:18"
+                  "17:47",
+                  "17:57",
+                  "18:02",
+                  "18:17"
                 ],
                 "note": ""
               },
@@ -3316,10 +3316,10 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "18:00",
-                  "18:10",
-                  "18:15",
-                  "18:30"
+                  "17:54",
+                  "18:04",
+                  "18:09",
+                  "18:24"
                 ],
                 "note": ""
               },
@@ -3524,20 +3524,20 @@
             ]
           },
           {
-            "title": "Hüseyin Elbi Yurt Kalkış → Bahriye Üçok Caddesi Varış",
-            "shortTitle": "→ Bahriye Üçok",
+            "title": "Hüseyin Elbi Yurt Kalkış → SSK Kalkış",
+            "shortTitle": "→ SSK",
             "columns": [
               "Hüseyin Elbi Yurt Kalkış",
               "Araştırma Hastanesi",
-              "Bahriye Üçok Caddesi Varış"
+              "SSK Kalkış"
             ],
             "trips": [
               {
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "07:45",
-                  "07:55",
+                  "07:40",
+                  "07:50",
                   "08:15"
                 ],
                 "note": ""
@@ -3546,8 +3546,8 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "07:51",
-                  "08:01",
+                  "07:46",
+                  "07:56",
                   "08:21"
                 ],
                 "note": ""
@@ -3556,9 +3556,19 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "07:57",
-                  "08:07",
+                  "07:52",
+                  "08:02",
                   "08:27"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "10",
+                "bld": "",
+                "times": [
+                  "07:58",
+                  "08:08",
+                  "08:33"
                 ],
                 "note": ""
               },
@@ -3573,21 +3583,11 @@
                 "note": "07:10'de Kepez Meydan'dan 11K Esenler güzergâhıyla gelir"
               },
               {
-                "dosya": "10",
-                "bld": "",
-                "times": [
-                  "08:03",
-                  "08:13",
-                  "08:33"
-                ],
-                "note": ""
-              },
-              {
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "08:09",
-                  "08:19",
+                  "08:04",
+                  "08:14",
                   "08:39"
                 ],
                 "note": ""
@@ -3596,8 +3596,8 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "08:15",
-                  "08:25",
+                  "08:10",
+                  "08:20",
                   "08:45"
                 ],
                 "note": ""
@@ -3606,8 +3606,8 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "08:21",
-                  "08:31",
+                  "08:16",
+                  "08:26",
                   "08:51"
                 ],
                 "note": ""
@@ -3616,8 +3616,8 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "08:27",
-                  "08:37",
+                  "08:22",
+                  "08:32",
                   "08:57"
                 ],
                 "note": ""
@@ -3626,8 +3626,8 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "08:33",
-                  "08:43",
+                  "08:28",
+                  "08:38",
                   "09:03"
                 ],
                 "note": ""
@@ -3636,8 +3636,8 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "08:39",
-                  "08:49",
+                  "08:34",
+                  "08:44",
                   "09:09"
                 ],
                 "note": ""
@@ -3646,8 +3646,8 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "08:45",
-                  "08:55",
+                  "08:40",
+                  "08:50",
                   "09:15"
                 ],
                 "note": ""
@@ -3656,8 +3656,8 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "08:51",
-                  "09:01",
+                  "08:46",
+                  "08:56",
                   "09:21"
                 ],
                 "note": ""
@@ -3666,8 +3666,8 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "09:03",
-                  "09:13",
+                  "08:58",
+                  "09:08",
                   "09:33"
                 ],
                 "note": "09:03 Ardes Yurdu Hareket"
@@ -3676,8 +3676,8 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "09:09",
-                  "09:19",
+                  "09:04",
+                  "09:14",
                   "09:39"
                 ],
                 "note": ""
@@ -3686,8 +3686,8 @@
                 "dosya": "10",
                 "bld": "",
                 "times": [
-                  "09:15",
-                  "09:25",
+                  "09:10",
+                  "09:20",
                   "09:45"
                 ],
                 "note": ""
@@ -3696,8 +3696,8 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "09:21",
-                  "09:31",
+                  "09:16",
+                  "09:26",
                   "09:51"
                 ],
                 "note": ""
@@ -3706,8 +3706,8 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "09:30",
-                  "09:40",
+                  "09:25",
+                  "09:35",
                   "10:00"
                 ],
                 "note": ""
@@ -3716,8 +3716,8 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "09:40",
-                  "09:50",
+                  "09:35",
+                  "09:45",
                   "10:10"
                 ],
                 "note": ""
@@ -3726,8 +3726,8 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "09:50",
-                  "10:00",
+                  "09:45",
+                  "09:55",
                   "10:20"
                 ],
                 "note": ""
@@ -3736,8 +3736,8 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "10:00",
-                  "10:10",
+                  "09:55",
+                  "10:05",
                   "10:30"
                 ],
                 "note": ""
@@ -3746,8 +3746,8 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "10:10",
-                  "10:20",
+                  "10:05",
+                  "10:15",
                   "10:40"
                 ],
                 "note": ""
@@ -3756,8 +3756,8 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "10:20",
-                  "10:30",
+                  "10:15",
+                  "10:25",
                   "10:50"
                 ],
                 "note": ""
@@ -3766,8 +3766,8 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "10:30",
-                  "10:40",
+                  "10:25",
+                  "10:35",
                   "11:00"
                 ],
                 "note": ""
@@ -3776,8 +3776,8 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "10:40",
-                  "10:50",
+                  "10:35",
+                  "10:45",
                   "11:10"
                 ],
                 "note": ""
@@ -3786,8 +3786,8 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "10:50",
-                  "11:00",
+                  "10:45",
+                  "10:55",
                   "11:20"
                 ],
                 "note": ""
@@ -3796,8 +3796,8 @@
                 "dosya": "10",
                 "bld": "",
                 "times": [
-                  "11:00",
-                  "11:10",
+                  "10:55",
+                  "11:05",
                   "11:30"
                 ],
                 "note": ""
@@ -3806,8 +3806,8 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "11:10",
-                  "11:20",
+                  "11:05",
+                  "11:15",
                   "11:40"
                 ],
                 "note": ""
@@ -3816,8 +3816,8 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "11:20",
-                  "11:30",
+                  "11:15",
+                  "11:25",
                   "11:50"
                 ],
                 "note": ""
@@ -3826,8 +3826,8 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "11:30",
-                  "11:40",
+                  "11:25",
+                  "11:35",
                   "12:00"
                 ],
                 "note": ""
@@ -3836,8 +3836,8 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "11:40",
-                  "11:50",
+                  "11:35",
+                  "11:45",
                   "12:10"
                 ],
                 "note": ""
@@ -3846,8 +3846,8 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "11:50",
-                  "12:00",
+                  "11:45",
+                  "11:55",
                   "12:20"
                 ],
                 "note": ""
@@ -3856,8 +3856,8 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "12:00",
-                  "12:10",
+                  "11:55",
+                  "12:05",
                   "12:30"
                 ],
                 "note": ""
@@ -3866,8 +3866,8 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "12:10",
-                  "12:20",
+                  "12:05",
+                  "12:15",
                   "12:40"
                 ],
                 "note": ""
@@ -3876,8 +3876,8 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "12:20",
-                  "12:30",
+                  "12:15",
+                  "12:25",
                   "12:50"
                 ],
                 "note": ""
@@ -3886,8 +3886,8 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "12:30",
-                  "12:40",
+                  "12:25",
+                  "12:35",
                   "13:00"
                 ],
                 "note": ""
@@ -3896,8 +3896,8 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "12:40",
-                  "12:50",
+                  "12:35",
+                  "12:45",
                   "13:10"
                 ],
                 "note": ""
@@ -3906,8 +3906,8 @@
                 "dosya": "10",
                 "bld": "",
                 "times": [
-                  "12:50",
-                  "13:00",
+                  "12:45",
+                  "12:55",
                   "13:20"
                 ],
                 "note": ""
@@ -3916,8 +3916,8 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "13:00",
-                  "13:10",
+                  "12:55",
+                  "13:05",
                   "13:30"
                 ],
                 "note": ""
@@ -3926,8 +3926,8 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "13:07",
-                  "13:17",
+                  "13:02",
+                  "13:12",
                   "13:37"
                 ],
                 "note": ""
@@ -3936,8 +3936,8 @@
                 "dosya": "13",
                 "bld": "",
                 "times": [
-                  "13:14",
-                  "13:24",
+                  "13:09",
+                  "13:19",
                   "13:44"
                 ],
                 "note": ""
@@ -3946,8 +3946,8 @@
                 "dosya": "14",
                 "bld": "",
                 "times": [
-                  "13:21",
-                  "13:31",
+                  "13:16",
+                  "13:26",
                   "13:51"
                 ],
                 "note": ""
@@ -3956,8 +3956,8 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "13:28",
-                  "13:38",
+                  "13:23",
+                  "13:33",
                   "13:58"
                 ],
                 "note": ""
@@ -3966,8 +3966,8 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "13:35",
-                  "13:45",
+                  "13:30",
+                  "13:40",
                   "14:05"
                 ],
                 "note": ""
@@ -3976,8 +3976,8 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "13:42",
-                  "13:52",
+                  "13:37",
+                  "13:47",
                   "14:12"
                 ],
                 "note": ""
@@ -3986,9 +3986,9 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "13:50",
-                  "14:00",
-                  "14:20"
+                  "13:44",
+                  "13:54",
+                  "14:19"
                 ],
                 "note": ""
               },
@@ -3996,9 +3996,9 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "13:57",
-                  "14:07",
-                  "14:27"
+                  "13:51",
+                  "14:01",
+                  "14:26"
                 ],
                 "note": ""
               },
@@ -4006,9 +4006,9 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "14:04",
-                  "14:14",
-                  "14:34"
+                  "13:58",
+                  "14:08",
+                  "14:33"
                 ],
                 "note": ""
               },
@@ -4016,9 +4016,9 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "14:13",
-                  "14:23",
-                  "14:43"
+                  "14:05",
+                  "14:15",
+                  "14:40"
                 ],
                 "note": ""
               },
@@ -4026,9 +4026,9 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "14:18",
-                  "14:28",
-                  "14:48"
+                  "14:12",
+                  "14:22",
+                  "14:47"
                 ],
                 "note": ""
               },
@@ -4036,29 +4036,29 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "14:23",
+                  "14:19",
+                  "14:29",
+                  "14:54"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "10",
+                "bld": "",
+                "times": [
+                  "14:26",
+                  "14:36",
+                  "15:01"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "11",
+                "bld": "",
+                "times": [
                   "14:33",
-                  "14:53"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "10",
-                "bld": "",
-                "times": [
-                  "14:32",
-                  "14:42",
-                  "15:02"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "11",
-                "bld": "",
-                "times": [
-                  "14:39",
-                  "14:49",
-                  "15:09"
+                  "14:43",
+                  "15:08"
                 ],
                 "note": ""
               },
@@ -4066,9 +4066,9 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "14:46",
-                  "14:56",
-                  "15:16"
+                  "14:40",
+                  "14:50",
+                  "15:15"
                 ],
                 "note": ""
               },
@@ -4076,9 +4076,9 @@
                 "dosya": "13",
                 "bld": "",
                 "times": [
-                  "14:53",
-                  "15:03",
-                  "15:23"
+                  "14:47",
+                  "14:57",
+                  "15:22"
                 ],
                 "note": ""
               },
@@ -4086,9 +4086,9 @@
                 "dosya": "14",
                 "bld": "",
                 "times": [
-                  "15:00",
-                  "15:10",
-                  "15:30"
+                  "14:54",
+                  "15:04",
+                  "15:29"
                 ],
                 "note": ""
               },
@@ -4096,9 +4096,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "15:07",
-                  "15:17",
-                  "15:37"
+                  "15:01",
+                  "15:11",
+                  "15:36"
                 ],
                 "note": ""
               },
@@ -4106,9 +4106,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "15:14",
-                  "15:24",
-                  "15:44"
+                  "15:08",
+                  "15:18",
+                  "15:43"
                 ],
                 "note": ""
               },
@@ -4116,9 +4116,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "15:21",
-                  "15:31",
-                  "15:51"
+                  "15:15",
+                  "15:25",
+                  "15:50"
                 ],
                 "note": ""
               },
@@ -4126,9 +4126,9 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "15:28",
-                  "15:38",
-                  "15:58"
+                  "15:22",
+                  "15:32",
+                  "15:57"
                 ],
                 "note": ""
               },
@@ -4136,9 +4136,9 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "15:35",
-                  "15:45",
-                  "16:05"
+                  "15:29",
+                  "15:39",
+                  "16:04"
                 ],
                 "note": ""
               },
@@ -4146,9 +4146,9 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "15:42",
-                  "15:52",
-                  "16:12"
+                  "15:36",
+                  "15:46",
+                  "16:11"
                 ],
                 "note": ""
               },
@@ -4156,9 +4156,9 @@
                 "dosya": "7",
                 "bld": "",
                 "times": [
-                  "15:49",
-                  "15:59",
-                  "16:19"
+                  "15:43",
+                  "15:53",
+                  "16:18"
                 ],
                 "note": ""
               },
@@ -4166,9 +4166,9 @@
                 "dosya": "8",
                 "bld": "",
                 "times": [
-                  "15:56",
-                  "16:06",
-                  "16:26"
+                  "15:50",
+                  "16:00",
+                  "16:25"
                 ],
                 "note": ""
               },
@@ -4176,9 +4176,9 @@
                 "dosya": "9",
                 "bld": "",
                 "times": [
-                  "16:03",
-                  "16:13",
-                  "16:33"
+                  "15:57",
+                  "16:07",
+                  "16:32"
                 ],
                 "note": ""
               },
@@ -4186,9 +4186,9 @@
                 "dosya": "10",
                 "bld": "",
                 "times": [
-                  "16:10",
-                  "16:20",
-                  "16:40"
+                  "16:04",
+                  "16:14",
+                  "16:39"
                 ],
                 "note": ""
               },
@@ -4196,9 +4196,9 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "16:17",
-                  "16:27",
-                  "16:47"
+                  "16:11",
+                  "16:21",
+                  "16:46"
                 ],
                 "note": ""
               },
@@ -4206,9 +4206,9 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "16:24",
-                  "16:34",
-                  "16:54"
+                  "16:18",
+                  "16:28",
+                  "16:53"
                 ],
                 "note": ""
               },
@@ -4216,9 +4216,9 @@
                 "dosya": "13",
                 "bld": "",
                 "times": [
-                  "16:31",
-                  "16:41",
-                  "17:01"
+                  "16:25",
+                  "16:35",
+                  "17:00"
                 ],
                 "note": ""
               },
@@ -4226,9 +4226,9 @@
                 "dosya": "14",
                 "bld": "",
                 "times": [
-                  "16:38",
-                  "16:48",
-                  "17:08"
+                  "16:32",
+                  "16:42",
+                  "17:07"
                 ],
                 "note": ""
               },
@@ -4236,9 +4236,9 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "16:45",
-                  "16:55",
-                  "17:15"
+                  "16:39",
+                  "16:49",
+                  "17:14"
                 ],
                 "note": ""
               },
@@ -4246,9 +4246,9 @@
                 "dosya": "2",
                 "bld": "",
                 "times": [
-                  "16:52",
-                  "17:02",
-                  "17:22"
+                  "16:46",
+                  "16:56",
+                  "17:21"
                 ],
                 "note": ""
               },
@@ -4256,9 +4256,9 @@
                 "dosya": "3",
                 "bld": "",
                 "times": [
-                  "16:59",
-                  "17:09",
-                  "17:29"
+                  "16:53",
+                  "17:03",
+                  "17:28"
                 ],
                 "note": ""
               },
@@ -4266,9 +4266,9 @@
                 "dosya": "4",
                 "bld": "",
                 "times": [
-                  "17:06",
-                  "17:16",
-                  "17:36"
+                  "17:00",
+                  "17:10",
+                  "17:35"
                 ],
                 "note": ""
               },
@@ -4276,9 +4276,9 @@
                 "dosya": "5",
                 "bld": "",
                 "times": [
-                  "17:13",
-                  "17:23",
-                  "17:43"
+                  "17:07",
+                  "17:17",
+                  "17:42"
                 ],
                 "note": ""
               },
@@ -4286,9 +4286,9 @@
                 "dosya": "6",
                 "bld": "",
                 "times": [
-                  "17:20",
-                  "17:30",
-                  "17:50"
+                  "17:14",
+                  "17:24",
+                  "17:49"
                 ],
                 "note": ""
               },
@@ -4298,7 +4298,7 @@
                 "times": [
                   "17:30",
                   "17:40",
-                  "18:00"
+                  "18:05"
                 ],
                 "note": ""
               },
@@ -4306,9 +4306,9 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "17:40",
-                  "17:50",
-                  "18:10"
+                  "17:45",
+                  "17:55",
+                  "18:20"
                 ],
                 "note": ""
               },
@@ -4318,7 +4318,7 @@
                 "times": [
                   "18:00",
                   "18:10",
-                  "18:30"
+                  "18:35"
                 ],
                 "note": ""
               },
@@ -13722,9 +13722,9 @@
   },
   "weekend": {
     "title": "Hafta Sonu Sefer Saatleri",
-    "period": "Güncel Tarife • 24.12.2026",
+    "period": "Güncel Tarife • 30.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "85b108c914987987",
+    "pdfHash": "8192adc8b8d5fba2",
     "routes": [
       {
         "code": "Ç1",
@@ -15497,10 +15497,10 @@
         "notes": [],
         "directions": [
           {
-            "title": "Bahriye Üçok Caddesi Kalkış → Hüseyin Elbi Yurt Varış",
+            "title": "SSK Kalkış → Hüseyin Elbi Yurt Varış",
             "shortTitle": "→ Hüseyin Elbi",
             "columns": [
-              "Bahriye Üçok Caddesi Kalkış",
+              "SSK Kalkış",
               "İskele",
               "Hüseyin Elbi Yurt Varış"
             ],
@@ -15928,12 +15928,12 @@
             ]
           },
           {
-            "title": "Hüseyin Elbi Yurt Kalkış → Şehitler Camii Varış",
-            "shortTitle": "→ Şehitler Camii",
+            "title": "Hüseyin Elbi Yurt Kalkış → SSK Varış",
+            "shortTitle": "→ SSK",
             "columns": [
               "Hüseyin Elbi Yurt Kalkış",
               "Araştırma Hastanesi",
-              "Şehitler Camii Varış"
+              "SSK Varış"
             ],
             "trips": [
               {
@@ -16302,7 +16302,7 @@
                 "times": [
                   "20:55",
                   "21:05",
-                  "21:40"
+                  "21:35"
                 ],
                 "note": ""
               },
@@ -16312,7 +16312,7 @@
                 "times": [
                   "21:05",
                   "21:15",
-                  "21:50"
+                  "21:45"
                 ],
                 "note": ""
               },
@@ -16322,7 +16322,7 @@
                 "times": [
                   "21:15",
                   "21:25",
-                  "22:00"
+                  "21:55"
                 ],
                 "note": ""
               },
@@ -16332,7 +16332,7 @@
                 "times": [
                   "21:25",
                   "21:35",
-                  "22:10"
+                  "22:05"
                 ],
                 "note": ""
               },
@@ -16342,7 +16342,7 @@
                 "times": [
                   "21:35",
                   "21:45",
-                  "22:20"
+                  "22:15"
                 ],
                 "note": ""
               },
@@ -16352,7 +16352,7 @@
                 "times": [
                   "21:45",
                   "21:55",
-                  "22:30"
+                  "22:25"
                 ],
                 "note": ""
               }
@@ -23219,6 +23219,128 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:a5650712bb3f5357->f9b2e4fe022d5a10",
+      "detectedAt": "2026-12-30T00:01:15+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 28.12.2026",
+      "toPeriod": "Güncel Tarife • 30.12.2026",
+      "routes": [
+        {
+          "code": "Ç4",
+          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
+          "color": "#DF4F37",
+          "items": [
+            "SSK kalkışlı 09:28 seferi 09:26 yapılmıştır.",
+            "SSK kalkışlı 09:36 seferi 09:38 yapılmıştır.",
+            "SSK kalkışlı 17:48 seferi 17:47 yapılmıştır.",
+            "SSK kalkışlı 18:00 seferi 17:54 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 07:45 seferi 07:40 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 07:51 seferi 07:46 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 07:57 seferi 07:52 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:03 seferi 07:58 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:09 seferi 08:04 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:15 seferi 08:10 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:21 seferi 08:16 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:27 seferi 08:22 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:33 seferi 08:28 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:39 seferi 08:34 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:45 seferi 08:40 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 08:51 seferi 08:46 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:03 seferi 08:58 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:09 seferi 09:04 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:15 seferi 09:10 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:21 seferi 09:16 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:30 seferi 09:25 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:40 seferi 09:35 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 09:50 seferi 09:45 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:00 seferi 09:55 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:10 seferi 10:05 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:20 seferi 10:15 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:30 seferi 10:25 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:40 seferi 10:35 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 10:50 seferi 10:45 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:00 seferi 10:55 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:10 seferi 11:05 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:20 seferi 11:15 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:30 seferi 11:25 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:40 seferi 11:35 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 11:50 seferi 11:45 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:00 seferi 11:55 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:10 seferi 12:05 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:20 seferi 12:15 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:30 seferi 12:25 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:40 seferi 12:35 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 12:50 seferi 12:45 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:00 seferi 12:55 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:07 seferi 13:02 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:14 seferi 13:09 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:21 seferi 13:16 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:28 seferi 13:23 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:35 seferi 13:30 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:42 seferi 13:37 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:50 seferi 13:44 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 13:57 seferi 13:51 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:04 seferi 13:58 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:13 seferi 14:05 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:18 seferi 14:12 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:23 seferi 14:19 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:32 seferi 14:26 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:39 seferi 14:33 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:46 seferi 14:40 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 14:53 seferi 14:47 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:00 seferi 14:54 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:07 seferi 15:01 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:14 seferi 15:08 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:21 seferi 15:15 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:28 seferi 15:22 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:35 seferi 15:29 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:42 seferi 15:36 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:49 seferi 15:43 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 15:56 seferi 15:50 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:03 seferi 15:57 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:10 seferi 16:04 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:17 seferi 16:11 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:24 seferi 16:18 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:31 seferi 16:25 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:38 seferi 16:32 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:45 seferi 16:39 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:52 seferi 16:46 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 16:59 seferi 16:53 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 17:06 seferi 17:00 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 17:13 seferi 17:07 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 17:20 seferi 17:14 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 17:30 seferinde ara/varış saati güncellenmiştir (SSK 18:00 → 18:05).",
+            "Hüseyin Elbi Yurt kalkışlı 17:40 seferi 17:45 yapılmıştır.",
+            "Hüseyin Elbi Yurt kalkışlı 18:00 seferinde ara/varış saati güncellenmiştir (SSK 18:30 → 18:35)."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weekend:85b108c914987987->8192adc8b8d5fba2",
+      "detectedAt": "2026-12-30T00:01:15+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 24.12.2026",
+      "toPeriod": "Güncel Tarife • 30.12.2026",
+      "routes": [
+        {
+          "code": "Ç4",
+          "name": "Bahriye Üçok Caddesi – Terzioğlu Kampüs",
+          "color": "#DF4F37",
+          "items": [
+            "Hüseyin Elbi Yurt kalkışlı 20:55 seferinde ara/varış saati güncellenmiştir (SSK 21:40 → 21:35).",
+            "Hüseyin Elbi Yurt kalkışlı 21:05 seferinde ara/varış saati güncellenmiştir (SSK 21:50 → 21:45).",
+            "Hüseyin Elbi Yurt kalkışlı 21:15 seferinde ara/varış saati güncellenmiştir (SSK 22:00 → 21:55).",
+            "Hüseyin Elbi Yurt kalkışlı 21:25 seferinde ara/varış saati güncellenmiştir (SSK 22:10 → 22:05).",
+            "Hüseyin Elbi Yurt kalkışlı 21:35 seferinde ara/varış saati güncellenmiştir (SSK 22:20 → 22:15).",
+            "Hüseyin Elbi Yurt kalkışlı 21:45 seferinde ara/varış saati güncellenmiştir (SSK 22:30 → 22:25)."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:f27b331f794a5805->febefdf0104e1010",
       "detectedAt": "2026-12-25T11:01:07+03:00",
       "dayType": "weekday",
@@ -23509,170 +23631,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekend:984181401f94abe3->adef066ef762d9ae",
-      "detectedAt": "2026-12-21T10:01:02+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 19.12.2026",
-      "toPeriod": "Güncel Tarife • 21.12.2026",
-      "routes": [
-        {
-          "code": "11K-E",
-          "name": "Kepez Ekspres",
-          "color": "#92400E",
-          "items": [
-            "Gazi Okulu kalkışlı 16:05 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 16:40 → 16:35).",
-            "Kepez TOKİ kalkışlı 16:55 seferi '16:45 Kalabaklı-Gazi Okulu' olarak güncellenmiştir."
-          ]
-        },
-        {
-          "code": "11Ç",
-          "name": "Çınarlı",
-          "color": "#0284C7",
-          "items": [
-            "Çanakkale kalkışlı 16:05 seferi kaldırılmıştır.",
-            "Köy kalkışlı 16:55 seferi kaldırılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:606e0076fb6f9b0b->e6b238c88514d0c1",
-      "detectedAt": "2026-12-21T00:01:07+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 18.12.2026",
-      "toPeriod": "Güncel Tarife • 21.12.2026",
-      "routes": [
-        {
-          "code": "Ç1",
-          "name": "Gazi Meclisi – Terzioğlu Kampüs",
-          "color": "#1C1781",
-          "items": [
-            "Gazi Meclisi kalkışlı 08:05 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 09:20 → 09:15).",
-            "Gazi Meclisi kalkışlı 08:15 seferi 08:30 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 08:50, 12:00, 15:00, 18:35, 21:45 (5 sefer) kaldırılmıştır.",
-            "Gazi Meclisi kalkışlı 09:20 seferi 09:15 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 10:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 11:15 → 11:00).",
-            "Gazi Meclisi kalkışlı 10:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 11:45 → 11:30).",
-            "Gazi Meclisi kalkışlı 11:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 12:15 → 12:00).",
-            "Gazi Meclisi kalkışlı 11:30 seferi 11:45 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 12:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 13:45 → 13:30).",
-            "Gazi Meclisi kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 14:15 → 14:00).",
-            "Gazi Meclisi kalkışlı 13:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 14:45 → 14:30).",
-            "Gazi Meclisi kalkışlı 14:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 15:15 → 15:00).",
-            "Gazi Meclisi kalkışlı 14:30 seferi 14:45 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 15:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 16:45 → 16:30).",
-            "Gazi Meclisi kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 17:15 → 17:00).",
-            "Gazi Meclisi kalkışlı 16:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 17:45 → 17:30).",
-            "Gazi Meclisi kalkışlı 17:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 18:15 → 18:00).",
-            "Gazi Meclisi kalkışlı 17:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 18:45 → 18:30).",
-            "Gazi Meclisi kalkışlı 17:45 seferi 18:00 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 18:15 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 19:30 → 19:15).",
-            "Gazi Meclisi kalkışlı 19:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 20:15 → 20:00).",
-            "Gazi Meclisi kalkışlı 19:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 20:45 → 20:30).",
-            "Gazi Meclisi kalkışlı 19:45 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 21:00 → 20:45).",
-            "Gazi Meclisi kalkışlı 20:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 21:15 → 21:00).",
-            "Gazi Meclisi kalkışlı 20:30 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 21:45 → 21:30).",
-            "Gazi Meclisi kalkışlı 21:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 22:15 → 22:00).",
-            "Gazi Meclisi kalkışlı 21:25 seferi 21:30 yapılmıştır.",
-            "Gazi Meclisi kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 23:15 → 23:00).",
-            "Gazi Meclisi kalkışlı 22:15 seferinde ara/varış saati güncellenmiştir (Hüseyin Elbi Yurt 23:30 → 23:15).",
-            "Hüseyin Elbi Yurt kalkışlı 07:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 08:15 → 08:00).",
-            "Hüseyin Elbi Yurt kalkışlı 07:35 seferi 07:40 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 08:00, 11:00, 14:00, 17:00, 20:10, 23:00 (6 sefer) kaldırılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 08:30 seferi 08:25 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 09:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 10:15 → 10:00).",
-            "Hüseyin Elbi Yurt kalkışlı 09:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 10:45 → 10:30).",
-            "Hüseyin Elbi Yurt kalkışlı 10:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 11:15 → 11:00).",
-            "Hüseyin Elbi Yurt kalkışlı 10:30 seferi 10:45 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 11:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 12:45 → 12:30).",
-            "Hüseyin Elbi Yurt kalkışlı 12:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 13:15 → 13:00).",
-            "Hüseyin Elbi Yurt kalkışlı 12:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 13:45 → 13:30).",
-            "Hüseyin Elbi Yurt kalkışlı 13:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 14:15 → 14:00).",
-            "Hüseyin Elbi Yurt kalkışlı 13:30 seferi 13:45 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 14:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 15:45 → 15:30).",
-            "Hüseyin Elbi Yurt kalkışlı 15:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 16:15 → 16:00).",
-            "Hüseyin Elbi Yurt kalkışlı 15:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 16:45 → 16:30).",
-            "Hüseyin Elbi Yurt kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 17:15 → 17:00).",
-            "Hüseyin Elbi Yurt kalkışlı 16:30 seferi 16:45 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 17:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 18:45 → 18:30).",
-            "Hüseyin Elbi Yurt kalkışlı 18:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 19:15 → 19:00).",
-            "Hüseyin Elbi Yurt kalkışlı 18:15 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 19:30 → 19:15).",
-            "Hüseyin Elbi Yurt kalkışlı 18:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 19:45 → 19:30).",
-            "Hüseyin Elbi Yurt kalkışlı 19:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 20:15 → 20:00).",
-            "Hüseyin Elbi Yurt kalkışlı 19:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 20:45 → 20:30).",
-            "Hüseyin Elbi Yurt kalkışlı 19:50 seferi 20:00 yapılmıştır.",
-            "Hüseyin Elbi Yurt kalkışlı 20:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 21:45 → 21:30).",
-            "Hüseyin Elbi Yurt kalkışlı 21:00 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 22:15 → 22:00).",
-            "Hüseyin Elbi Yurt kalkışlı 21:30 seferinde ara/varış saati güncellenmiştir (Gazi Meclisi 23:00 → 22:30).",
-            "Hüseyin Elbi Yurt kalkışlı 22:30 seferi 22:45 yapılmıştır."
-          ]
-        },
-        {
-          "code": "Ç8",
-          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Havaalanı)",
-          "color": "#D99B00",
-          "items": [
-            "Nusrat Yurdu Durağı kalkışlı 16:50 seferi kaldırılmıştır."
-          ]
-        },
-        {
-          "code": "Ç10",
-          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Çevre Yolu)",
-          "color": "#9333EA",
-          "items": [
-            "Ardes Yurdu kalkışlı 15:40 seferi 'Nusrat yurdundan sefer kapalı dönecek' olarak güncellenmiştir.",
-            "Ardes Yurdu kalkışlı 17:25 seferi eklenmiştir."
-          ]
-        },
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "SSK kalkışlı 07:20 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 07:55 → 08:20).",
-            "SSK kalkışlı 07:30 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 08:05 → 08:30).",
-            "SSK kalkışlı 07:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 08:15 → 08:40).",
-            "SSK kalkışlı 08:10 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 08:45 → 09:10, Dardanos Yerleşke 09:05 → 09:20).",
-            "SSK kalkışlı 09:10 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 10:00 → 10:10).",
-            "SSK kalkışlı 09:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 10:15 → 10:40, Dardanos Yerleşke 10:35 → 10:40).",
-            "SSK kalkışlı 10:30 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 11:05 → 11:30, Dardanos Yerleşke 11:25 → 11:40).",
-            "SSK kalkışlı 11:30 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 12:00 → 12:30, Dardanos Yerleşke 12:10 → 12:40).",
-            "SSK kalkışlı 12:10 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 12:45 → 13:10, Dardanos Yerleşke 13:05 → 13:20).",
-            "SSK kalkışlı 13:05 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 13:40 → 14:05).",
-            "SSK kalkışlı 14:05 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 14:40 → 15:05, Dardanos Yerleşke 15:00 → 15:15).",
-            "SSK kalkışlı 15:10 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 15:45 → 16:10).",
-            "SSK kalkışlı 16:00 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 16:35 → 17:00, Dardanos Yerleşke 16:55 → 17:10).",
-            "SSK kalkışlı 16:50 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 17:25 → 17:50).",
-            "SSK kalkışlı 17:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 18:15 → 18:40).",
-            "SSK kalkışlı 18:30 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 19:05 → 19:30).",
-            "SSK kalkışlı 19:20 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 19:55 → 20:20).",
-            "SSK kalkışlı 20:10 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 20:45 → 21:10).",
-            "SSK kalkışlı 21:00 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 21:35 → 22:00).",
-            "SSK kalkışlı 22:00 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 22:35 → 23:00).",
-            "SSK kalkışlı 22:50 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 23:25 → 23:50).",
-            "SSK kalkışlı 23:40 seferinde ara/varış saati güncellenmiştir (Kepez TOKİ 00:25 → 00:40).",
-            "Kepez 144 TOKİ kalkışlı 00:05 seferi eklenmiştir."
-          ]
-        },
-        {
-          "code": "11G",
-          "name": "Güzelyalı",
-          "color": "#925711",
-          "items": [
-            "Eski Hastane kalkışlı 08:35 seferi 08:30 yapılmıştır.",
-            "Eski Hastane kalkışlı 09:05 seferi kaldırılmıştır.",
-            "Eski Hastane kalkışlı 09:30 seferi 09:20 yapılmıştır.",
-            "Eski Hastane kalkışlı 09:55 seferi 10:00 yapılmıştır.",
-            "Güzelyalı kalkışlı 08:00 seferi kaldırılmıştır.",
-            "Güzelyalı kalkışlı 10:30 seferi kaldırılmıştır.",
-            "Güzelyalı kalkışlı 10:50 seferi 10:40 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
@@ -23699,12 +23657,6 @@
       "text": "Ç3 Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
-    },
-    {
-      "id": "320a61fec82d",
-      "text": "Ç4 Ekspres — Sefer saatleri 30.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c4-ekspres"
     },
     {
       "id": "65937637d64b",
