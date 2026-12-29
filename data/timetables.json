@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-29T10:30:56+03:00",
+  "generatedAt": "2026-12-29T12:01:08+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 28.12.2026",
@@ -23699,6 +23699,12 @@
       "text": "Ç3 Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c3-ekspres"
+    },
+    {
+      "id": "444455925f81",
+      "text": "Ç4 Ekspres — Hafta sonu sefer saatleri 30.12.2026 itibarıyla değişiyor.",
+      "urgent": true,
+      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c4-ekspres"
     },
     {
       "id": "65937637d64b",
