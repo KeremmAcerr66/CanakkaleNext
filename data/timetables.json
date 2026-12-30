@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-30T00:01:15+03:00",
+  "generatedAt": "2026-12-30T14:01:14+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 30.12.2026",
@@ -13724,7 +13724,7 @@
     "title": "Hafta Sonu Sefer Saatleri",
     "period": "Güncel Tarife • 30.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "8192adc8b8d5fba2",
+    "pdfHash": "b034a17fe63ca68c",
     "routes": [
       {
         "code": "Ç1",
@@ -20531,7 +20531,7 @@
                   "07:35",
                   "08:25"
                 ],
-                "note": "Çınarlı"
+                "note": "07:20 ÇINARLI"
               },
               {
                 "dosya": "1",
@@ -20551,7 +20551,7 @@
                   "09:35",
                   "10:30"
                 ],
-                "note": "Çınarlı"
+                "note": "09:20 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -20581,7 +20581,7 @@
                   "12:35",
                   "13:35"
                 ],
-                "note": "Çınarlı"
+                "note": "12:20 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -20601,7 +20601,7 @@
                   "14:35",
                   "15:30"
                 ],
-                "note": "Çınarlı"
+                "note": "14:20 ÇINARLI"
               },
               {
                 "dosya": "2",
@@ -20621,7 +20621,7 @@
                   "16:35",
                   "17:40"
                 ],
-                "note": "Çınarlı"
+                "note": "16:20 ÇINARLI"
               },
               {
                 "dosya": "1",
@@ -20641,7 +20641,7 @@
                   "18:35",
                   "19:30"
                 ],
-                "note": "Çınarlı"
+                "note": "18:20 ÇINARLI"
               },
               {
                 "dosya": "3",
@@ -20651,7 +20651,7 @@
                   "19:35",
                   "20:30"
                 ],
-                "note": "Çınarlı"
+                "note": "19:20 ÇINARLI"
               },
               {
                 "dosya": "1",
@@ -23219,6 +23219,30 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekend:8192adc8b8d5fba2->b034a17fe63ca68c",
+      "detectedAt": "2026-12-30T14:01:14+03:00",
+      "dayType": "weekend",
+      "dayLabel": "Hafta Sonu",
+      "fromPeriod": "Güncel Tarife • 30.12.2026",
+      "toPeriod": "Güncel Tarife • 30.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "Kepez TOKİ kalkışlı 07:30 seferi '07:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 09:30 seferi '09:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 12:30 seferi '12:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 14:30 seferi '14:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 16:30 seferi '16:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 18:30 seferi '18:20 ÇINARLI' olarak güncellenmiştir.",
+            "Kepez TOKİ kalkışlı 19:30 seferi '19:20 ÇINARLI' olarak güncellenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:a5650712bb3f5357->f9b2e4fe022d5a10",
       "detectedAt": "2026-12-30T00:01:15+03:00",
       "dayType": "weekday",
@@ -23608,26 +23632,6 @@
           "color": "#CD0B1C",
           "items": [
             "SSK kalkışlı 10:20 seferi 10:10 yapılmıştır."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekday:e6b238c88514d0c1->54a06cbe3e68f9f6",
-      "detectedAt": "2026-12-21T12:01:04+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 21.12.2026",
-      "toPeriod": "Güncel Tarife • 21.12.2026",
-      "routes": [
-        {
-          "code": "11K",
-          "name": "Kepez – Esenler",
-          "color": "#7E4C29",
-          "items": [
-            "SSK kalkışlı 08:10 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke 09:20 → 09:25).",
-            "SSK kalkışlı 10:30 seferi 10:40 yapılmıştır.",
-            "Dardanos Yerleşke kalkışlı 09:15 seferi 09:30 yapılmıştır."
           ]
         }
       ]
