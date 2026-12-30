@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-30T14:01:14+03:00",
+  "generatedAt": "2026-12-30T17:01:06+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 30.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "f9b2e4fe022d5a10",
+    "pdfHash": "c0285ef0b7080231",
     "routes": [
       {
         "code": "OGR1",
@@ -2456,10 +2456,10 @@
         ],
         "directions": [
           {
-            "title": "SSK Varış → Hüseyin Elbi Yurt Varış",
+            "title": "SSK Kalkış → Hüseyin Elbi Yurt Varış",
             "shortTitle": "→ Hüseyin Elbi",
             "columns": [
-              "SSK Varış",
+              "SSK Kalkış",
               "Eski Hastane",
               "İskele",
               "Hüseyin Elbi Yurt Varış"
@@ -3524,12 +3524,12 @@
             ]
           },
           {
-            "title": "Hüseyin Elbi Yurt Kalkış → SSK Kalkış",
+            "title": "Hüseyin Elbi Yurt Kalkış → SSK Varış",
             "shortTitle": "→ SSK",
             "columns": [
               "Hüseyin Elbi Yurt Kalkış",
               "Araştırma Hastanesi",
-              "SSK Kalkış"
+              "SSK Varış"
             ],
             "trips": [
               {
