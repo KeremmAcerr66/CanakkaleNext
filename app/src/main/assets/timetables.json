@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-30T17:01:06+03:00",
+  "generatedAt": "2026-12-31T00:01:09+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
-    "period": "Güncel Tarife • 30.12.2026",
+    "period": "Güncel Tarife • 31.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "c0285ef0b7080231",
+    "pdfHash": "e03ee7903d0f0eb7",
     "routes": [
       {
         "code": "OGR1",
@@ -452,6 +452,56 @@
                   "01:00"
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "BLD",
+                "times": [
+                  "00:30",
+                  "00:45",
+                  "01:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "01:00",
+                  "01:15",
+                  "02:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
+                "bld": "BLD",
+                "times": [
+                  "01:40",
+                  "01:55",
+                  "02:40"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "BLD",
+                "times": [
+                  "02:00",
+                  "02:15",
+                  "03:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "BLD",
+                "times": [
+                  "02:30",
+                  "02:45",
+                  "03:30"
+                ],
+                "note": ""
               }
             ]
           },
@@ -771,6 +821,46 @@
                   "00:00",
                   "00:10",
                   "01:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
+                "bld": "BLD",
+                "times": [
+                  "00:30",
+                  "00:40",
+                  "01:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "BLD",
+                "times": [
+                  "01:00",
+                  "01:10",
+                  "02:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "BLD",
+                "times": [
+                  "01:30",
+                  "01:40",
+                  "02:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "02:00",
+                  "02:10",
+                  "03:00"
                 ],
                 "note": ""
               }
@@ -4914,6 +5004,46 @@
                   "00:00"
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "23:30",
+                  "23:45",
+                  "00:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "BLD",
+                "times": [
+                  "00:00",
+                  "00:15",
+                  "01:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "01:00",
+                  "01:15",
+                  "02:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "02:00",
+                  "02:15",
+                  "03:00"
+                ],
+                "note": ""
               }
             ]
           },
@@ -5276,6 +5406,39 @@
                   "23:05",
                   "23:15",
                   "00:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "00:00",
+                  "00:05",
+                  "00:10",
+                  "01:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "00:40",
+                  "00:45",
+                  "00:50",
+                  "01:40"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "02:00",
+                  "02:05",
+                  "02:10",
+                  "03:00"
                 ],
                 "note": ""
               }
@@ -5762,6 +5925,46 @@
                   "00:30"
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "",
+                "times": [
+                  "00:10",
+                  "00:30",
+                  "01:10"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "6",
+                "bld": "",
+                "times": [
+                  "00:40",
+                  "00:55",
+                  "01:40"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "",
+                "times": [
+                  "01:30",
+                  "01:45",
+                  "02:10"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "",
+                "times": [
+                  "02:10",
+                  "02:25",
+                  "03:00"
+                ],
+                "note": ""
               }
             ]
           },
@@ -6241,6 +6444,26 @@
                   "23:30",
                   "23:40",
                   "00:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "",
+                "times": [
+                  "00:30",
+                  "00:40",
+                  "01:30"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "",
+                "times": [
+                  "01:10",
+                  "01:20",
+                  "02:10"
                 ],
                 "note": ""
               }
@@ -8608,9 +8831,29 @@
                 "dosya": "3",
                 "bld": "BLD",
                 "times": [
-                  "00:10",
-                  "00:25",
-                  "01:00"
+                  "00:15",
+                  "00:30",
+                  "01:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "BLD",
+                "times": [
+                  "01:15",
+                  "01:30",
+                  "02:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
+                "bld": "BLD",
+                "times": [
+                  "02:15",
+                  "02:30",
+                  "03:15"
                 ],
                 "note": ""
               }
@@ -9049,9 +9292,29 @@
                 "dosya": "5",
                 "bld": "BLD",
                 "times": [
-                  "00:05",
                   "00:15",
-                  "01:05"
+                  "00:25",
+                  "01:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "3",
+                "bld": "BLD",
+                "times": [
+                  "01:15",
+                  "01:25",
+                  "02:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "BLD",
+                "times": [
+                  "02:15",
+                  "02:25",
+                  "03:15"
                 ],
                 "note": ""
               }
@@ -9801,6 +10064,39 @@
                   ""
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "00:30",
+                  "00:45",
+                  "01:30",
+                  ""
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "",
+                "times": [
+                  "01:15",
+                  "01:30",
+                  "02:15",
+                  ""
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "02:30",
+                  "02:45",
+                  "03:30",
+                  ""
+                ],
+                "note": ""
               }
             ]
           },
@@ -10072,9 +10368,20 @@
                 "bld": "",
                 "times": [
                   "",
-                  "00:05",
-                  "00:10",
-                  "00:50"
+                  "00:15",
+                  "00:20",
+                  "01:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "1",
+                "bld": "",
+                "times": [
+                  "",
+                  "01:30",
+                  "01:35",
+                  "02:30"
                 ],
                 "note": ""
               }
@@ -10893,7 +11200,7 @@
                   "16:52",
                   "16:57",
                   "17:22",
-                  ""
+                  "17:32"
                 ],
                 "note": ""
               },
@@ -10904,7 +11211,7 @@
                   "17:00",
                   "17:05",
                   "17:30",
-                  ""
+                  "17:40"
                 ],
                 "note": ""
               },
@@ -10915,7 +11222,7 @@
                   "17:08",
                   "17:13",
                   "17:38",
-                  ""
+                  "17:48"
                 ],
                 "note": ""
               },
@@ -10926,7 +11233,7 @@
                   "17:16",
                   "17:21",
                   "17:46",
-                  ""
+                  "17:56"
                 ],
                 "note": ""
               },
@@ -10937,7 +11244,7 @@
                   "17:24",
                   "17:29",
                   "17:54",
-                  ""
+                  "18:04"
                 ],
                 "note": ""
               },
@@ -10948,7 +11255,7 @@
                   "17:32",
                   "17:37",
                   "18:02",
-                  ""
+                  "18:12"
                 ],
                 "note": ""
               },
@@ -11311,6 +11618,17 @@
                   "23:45",
                   "23:50",
                   "00:15",
+                  ""
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "8",
+                "bld": "",
+                "times": [
+                  "00:30",
+                  "00:35",
+                  "01:15",
                   ""
                 ],
                 "note": ""
@@ -12189,7 +12507,7 @@
                 "dosya": "11",
                 "bld": "",
                 "times": [
-                  "",
+                  "17:58",
                   "18:03",
                   "18:08",
                   "18:33"
@@ -12200,7 +12518,7 @@
                 "dosya": "12",
                 "bld": "",
                 "times": [
-                  "",
+                  "18:08",
                   "18:13",
                   "18:18",
                   "18:43"
@@ -12211,7 +12529,7 @@
                 "dosya": "1",
                 "bld": "",
                 "times": [
-                  "",
+                  "18:18",
                   "18:23",
                   "18:28",
                   "18:53"
@@ -12501,6 +12819,28 @@
                   "23:40",
                   "23:45",
                   "00:15"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "6",
+                "bld": "",
+                "times": [
+                  "",
+                  "00:00",
+                  "00:05",
+                  "00:40"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "5",
+                "bld": "",
+                "times": [
+                  "",
+                  "00:30",
+                  "00:35",
+                  "01:15"
                 ],
                 "note": ""
               }
@@ -12837,6 +13177,26 @@
                   "01:10"
                 ],
                 "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "01:00",
+                  "01:05",
+                  "02:00"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "02:15",
+                  "02:20",
+                  "03:15"
+                ],
+                "note": ""
               }
             ]
           },
@@ -13156,6 +13516,26 @@
                   "00:00",
                   "00:25",
                   "00:50"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "4",
+                "bld": "BLD",
+                "times": [
+                  "01:10",
+                  "01:30",
+                  "02:05"
+                ],
+                "note": ""
+              },
+              {
+                "dosya": "2",
+                "bld": "BLD",
+                "times": [
+                  "02:00",
+                  "02:20",
+                  "03:00"
                 ],
                 "note": ""
               }
@@ -23219,6 +23599,101 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:c0285ef0b7080231->e03ee7903d0f0eb7",
+      "detectedAt": "2026-12-31T00:01:09+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 30.12.2026",
+      "toPeriod": "Güncel Tarife • 31.12.2026",
+      "routes": [
+        {
+          "code": "Ç1",
+          "name": "Gazi Meclisi – Terzioğlu Kampüs",
+          "color": "#1C1781",
+          "items": [
+            "Gazi Meclisi kalkışlı 00:30, 01:00, 01:40, 02:00, 02:30 (5 sefer) eklenmiştir.",
+            "Hüseyin Elbi Yurt kalkışlı 00:30, 01:00, 01:30, 02:00 (4 sefer) eklenmiştir."
+          ]
+        },
+        {
+          "code": "Ç7",
+          "name": "Gazi Meclisi – Park 17 Evleri",
+          "color": "#CA8A04",
+          "items": [
+            "Gazi Meclisi kalkışlı 23:30, 00:00, 01:00, 02:00 (4 sefer) eklenmiştir.",
+            "Park-17 Evleri kalkışlı 00:00 seferi eklenmiştir.",
+            "Park-17 Evleri kalkışlı 00:40 seferi eklenmiştir.",
+            "Park-17 Evleri kalkışlı 02:00 seferi eklenmiştir."
+          ]
+        },
+        {
+          "code": "Ç8",
+          "name": "Nusrat Yurdu – Terzioğlu Kampüs (Havaalanı)",
+          "color": "#D99B00",
+          "items": [
+            "Nusrat Yurdu Durağı kalkışlı 00:10, 00:40, 01:30, 02:10 (4 sefer) eklenmiştir.",
+            "Hüseyin Elbi Yurdu kalkışlı 00:30 seferi eklenmiştir.",
+            "Hüseyin Elbi Yurdu kalkışlı 01:10 seferi eklenmiştir."
+          ]
+        },
+        {
+          "code": "ÇT3",
+          "name": "Gazi Meclisi – M.A.E. Devlet Hastanesi",
+          "color": "#57534E",
+          "items": [
+            "Gazi Meclisi kalkışlı 00:10 seferi 00:15 yapılmıştır.",
+            "Gazi Meclisi kalkışlı 01:15 seferi eklenmiştir.",
+            "Gazi Meclisi kalkışlı 02:15 seferi eklenmiştir.",
+            "M.A.E. Devlet Hastanesi kalkışlı 00:05 seferi 00:15 yapılmıştır.",
+            "M.A.E. Devlet Hastanesi kalkışlı 01:15 seferi eklenmiştir.",
+            "M.A.E. Devlet Hastanesi kalkışlı 02:15 seferi eklenmiştir."
+          ]
+        },
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 00:30 seferi eklenmiştir.",
+            "SSK kalkışlı 01:15 seferi eklenmiştir.",
+            "SSK kalkışlı 02:30 seferi eklenmiştir.",
+            "Kepez 144 TOKİ kalkışlı 00:05 seferi 00:15 yapılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 01:30 seferi eklenmiştir."
+          ]
+        },
+        {
+          "code": "11K-E",
+          "name": "Kepez Ekspres",
+          "color": "#92400E",
+          "items": [
+            "Gazi Okulu kalkışlı 16:52 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 17:32).",
+            "Gazi Okulu kalkışlı 17:00 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 17:40).",
+            "Gazi Okulu kalkışlı 17:08 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 17:48).",
+            "Gazi Okulu kalkışlı 17:16 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 17:56).",
+            "Gazi Okulu kalkışlı 17:24 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 18:04).",
+            "Gazi Okulu kalkışlı 17:32 seferinde ara/varış saati güncellenmiştir (Dardanos Yerleşke — → 18:12).",
+            "Gazi Okulu kalkışlı 00:30 seferi eklenmiştir.",
+            "Dardanos Yerleşke kalkışlı 18:03 seferi 17:58 yapılmıştır.",
+            "Dardanos Yerleşke kalkışlı 18:13 seferi 18:08 yapılmıştır.",
+            "Dardanos Yerleşke kalkışlı 18:23 seferi 18:18 yapılmıştır.",
+            "Kepez TOKİ kalkışlı 00:00 seferi eklenmiştir.",
+            "Kepez TOKİ kalkışlı 00:30 seferi eklenmiştir."
+          ]
+        },
+        {
+          "code": "11G",
+          "name": "Güzelyalı",
+          "color": "#925711",
+          "items": [
+            "Eski Hastane kalkışlı 01:00 seferi eklenmiştir.",
+            "Eski Hastane kalkışlı 02:15 seferi eklenmiştir.",
+            "Güzelyalı kalkışlı 01:10 seferi eklenmiştir.",
+            "Güzelyalı kalkışlı 02:00 seferi eklenmiştir."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekend:8192adc8b8d5fba2->b034a17fe63ca68c",
       "detectedAt": "2026-12-30T14:01:14+03:00",
       "dayType": "weekend",
@@ -23617,33 +24092,9 @@
           ]
         }
       ]
-    },
-    {
-      "id": "weekday:54a06cbe3e68f9f6->5b36573d73a11d8d",
-      "detectedAt": "2026-12-23T12:01:09+03:00",
-      "dayType": "weekday",
-      "dayLabel": "Hafta İçi",
-      "fromPeriod": "Güncel Tarife • 21.12.2026",
-      "toPeriod": "Güncel Tarife • 23.12.2026",
-      "routes": [
-        {
-          "code": "Ç3",
-          "name": "Eski SSK – Terzioğlu Kampüs",
-          "color": "#CD0B1C",
-          "items": [
-            "SSK kalkışlı 10:20 seferi 10:10 yapılmıştır."
-          ]
-        }
-      ]
     }
   ],
   "announcements": [
-    {
-      "id": "adde4af3c217",
-      "text": "Ç1 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c1"
-    },
     {
       "id": "9d7886aedc27",
       "text": "Ç1 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
@@ -23675,22 +24126,10 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c5"
     },
     {
-      "id": "d8c565caa3f2",
-      "text": "Ç7 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
-    },
-    {
       "id": "9a7c6bcd684c",
       "text": "Ç7 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c7"
-    },
-    {
-      "id": "b3096c928a8f",
-      "text": "Ç8 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c8"
     },
     {
       "id": "f03025978e20",
@@ -23717,12 +24156,6 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c960"
     },
     {
-      "id": "ee2b5f5bc720",
-      "text": "ÇT3 — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3"
-    },
-    {
       "id": "b5930df80c1f",
       "text": "ÇT3 — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
@@ -23735,34 +24168,16 @@
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/ct3-ekspres"
     },
     {
-      "id": "2d26e359a97f",
-      "text": "Ç11K — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
-    },
-    {
       "id": "09756a926b32",
       "text": "Ç11K — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k"
     },
     {
-      "id": "17c8163e4f24",
-      "text": "Ç11K Ekspres — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
-    },
-    {
       "id": "e354491a4389",
       "text": "Ç11K Ekspres — Hafta içi sefer saatleri 04.01.2027 itibarıyla değişiyor.",
       "urgent": true,
       "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11k-ekspres"
-    },
-    {
-      "id": "6004c019c267",
-      "text": "Ç11G — Hafta içi sefer saatleri 31.12.2026 itibarıyla değişiyor.",
-      "urgent": true,
-      "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar/c11g"
     },
     {
       "id": "1edb0905678c",
