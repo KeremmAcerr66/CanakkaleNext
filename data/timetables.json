@@ -1,11 +1,11 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-12-31T00:01:09+03:00",
+  "generatedAt": "2026-12-31T17:30:55+03:00",
   "weekday": {
     "title": "Hafta İçi Sefer Saatleri",
     "period": "Güncel Tarife • 31.12.2026",
     "sourceUrl": "https://ulasim.canakkale.bel.tr/hatlar",
-    "pdfHash": "e03ee7903d0f0eb7",
+    "pdfHash": "183bf24e105c8568",
     "routes": [
       {
         "code": "OGR1",
@@ -10064,39 +10064,6 @@
                   ""
                 ],
                 "note": ""
-              },
-              {
-                "dosya": "1",
-                "bld": "",
-                "times": [
-                  "00:30",
-                  "00:45",
-                  "01:30",
-                  ""
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "2",
-                "bld": "",
-                "times": [
-                  "01:15",
-                  "01:30",
-                  "02:15",
-                  ""
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "1",
-                "bld": "",
-                "times": [
-                  "02:30",
-                  "02:45",
-                  "03:30",
-                  ""
-                ],
-                "note": ""
               }
             ]
           },
@@ -10371,17 +10338,6 @@
                   "00:15",
                   "00:20",
                   "01:15"
-                ],
-                "note": ""
-              },
-              {
-                "dosya": "1",
-                "bld": "",
-                "times": [
-                  "",
-                  "01:30",
-                  "01:35",
-                  "02:30"
                 ],
                 "note": ""
               }
@@ -23599,6 +23555,27 @@
   },
   "scheduleChanges": [
     {
+      "id": "weekday:e03ee7903d0f0eb7->183bf24e105c8568",
+      "detectedAt": "2026-12-31T17:30:55+03:00",
+      "dayType": "weekday",
+      "dayLabel": "Hafta İçi",
+      "fromPeriod": "Güncel Tarife • 31.12.2026",
+      "toPeriod": "Güncel Tarife • 31.12.2026",
+      "routes": [
+        {
+          "code": "11K",
+          "name": "Kepez – Esenler",
+          "color": "#7E4C29",
+          "items": [
+            "SSK kalkışlı 00:30 seferi kaldırılmıştır.",
+            "SSK kalkışlı 01:15 seferi kaldırılmıştır.",
+            "SSK kalkışlı 02:30 seferi kaldırılmıştır.",
+            "Kepez 144 TOKİ kalkışlı 01:30 seferi kaldırılmıştır."
+          ]
+        }
+      ]
+    },
+    {
       "id": "weekday:c0285ef0b7080231->e03ee7903d0f0eb7",
       "detectedAt": "2026-12-31T00:01:09+03:00",
       "dayType": "weekday",
@@ -24070,25 +24047,6 @@
             "Gazi Meclisi kalkışlı 22:35 seferinde ara/varış saati güncellenmiştir (İskele 23:00 → 22:55).",
             "Gazi Meclisi kalkışlı 23:15 seferinde ara/varış saati güncellenmiştir (İskele 23:40 → 23:35).",
             "Gazi Meclisi kalkışlı 23:55 seferinde ara/varış saati güncellenmiştir (İskele 00:20 → 00:15)."
-          ]
-        }
-      ]
-    },
-    {
-      "id": "weekend:adef066ef762d9ae->8dd7147531750335",
-      "detectedAt": "2026-12-23T14:01:11+03:00",
-      "dayType": "weekend",
-      "dayLabel": "Hafta Sonu",
-      "fromPeriod": "Güncel Tarife • 21.12.2026",
-      "toPeriod": "Güncel Tarife • 23.12.2026",
-      "routes": [
-        {
-          "code": "Ç1",
-          "name": "Gazi Meclisi – Terzioğlu Kampüs",
-          "color": "#1C1781",
-          "items": [
-            "Gazi Meclisi kalkışlı 07:30 seferi kaldırılmıştır.",
-            "Gazi Meclisi kalkışlı 10:35 seferi kaldırılmıştır."
           ]
         }
       ]
